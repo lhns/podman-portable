@@ -30,7 +30,7 @@ Download `podman-portable-<version>-windows-amd64.exe` from the [releases](../..
     podman version
     podman run --rm alpine echo ok
 
-    $env:DOCKER_HOST = 'npipe:////./pipe/podman-default'
+    $env:DOCKER_HOST = 'npipe:////./pipe/podman-<user>-default'
     docker run --rm alpine echo ok
 
 Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.

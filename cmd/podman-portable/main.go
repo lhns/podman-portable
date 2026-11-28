@@ -6,7 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -95,10 +97,27 @@ type instance struct {
 }
 
 func newInstance(home string) *instance {
-	i := &instance{name: instanceName, id: "podman-portable-" + instanceName, pipe: "podman-" + instanceName}
+	i := &instance{name: instanceName, id: "podman-portable-" + instanceName, pipe: pipeName(instanceName)}
 	i.data = filepath.Join(home, "instances", instanceName)
 	i.sock = filepath.Join(i.data, "sock", "podman.sock")
 	return i
+}
+
+// pipeName is the named pipe of the engine. Pipe names are one machine-wide namespace, so the Windows user is part of it:
+// two users on one machine each get their own engine and pipe. Characters a pipe name cannot hold become "_".
+func pipeName(instance string) string {
+	n := "user"
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		n = u.Username
+	}
+	n = n[strings.LastIndexAny(n, `\/`)+1:]
+	n = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			return r
+		}
+		return '_'
+	}, n)
+	return "podman-" + n + "-" + instance
 }
 
 func (i *instance) path(parts ...string) string {

@@ -37,6 +37,7 @@ $rc = $LASTEXITCODE
 $status = & $Exe status | Out-String
 $status
 $line = ($status -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
+$pipe = if ($status -match 'DOCKER_HOST=npipe:////\./pipe/(\S+)') { $Matches[1] } else { throw "status prints no pipe" }
 $url = ($line.Trim() -split " ")[-1]
 $graph = & $podman info --format '{{.Store.GraphDriverName}}: {{.Store.GraphStatus}}'
 "graph: $graph"
@@ -50,7 +51,7 @@ try { $ps = $j | ConvertFrom-Json; $jsonOk = [bool](@($ps) | Where-Object { "$($
 "EXTRA ps-format-json $(if ($jsonOk) { 'PASS' } else { 'FAIL' })" | Tee-Object -FilePath "$work\extra.txt"
 & $podman rm -f jsoncheck | Out-Null
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
-& "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe podman-default -ShareDir "$work\share" `
+& "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe $pipe -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir "$work\results"
 $rc = $LASTEXITCODE
 if ($rc -eq 0 -and ($nativeDiffFail -or -not $jsonOk)) { $rc = 1 }

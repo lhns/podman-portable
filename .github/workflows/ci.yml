@@ -167,6 +167,38 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\clean-machine-test.ps1",'-Exe','C:\rt\exe\podman-portable.exe','-Zip',$zip,'-Podman',$podman,'-Docker',$docker `
             -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+  # Two fresh standard users on one machine: each runs its own engine on its own pipe; neither can reach the other's pipe, unix
+  # socket or data folder, and no host TCP port answers the Podman API.
+  isolation:
+    needs: [launcher]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\rt\exe'}
+      - uses: ./.github/actions/clients
+      - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+        shell: pwsh
+      - name: Users A and B at the same time
+        shell: pwsh
+        run: |
+          $docker = (Get-ChildItem -Recurse C:\rt\tools\docker -Filter docker.exe | Select-Object -First 1).FullName
+          & ci/isolation-run.ps1 -Exe C:\rt\exe\podman-portable.exe -Docker $docker
+  # The same on Linux: two unprivileged users, each with an engine and a socket (0600 in a 0700 folder), with and without
+  # $XDG_RUNTIME_DIR.
+  isolation-linux:
+    needs: [launcher-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher-linux.outputs.version }}-linux-amd64", path: dl}
+      - name: Two users
+        run: |
+          sudo install -m755 dl/podman-portable-* /usr/local/bin/podman-portable
+          sudo EXE=/usr/local/bin/podman-portable bash ci/linux-isolation.sh
   # The 10-step acceptance of the pinned gvisor-windows checkout, against the engine the launcher started.
   plan:
     runs-on: ubuntu-latest
