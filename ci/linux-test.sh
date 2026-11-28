@@ -29,6 +29,9 @@ step "second start attaches"
 o=$("$EXE" start 2>&1); echo "$o"; echo "$o" | grep -q 'already runs' || bad "second start did not attach"
 [ "$(pgrep -u "$(id -u)" -fc '__serve')" = 1 ] || bad "not exactly one supervisor"
 mem "engine just started"
+step "the engine API is on no host TCP port"
+l=$(ss -ltnp 2>/dev/null | grep -E 'runsc|gvisor|podman-portable' || true)
+[ -z "$l" ] || { echo "$l"; bad "a process of the engine listens on a host TCP port"; }
 
 step "stock podman remote client through the printed connection line"
 st=$("$EXE" status); echo "$st"
