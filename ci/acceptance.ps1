@@ -28,8 +28,7 @@ $rc = $LASTEXITCODE
 "start took $([int]((Get-Date) - $start).TotalSeconds) s (exit $rc)"
 $status = & $Exe status | Out-String
 $status
-$line = ($status -split "?
-" | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
+$line = ($status -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
 $url = ($line.Trim() -split " ")[-1]
 Invoke-Expression "& '$podman' $line"
 & $podman system connection list

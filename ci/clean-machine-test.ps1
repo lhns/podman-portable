@@ -58,8 +58,7 @@ try {
   Step 'stock podman client through the printed connection line'
   & $Podman --version
   $st = Pp $Exe @('status')
-  $line = ($st -split "?
-" | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
+  $line = ($st -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
   Write-Host "clean-machine: connection line: podman $line"
   Invoke-Expression "& '$Podman' $line"
   if ($LASTEXITCODE -ne 0) { Fail 'podman system connection add' }
