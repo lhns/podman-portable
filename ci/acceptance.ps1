@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Continue'
 switch ($FsMode) {
   'native' { $env:WINSTUB_FSMODE = 'native' }
   'rewrite' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_KEEP_AVX512 = '1' }
+  'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
   'default' { }
   default { throw "unknown mode $FsMode" }
 }

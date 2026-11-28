@@ -16,7 +16,7 @@ function Step([string]$m) { Write-Host "clean-machine: --- $m" }
 # Runs the launcher, echoes its output, returns the output as one string; $LASTEXITCODE is the exit code.
 function Pp([string]$exe, [string[]]$a) { $o = (& $exe @a 2>&1 | Out-String); Write-Host $o.TrimEnd(); $o }
 function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' }) }
-function Memory {
+function Memory([string]$when) {
   $all = Get-CimInstance Win32_Process
   $root = Engines | Select-Object -First 1
   if (-not $root) { return }
@@ -24,7 +24,10 @@ function Memory {
   do { $n = $ids.Count; foreach ($p in $all) { if ($ids.Contains($p.ParentProcessId)) { [void]$ids.Add($p.ProcessId) } } } while ($ids.Count -ne $n)
   $m = $all | Where-Object { $ids.Contains($_.ProcessId) } | Measure-Object -Property WorkingSetSize -Sum
   $priv = (Get-Process -Id ([int[]]$ids) -ErrorAction SilentlyContinue | Measure-Object -Property PrivateMemorySize64 -Sum).Sum
-  Write-Host ("clean-machine: MEMORY {0} processes of the engine, working set {1:N0} MB, private {2:N0} MB" -f $m.Count, ($m.Sum / 1MB), ($priv / 1MB))
+  Write-Host "clean-machine: MEMORY $when"
+  Get-Process -Id ([int[]]$ids) -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending |
+    ForEach-Object { "clean-machine: MEMORY   {0,-14} pid {1,6}  working set {2,8:N0} MB  private {3,8:N0} MB  peak WS {4,8:N0} MB  paged {5,6:N0} MB" -f $_.ProcessName, $_.Id, ($_.WorkingSet64 / 1MB), ($_.PrivateMemorySize64 / 1MB), ($_.PeakWorkingSet64 / 1MB), ($_.PagedMemorySize64 / 1MB) } | Write-Host
+  Write-Host ("clean-machine: MEMORY total {0} processes of the engine, working set {1:N0} MB, private {2:N0} MB" -f $m.Count, ($m.Sum / 1MB), ($priv / 1MB))
 }
 
 Write-Host "clean-machine: user $env:USERNAME, profile $env:USERPROFILE, exe $((Get-Item $Exe).Length / 1MB) MB"
@@ -55,6 +58,7 @@ try {
   if ($LASTEXITCODE -ne 0 -or $o -notmatch 'already runs') { Fail "second start: exit $LASTEXITCODE, output lacks 'already runs'" }
   if ((Engines).Count -ne 1) { Fail "$((Engines).Count) engines after second start, want 1" }
 
+  Memory 'engine just started, no container yet'
   Step 'stock podman client through the printed connection line'
   & $Podman --version
   $st = Pp $Exe @('status')
@@ -68,7 +72,11 @@ try {
   $out = & $Podman run --rm $img echo ok
   Write-Host "podman run output: $out"
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run --rm alpine echo ok' }
-  Memory
+  Memory 'after the first container'
+  # What the Sentry says about its memory (the guest's /proc/meminfo) and what the host's memory file holds.
+  & $Podman run --rm $img sh -c 'head -8 /proc/meminfo'
+  Start-Sleep 30
+  Memory 'idle, 30 s later'
   # The socket URL works whatever the client's current drive is.
   & subst X: "$env:USERPROFILE"
   Push-Location 'X:\'

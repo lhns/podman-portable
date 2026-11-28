@@ -5,11 +5,15 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      modes: {description: 'acceptance modes (comma list: native, rewrite, default)', default: 'native'}
+      modes: {description: 'acceptance modes (comma list: native, rewrite, rewrite-fxsave, default)', default: 'native'}
+      runs: {description: 'runs of each mode (flakiness)', default: '1'}
+      zip: {description: 'also run the full acceptance once with the zip launcher', type: boolean, default: false}
   workflow_call:
     inputs:
       version: {type: string, default: ''}
       modes: {type: string, default: 'native'}
+      runs: {type: string, default: '1'}
+      zip: {type: boolean, default: false}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -156,18 +160,26 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      modes: ${{ steps.p.outputs.modes }}
+      matrix: ${{ steps.p.outputs.matrix }}
     steps:
       - id: p
-        run: echo "modes=$(echo '${{ inputs.modes || 'native' }}' | sed 's/,/","/g; s/^/["/; s/$/"]/')" >> "$GITHUB_OUTPUT"
+        env: {MODES: "${{ inputs.modes || 'native' }}", RUNS: "${{ inputs.runs || '1' }}", ZIP: "${{ inputs.zip }}"}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          m = [{'mode': x.strip(), 'run': r, 'variant': 'exe'} for x in os.environ['MODES'].split(',') for r in range(1, int(os.environ['RUNS']) + 1)]
+          if os.environ['ZIP'] == 'true': m.append({'mode': 'native', 'run': 1, 'variant': 'zip'})
+          print('matrix=' + json.dumps(m))
+          PY
   acceptance:
-    needs: [runsc, launcher, plan]
+    name: acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})
+    needs: [runsc, launcher, plan, zip]
     runs-on: windows-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(needs.plan.outputs.modes) }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - id: ref
@@ -181,6 +193,12 @@ jobs:
         with: {name: runsc, path: 'C:\ci\runsc'}
       - run: Copy-Item C:\ci\runsc\ttydrive.exe C:\ci\bin\ttydrive.exe
         shell: pwsh
+      - if: matrix.variant == 'zip'
+        uses: actions/download-artifact@v4
+        with: {name: zip, path: 'C:\ci\zipdl'}
+      - if: matrix.variant == 'zip'
+        shell: pwsh
+        run: Expand-Archive (Get-ChildItem C:\ci\zipdl -Filter *.zip).FullName C:\ci\zip
       - uses: ./.github/actions/clients
         with: {dest: 'C:\ci\tools'}
       - name: Acceptance as a standard user
@@ -191,8 +209,8 @@ jobs:
           New-Item -ItemType Directory -Force C:\ci\std | Out-Null
           & ci/run-as-standard-user.ps1 `
             -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','C:\ci\bin\podman-portable.exe','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}' `
-            -GrantPath C:\ci\bin,C:\ci\tools,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
+            -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','${{ matrix.variant == 'zip' && 'C:\ci\zip\podman-portable.exe' || 'C:\ci\bin\podman-portable.exe' }}','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}' `
+            -GrantPath C:\ci\bin,C:\ci\tools,C:\ci,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
       - name: All 10 steps must pass
         shell: pwsh
         run: |
@@ -207,7 +225,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: acceptance-logs-${{ matrix.mode }}
+          name: acceptance-logs-${{ matrix.mode }}-${{ matrix.variant }}-${{ matrix.run }}-${{ matrix.variant }}-${{ matrix.run }}-${{ matrix.variant }}-${{ matrix.run }}
           path: |
             C:\ci\std\results
             C:\ci\std\engine
