@@ -49,7 +49,7 @@ jobs:
         with:
           path: podman.erofs
           key: podman-erofs-v1-${{ hashFiles('engine/**') }}
-      - run: '[ -f podman.erofs ] || engine/build-image.sh podman.erofs'
+      - run: '[ -f podman.erofs ] || bash engine/build-image.sh podman.erofs'
   # zstd of both files plus payload.json (for go:embed) and the zip.
   pack:
     needs: [runsc, image]
@@ -66,7 +66,7 @@ jobs:
       - name: Pack
         run: |
           v='${{ inputs.version }}'; v=${v:-dev-${GITHUB_SHA::8}}
-          ci/pack.sh runsc/runsc.exe podman.erofs "$v" pack
+          bash ci/pack.sh runsc/runsc.exe podman.erofs "$v" pack
           echo "raw: $(stat -c %s runsc/runsc.exe) runsc.exe, $(stat -c %s podman.erofs) podman.erofs" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "compressed: $(stat -c %s pack/payload/runsc.exe.zst) + $(stat -c %s pack/payload/podman.erofs.zst); zip $(stat -c %s pack/zip/*.zip)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
