@@ -23,6 +23,17 @@ env:
   DOCKER_VERSION: "27.3.1"
   COMPOSE_VERSION: "2.29.7"
 jobs:
+  # The tech tree (tech-tree.yaml) is checked with the lhns/design-skills scripts.
+  tech-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lhns/design-skills, path: .design-skills}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pyyaml
+      - run: python .design-skills/skills/tech-tree/scripts/check.py --config tech-tree.yaml
   # runsc.exe and ttydrive.exe, built from the pinned gvisor-windows commit (one-way dependency: that repo never refers back).
   runsc:
     runs-on: windows-latest

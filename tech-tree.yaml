@@ -1,0 +1,27 @@
+# Tech tree for podman-portable (skill: lhns/design-skills, tech-tree). Paths relative to this file.
+# A node lives where its commits land; the runsc work is tracked in lhns/gvisor-windows (docs/roadmap.md there).
+nodes: docs/roadmap/nodes.yaml
+page: docs/roadmap.md
+
+tracks:
+  launcher: {name: "launcher", scope: "the single exe: commands, unpack, engine lifecycle, clients, Windows and Linux"}
+  engine:   {name: "engine", scope: "the Podman engine image and the runsc it runs on"}
+  release:  {name: "release", scope: "release assets and how they are cut"}
+  ci:       {name: "ci", scope: "test jobs, distributions, process decisions"}
+
+kinds:
+  feature: {}
+  experiment: {shape: slant}
+  tooling: {}
+  defect: {shape: flag, rated: false, blocks: false}
+  owner-decision: {shape: hexagon, owner_gate: true}
+
+lanes: [windows-ci, linux-ci, owner, none]
+
+overview: {min: 3, max: 25}
+
+layout: {band: week}
+
+history:
+  weak_refs:
+    adr: 'ADR[- ]?0*(\d{1,4})'

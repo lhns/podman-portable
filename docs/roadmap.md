@@ -1,0 +1,227 @@
+# Roadmap
+
+Everything between the GENERATED markers is rebuilt from `roadmap/nodes.yaml`; edit that file, not the regions. Text outside the markers is kept.
+
+## Legend
+
+<!-- BEGIN GENERATED: legend -->
+```mermaid
+flowchart TB
+    %% legend
+    subgraph lg_g0["Done: colour is the rating"]
+        direction LR
+        lg_s0["✔ very successful"]
+        lg_s1["✔ successful, or fixed"]
+        lg_s2["✔ mixed"]
+        lg_s3["✔ bad (regression)"]
+        lg_s4["✔ done, not rated"]
+    end
+    subgraph lg_g1["Closed"]
+        direction LR
+        lg_s5["✖ dead end"]
+        lg_s6["↷ superseded"]
+    end
+    subgraph lg_g2["Open: colour is the state"]
+        direction LR
+        lg_s7["▶ in progress"]
+        lg_s8["⏳ built, waiting"]
+        lg_s9["○ next"]
+        lg_s10["⛔ blocked"]
+        lg_s11["⏸ parked"]
+        lg_s12>"⚠ open, never rated"]
+    end
+    subgraph lg_shape["Shape: kind"]
+        direction LR
+        lg_k0["○ feature"]
+        lg_k1[/"○ experiment"/]
+        lg_k2["○ tooling"]
+        lg_k3>"⚠ defect"]
+        lg_k4{{"○ owner-decision<br/>(open, not drawn)"}}
+        lg_k5{{"✔ owner-decision<br/>(decided)"}}
+    end
+    subgraph lg_edge["Arrow (in the trees every arrow points down, forward in time)"]
+        direction LR
+        lg_e0a["prerequisite"]
+        lg_e0b["depends on it"]
+        lg_e1a["old design"]
+        lg_e1b["replaced by"]
+        lg_e2a["rated node"]
+        lg_e2b["qualified by a later finding"]
+    end
+    lg_g0 ~~~ lg_g1 ~~~ lg_g2 ~~~ lg_shape ~~~ lg_edge
+    lg_e0a --> lg_e0b
+    lg_e1a -.-> lg_e1b
+    lg_e2a -.-> lg_e2b
+    linkStyle 6 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
+    classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
+    classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
+    classDef bad fill:#f28b82,stroke:#b3261e,color:#111
+    classDef dead fill:#e6e6e6,stroke:#777,stroke-dasharray:5 5,color:#555
+    classDef inprog fill:#a8cdf5,stroke:#1f6fc5,color:#111
+    classDef next fill:#fff,stroke:#333,color:#111
+    classDef blocked fill:#fff,stroke:#b3261e,stroke-dasharray:2 2,color:#111
+    classDef parked fill:#f3f3f3,stroke:#999,color:#555
+    classDef unrated fill:#fff,stroke:#333,stroke-dasharray:1 3,color:#111
+    classDef gate fill:#d9c2f0,stroke:#7b3fb5,color:#111
+    classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
+    classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
+    classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
+    class lg_s0 vsucc
+    class lg_s1 succ
+    class lg_s2 mixed
+    class lg_s3 bad
+    class lg_s4 unrated
+    class lg_s5,lg_s6 dead
+    class lg_s7 inprog
+    class lg_s8 waiting
+    class lg_s9,lg_k0,lg_k1,lg_k2,lg_e0a,lg_e0b,lg_e1a,lg_e1b,lg_e2a,lg_e2b next
+    class lg_s10 blocked
+    class lg_s11 parked
+    class lg_s12,lg_k3 finding
+    class lg_k4 gate
+    class lg_k5 decided
+```
+
+Owner calls are the purple shape. A decided owner call is drawn; an open one is not, and is listed under *Waiting on the owner*. The prefix on an overview box is its track. A prerequisite implied by a longer chain is not drawn; the node tables keep every edge.
+<!-- END GENERATED: legend -->
+
+## Ratings
+
+<!-- BEGIN GENERATED: ratings -->
+No node carries a rating yet.
+<!-- END GENERATED: ratings -->
+
+## Overview
+
+<!-- BEGIN GENERATED: overview -->
+```mermaid
+flowchart TB
+    subgraph bd_0["Week 48, 2026 (23-29 Nov)"]
+        launcher_single_exe["launcher · ✔ One exe,<br/>one engine per user"]
+        launcher_linux["launcher · ✔ Linux<br/>launcher on rootless<br/>runsc"]
+        engine_runsc_pinned["engine · ✔ runsc<br/>pinned from gvisor-<br/>windows"]
+        release_asset_names{{"release · ✔ Release<br/>files without versions"}}
+        ci_linux_distro_matrix["ci · ✔ Linux<br/>distributions tested"]
+    end
+    subgraph bd_1["Now (in progress)"]
+        launcher_first_run_unpack[/"launcher · ▶ Smaller<br/>first-run unpack"/]
+    end
+    launcher_single_exe ~~~ launcher_linux
+    launcher_single_exe ~~~ engine_runsc_pinned
+    launcher_single_exe ~~~ release_asset_names
+    launcher_linux ~~~ ci_linux_distro_matrix
+    engine_runsc_pinned ~~~ ci_linux_distro_matrix
+    release_asset_names ~~~ ci_linux_distro_matrix
+    ci_linux_distro_matrix ~~~ launcher_first_run_unpack
+    launcher_single_exe --> launcher_linux
+    launcher_linux --> ci_linux_distro_matrix
+    classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
+    classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
+    classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
+    classDef bad fill:#f28b82,stroke:#b3261e,color:#111
+    classDef dead fill:#e6e6e6,stroke:#777,stroke-dasharray:5 5,color:#555
+    classDef inprog fill:#a8cdf5,stroke:#1f6fc5,color:#111
+    classDef next fill:#fff,stroke:#333,color:#111
+    classDef blocked fill:#fff,stroke:#b3261e,stroke-dasharray:2 2,color:#111
+    classDef parked fill:#f3f3f3,stroke:#999,color:#555
+    classDef unrated fill:#fff,stroke:#333,stroke-dasharray:1 3,color:#111
+    classDef gate fill:#d9c2f0,stroke:#7b3fb5,color:#111
+    classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
+    classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
+    classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
+    class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix unrated
+    class release_asset_names decided
+    class launcher_first_run_unpack inprog
+```
+<!-- END GENERATED: overview -->
+
+## In plain words
+
+<!-- BEGIN GENERATED: plain-words -->
+| title | status | in plain words |
+|---|---|---|
+| One exe, one engine per user | ✔ done · unrated | One download that unpacks runsc and the Podman engine image on first start and runs a single engine per user, guarded by a mutex, a state file and the pipe name. |
+| Linux launcher on rootless runsc | ✔ done · unrated | The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox. |
+| Smaller first-run unpack | ▶ in progress | The podman-portable binary unpacks about 830 MB on the first start of each version (12 s in CI on Windows, 8 s on Linux), and old version folders are never removed. |
+| runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
+| Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
+| Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
+<!-- END GENERATED: plain-words -->
+
+## Ready now
+
+<!-- BEGIN GENERATED: ready-now -->
+_None._
+<!-- END GENERATED: ready-now -->
+
+## Running
+
+<!-- BEGIN GENERATED: running -->
+**windows-ci**
+
+- `launcher-first-run-unpack`: Smaller first-run unpack
+<!-- END GENERATED: running -->
+
+## Built, waiting
+
+<!-- BEGIN GENERATED: built-waiting -->
+_None._
+<!-- END GENERATED: built-waiting -->
+
+## Waiting on the owner
+
+<!-- BEGIN GENERATED: waiting-on-owner -->
+_None._
+<!-- END GENERATED: waiting-on-owner -->
+
+## Timeline
+
+<!-- BEGIN GENERATED: timeline -->
+[The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
+
+Generated on 2026-11-29.
+<!-- END GENERATED: timeline -->
+
+## Done, by month
+
+<!-- BEGIN GENERATED: done-by-month -->
+<details><summary><b>Nov 2026</b>: 9 done</summary>
+
+- `ci-linux-distro-matrix`: Linux distributions tested (✔ done · unrated). CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency.
+  - Fedora VM falls back to software emulation (2026-11-28)
+  - Fix fedora summary step (2026-11-28)
+  - README: tested Linux distributions (2026-11-28)
+- `engine-runsc-pinned`: runsc pinned from gvisor-windows (✔ done · unrated). The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back.
+  - Bump gvisor-windows pin, Linux NAT fixes (2026-11-28)
+  - Bump gvisor-windows pin, listener priming (2026-11-28)
+- `engine-short-names-need-tty`: Short image names need a prompt (✔ fixed). podman-portable docker run postgres fails with "short-name resolution enforced but cannot prompt without a TTY": the engine is a service, and only names in the image alias file resolve.
+- `launcher-embedded-clients`: Podman and docker clients inside (✔ done · unrated). The stock Podman client and docker compose are embedded, and the exe acts as podman or docker when started under that name, so no separate client or connection setup is needed.
+  - docker is Podman's docker-compatible name, no Docker CLI embedded (2026-11-28)
+- `launcher-linux`: Linux launcher on rootless runsc (✔ done · unrated). The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox.
+  - The API is no longer on a host TCP port (2026-11-28)
+  - One dead-end boot publish before the seccomp filter (2026-11-28)
+- `launcher-pipe-name-per-user`: Engine pipe name per user (✔ fixed). Windows named pipes are machine-wide, so a second user found the first user's engine pipe and refused to start; the pipe name now carries the user.
+  - Two-user isolation tests, Windows and Linux (2026-11-28)
+- `launcher-single-exe`: One exe, one engine per user (✔ done · unrated). One download that unpacks runsc and the Podman engine image on first start and runs a single engine per user, guarded by a mutex, a state file and the pipe name.
+  - Skeleton, pinned runsc build, engine image, packing (2026-11-28)
+  - Single-engine launcher, zip with launcher (2026-11-28)
+  - Socket URL that works from any drive (2026-11-28)
+  - Clean-machine and acceptance jobs, release workflow (2026-11-28)
+- `release-asset-names`: Release files without versions (✔ done · n/a). A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release.
+  - Stable release asset names beside the versioned ones (2026-11-28)
+- `ci-own-tech-tree`: This repo keeps its own tree (✔ done · n/a). A node lives in the repo where its commits land; the check runs in this repo's CI.
+
+</details>
+<!-- END GENERATED: done-by-month -->
+
+## Tracks
+
+<!-- BEGIN GENERATED: tracks -->
+Each track has its own page with its tree, node table and per-node details.
+
+- [launcher - launcher](roadmap/tracks/launcher.md): 5 nodes (4 done, 1 in progress)
+- [engine - engine](roadmap/tracks/engine.md): 2 nodes (2 done)
+- [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
+- [ci - ci](roadmap/tracks/ci.md): 2 nodes (2 done)
+<!-- END GENERATED: tracks -->
