@@ -15,8 +15,8 @@ func guestPath(win string) string {
 // and the unix socket), root on the engine image, /var/lib/containers on a Windows folder, an optional shared folder.
 // root, storage and share are absolute Windows paths; share may be empty.
 func engineSpec(id, root, storage, share, driver string) m {
-	bind := func(dest, src string) m {
-		return m{"destination": dest, "type": "bind", "source": src, "options": []string{"rbind", "rw", "case-sensitive"}}
+	bind := func(dest, src string, extra ...string) m {
+		return m{"destination": dest, "type": "bind", "source": src, "options": append([]string{"rbind", "rw", "case-sensitive"}, extra...)}
 	}
 	tmpfs := func(dest string, opts ...string) m {
 		return m{"destination": dest, "type": "tmpfs", "source": "tmpfs", "options": opts}
@@ -32,7 +32,9 @@ func engineSpec(id, root, storage, share, driver string) m {
 		tmpfs("/tmp", "mode=1777"),
 		// buildah mounts an overlay with its upperdir in /var/tmp; the Sentry accepts only tmpfs or host-folder uppers for user mounts.
 		tmpfs("/var/tmp", "mode=1777"),
-		bind("/var/lib/containers", storage),
+		// cache=watched: the store trusts its dentry cache while a watch on the host folder sees changes (a cold pull took 370 s
+		// without it, 71 s with it; gvisor-windows docs/results/2t-cold-pull.md). Needs a runsc with that fix; the --share bind keeps the default.
+		bind("/var/lib/containers", storage, "cache=watched"),
 	}
 	if share != "" {
 		mounts = append(mounts, bind(guestPath(share), share))

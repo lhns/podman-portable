@@ -27,6 +27,12 @@ func TestEngineSpec(t *testing.T) {
 			t.Errorf("spec lacks %s", want)
 		}
 	}
+	// cache=watched is on the store bind only, not on the shared folder.
+	store := `"options":["rbind","rw","case-sensitive","cache=watched"],"source":"C:\\d\\storage"`
+	share := `"options":["rbind","rw","case-sensitive"],"source":"D:\\work"`
+	if !strings.Contains(s, store) || !strings.Contains(s, share) || strings.Count(s, "cache=watched") != 1 {
+		t.Errorf("cache=watched must be on the store bind only: %s", s)
+	}
 	if n := len(caps); n != 41 {
 		t.Errorf("%d capabilities, want 41", n)
 	}
