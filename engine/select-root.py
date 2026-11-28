@@ -80,7 +80,14 @@ for p in rows("requires.tsv"):
 
 if ROOT_PACKAGE not in sizes:
     sys.exit("select-root: %s is not installed in the image" % ROOT_PACKAGE)
-closure, parent, todo = {ROOT_PACKAGE}, {ROOT_PACKAGE: None}, [ROOT_PACKAGE]
+always = [p for p in ALWAYS_PACKAGES if p in sizes]
+for p in ALWAYS_PACKAGES:
+    if p not in sizes:
+        print("select-root: note: always-kept package %s is not in the image" % p)
+# The closure starts at podman and at the always-kept packages (git-core needs libcurl, and so on).
+closure, parent, todo = {ROOT_PACKAGE, *always}, {ROOT_PACKAGE: None}, [ROOT_PACKAGE, *always]
+for p in always:
+    parent.setdefault(p, None)
 while todo:
     pkg = todo.pop()
     for cap in requires[pkg]:
@@ -89,11 +96,7 @@ while todo:
                 closure.add(prov)
                 parent[prov] = pkg
                 todo.append(prov)
-always = [p for p in ALWAYS_PACKAGES if p in sizes]
-for p in ALWAYS_PACKAGES:
-    if p not in sizes:
-        print("select-root: note: always-kept package %s is not in the image" % p)
-packages = closure | set(always)
+packages = closure
 
 
 def pruned(path):
@@ -104,16 +107,26 @@ def present(path):
     return os.path.lexists(stock + path)
 
 
+def canon(path):
+    """The path with its folders resolved inside the stock tree (rpm lists /lib64/x where /lib64 is a link to usr/lib64), so tar
+    never writes through a link. The last part stays as it is: a link itself is kept as a link."""
+    parent, base = os.path.split(path)
+    real = os.path.realpath(stock + parent)
+    if real.startswith(stock):
+        parent = real[len(stock):] or "/"
+    return os.path.join(parent, base)
+
+
 chosen = {}  # path -> label (the package, or where it came from)
 for pkg in sorted(packages):
     for path in files[pkg]:
         if not pruned(path) and present(path):
-            chosen.setdefault(path, pkg)
+            chosen.setdefault(canon(path), pkg)
 for d in ALWAYS_DIRS:
     if not present(d):
         print("select-root: note: %s is not in the image" % d)
         continue
-    chosen.setdefault(d, "(always) " + d)
+    chosen.setdefault(canon(d), "(always) " + d)
     if os.path.islink(stock + d):
         continue
     for base, dirs, names in os.walk(stock + d):
@@ -121,7 +134,7 @@ for d in ALWAYS_DIRS:
             chosen.setdefault(os.path.join(base, n)[len(stock):], "(always) " + d)
 for g in ALWAYS_GLOBS:
     for m in glob.glob(stock + g):
-        chosen.setdefault(m[len(stock):], "(always) " + g)
+        chosen.setdefault(canon(m[len(stock):]), "(always) " + g)
 for m in MUST_EXIST:
     if m not in chosen:
         sys.exit("select-root: %s would not be in the root" % m)
@@ -148,14 +161,14 @@ for p, label in chosen.items():
         per[label] += st.st_size
         total += st.st_size
 lines = ["engine root: %d files, %.1f MB of file data (packages in the closure of %s: %d, always kept: %d)" %
-         (len(paths), total / 1e6, ROOT_PACKAGE, len(closure), len(set(always) - closure))]
+         (len(paths), total / 1e6, ROOT_PACKAGE, len(closure), len(set(always)))]
 lines.append("%10s  %s" % ("MB", "package or source (top 40)"))
 for label, n in per.most_common(40):
     pulled = ""
-    if label in parent and label != ROOT_PACKAGE:
-        pulled = "  (required by %s)" % parent[label] if parent[label] else ""
-    elif label in always:
+    if label in always:
         pulled = "  (always kept)"
+    elif parent.get(label):
+        pulled = "  (required by %s)" % parent[label]
     lines.append("%10.1f  %s%s" % (n / 1e6, label, pulled))
 lines.append("closure of %s: %s" % (ROOT_PACKAGE, " ".join(sorted(closure))))
 dropped = [p for p in sizes if p not in packages]

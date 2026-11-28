@@ -26,7 +26,7 @@ podman export "$c" | sudo tar -x -C /tmp/stock --numeric-owner --same-owner -p -
 echo "stock image: $(sudo du -sb /tmp/stock | cut -f1) bytes"
 sudo python3 "$here/select-root.py" "$dump" /tmp/stock "$dump/list" "${GITHUB_STEP_SUMMARY:-}"
 sudo tar -c -C /tmp/stock --no-recursion --numeric-owner --xattrs --xattrs-include="*" -T "$dump/list" \
-  | sudo tar -x -C /tmp/root --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
+  | sudo tar -x -C /tmp/root --keep-directory-symlink --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
 sudo rm -rf /tmp/stock
 # Top-level folders the engine and its mounts expect.
 sudo mkdir -p /tmp/root/dev /tmp/root/proc /tmp/root/sys /tmp/root/root /tmp/root/mnt /tmp/root/home /tmp/root/opt /tmp/root/srv
