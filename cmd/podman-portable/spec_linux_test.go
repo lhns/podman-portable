@@ -14,7 +14,7 @@ func TestEngineSpec(t *testing.T) {
 	s := string(raw)
 	for _, want := range []string{
 		`"path":"/p/rootfs"`, `"readonly":false`, `"destination":"/var/lib/containers"`, `"source":"/d/storage"`,
-		`"destination":"/work"`, `"source":"/work"`, `"fileMode":438`, `STORAGE_DRIVER=overlay`, `tcp://0.0.0.0:8888`,
+		`"destination":"/work"`, `"source":"/work"`, `"fileMode":438`, `STORAGE_DRIVER=overlay`, `unix:///run/podman/podman.sock`,
 		`rm -f /usr/bin/fuse-overlayfs`,
 	} {
 		if !strings.Contains(s, want) {

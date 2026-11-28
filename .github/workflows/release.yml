@@ -35,6 +35,9 @@ jobs:
           # The tarball unpacks to the command name, with license and notice.
           mkdir tarball && cp "assets/podman-portable-$V-linux-amd64" tarball/podman-portable && cp LICENSE NOTICE tarball/
           tar -C tarball --owner=0 --group=0 -czf "assets/podman-portable-$V-linux-amd64.tar.gz" podman-portable LICENSE NOTICE
+          # Stable names beside the versioned ones, so that releases/latest/download/<name> links work.
+          cp "assets/podman-portable-$V-windows-amd64.exe" assets/podman-portable.exe
+          cp "assets/podman-portable-$V-linux-amd64" assets/podman-portable-linux-amd64
           cp LICENSE NOTICE assets/
           (cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS && ls -l)
           {
@@ -45,6 +48,7 @@ jobs:
             echo "- \`podman-portable-$V-windows-amd64.exe\`: Windows, the single exe. Run \`podman-portable-$V-windows-amd64.exe start\`."
             echo "- \`podman-portable-$V-windows-amd64.zip\`: the same launcher with the payload beside it."
             echo "- \`podman-portable-$V-linux-amd64\`: Linux x86-64, rootless (needs unprivileged user namespaces, see README), and \`podman-portable-$V-linux-amd64.tar.gz\` with the same binary as \`podman-portable\`."
+            echo "- \`podman-portable.exe\` and \`podman-portable-linux-amd64\` are the same files under stable names (for \`releases/latest/download/...\` links)."
             echo "- Built from gvisor-windows \`$(cat GVISOR_WINDOWS_REF)\`; engine \`$(cat engine/IMAGE)\`."
             echo "- Not a security sandbox on Windows. See README and NOTICE."
           } > notes.md

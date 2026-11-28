@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,16 +91,6 @@ func userLock(dir string, wait time.Duration) (release func(), err error) {
 		return nil, fmt.Errorf("another podman-portable start of this user did not finish within %s", wait)
 	}
 	return release, nil
-}
-
-// freePort returns a free TCP port of 127.0.0.1.
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
 // removeAll deletes a tree whose folders the sandbox may have made unreadable or read-only.

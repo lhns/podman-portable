@@ -1,12 +1,9 @@
 package main
 
-import (
-	"fmt"
-	"path/filepath"
-)
+import "path/filepath"
 
-// engineSpec is the OCI bundle config of the engine: Podman's API service on guest TCP port 8888 (published on 127.0.0.1 of
-// the host by runsc's NAT), root on the unpacked engine image, /var/lib/containers on a host folder, an optional shared
+// engineSpec is the OCI bundle config of the engine: Podman's API service on a unix socket inside the sandbox (the supervisor
+// reaches it with runsc exec, so no TCP port of the host carries the API), root on the unpacked engine image, /var/lib/containers on a host folder, an optional shared
 // folder mounted at the same path. root, storage and share are absolute paths; share may be empty.
 func engineSpec(id, root, storage, share, driver string) m {
 	bind := func(dest, src string) m {
@@ -44,7 +41,7 @@ func engineSpec(id, root, storage, share, driver string) m {
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage; exec podman --log-level=info system service --time=0 tcp://0.0.0.0:8888"},
+			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage; exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
 			"env": []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
 				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf", "STORAGE_DRIVER=" + driver},
 			"cwd":          "/",
@@ -62,10 +59,10 @@ func engineSpec(id, root, storage, share, driver string) m {
 }
 
 // runscFlags are runsc's global flags for the engine on Linux (also for kill and delete): rootless, no cgroup setup, the
-// user-space NAT with the API port published on 127.0.0.1, the root overlay in memory. natDNS may be empty.
-func runscFlags(state string, port int, natDNS string) []string {
+// user-space NAT, the root overlay in memory. natDNS may be empty.
+func runscFlags(state string, natDNS string) []string {
 	f := []string{"--rootless", "--ignore-cgroups", "--platform=systrap", "--root", filepath.Clean(state),
-		"--network=windows-nat", fmt.Sprintf("--publish=%d:8888", port), "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
+		"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
 	if natDNS != "" {
 		f = append(f, "--nat-dns="+natDNS)
 	}

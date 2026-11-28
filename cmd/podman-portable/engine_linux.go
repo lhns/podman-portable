@@ -10,14 +10,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
 
 // The engine on Linux is two things: runsc (the rootless sandbox with Podman in it) and a supervisor, this launcher
 // re-executed as the hidden command __serve. The supervisor owns engine.lock for the engine's life, starts runsc, serves the
-// unix socket for the podman client and the Docker CLI (a relay to the API port runsc publishes on 127.0.0.1), and cleans
+// unix socket for the podman client and the Docker CLI (each connection is relayed into the sandbox by `runsc exec` running
+// `podman system dial-stdio`, so the API is on no TCP port and only this user can reach it), and cleans
 // up when runsc ends. start spawns it detached; stop signals it.
 
 func printConnect(i *instance, s *engineState) {
@@ -175,15 +175,11 @@ func cmdStart(home string, o *options) (int, error) {
 	if len(sock) > 100 {
 		return 1, fmt.Errorf("the socket path %s is too long for a unix socket; set XDG_RUNTIME_DIR or XDG_DATA_HOME to a shorter folder", sock)
 	}
-	port, err := freePort()
-	if err != nil {
-		return 1, err
-	}
-	flags := runscFlags(state, port, natDNS())
+	flags := runscFlags(state, natDNS())
 	if e := os.Getenv("RUNSC_EXTRA_FLAGS"); e != "" {
 		flags = append(flags, strings.Fields(e)...)
 	}
-	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, Runsc: runsc, Version: version, Port: port, Flags: flags}
+	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, Runsc: runsc, Version: version, Flags: flags}
 	cfg, _ := json.Marshal(st)
 	cfgPath := in.path("serve.json")
 	if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
@@ -212,7 +208,7 @@ func cmdStart(home string, o *options) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return 1, err
 	}
-	fmt.Printf("podman-portable: %s: supervisor pid %d, socket %s, API on 127.0.0.1:%d\n", in.name, cmd.Process.Pid, sock, port)
+	fmt.Printf("podman-portable: %s: supervisor pid %d, socket %s\n", in.name, cmd.Process.Pid, sock)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	deadline := time.Now().Add(secs(o.timeout))
@@ -283,7 +279,7 @@ func cmdStatus(home string) (int, error) {
 		fmt.Println("podman-portable: the engine is not running")
 		return 1, nil
 	}
-	fmt.Printf("podman-portable: running (supervisor pid %d, version %s), socket %s, API on 127.0.0.1:%d\n", s.PID, s.Version, s.Sock, s.Port)
+	fmt.Printf("podman-portable: running (supervisor pid %d, version %s), socket %s\n", s.PID, s.Version, s.Sock)
 	if s.Version != version {
 		fmt.Printf("  note: this launcher is version %s; to upgrade: podman-portable stop, then start\n", version)
 	}
@@ -379,7 +375,7 @@ func serve(cfgPath string) int {
 			if err != nil {
 				return
 			}
-			go relay(c, fmt.Sprintf("127.0.0.1:%d", s.Port))
+			go relay(c, &s)
 		}
 	}()
 
@@ -417,24 +413,28 @@ func serve(cfgPath string) int {
 	return 0
 }
 
-// relay copies between a client of the unix socket and the engine's API port, until both directions end.
-func relay(c net.Conn, addr string) {
+// relay connects a client of the unix socket to Podman's API socket inside the sandbox: `podman system dial-stdio`, run by
+// `runsc exec`, copies its stdin and stdout to that socket. A client closing its side ends the stream, and the other way round.
+func relay(c net.Conn, s *engineState) {
 	defer c.Close()
-	t, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	cmd := runscCmd(s, "exec", s.ID, "/usr/bin/podman", "--url", "unix:///run/podman/podman.sock", "system", "dial-stdio")
+	in, err := cmd.StdinPipe()
 	if err != nil {
 		return
 	}
-	defer t.Close()
-	var wg sync.WaitGroup
-	cp := func(dst, src net.Conn) {
-		defer wg.Done()
-		io.Copy(dst, src)
-		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
-			cw.CloseWrite()
-		}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return
 	}
-	wg.Add(2)
-	go cp(t, c)
-	go cp(c, t)
-	wg.Wait()
+	if err := cmd.Start(); err != nil {
+		return
+	}
+	go func() {
+		io.Copy(in, c)
+		in.Close()
+	}()
+	io.Copy(c, out)
+	c.Close()
+	cmd.Process.Kill()
+	cmd.Wait()
 }

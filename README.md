@@ -94,7 +94,7 @@ Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podm
 
 Things to know:
 
-- Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is published by the NAT on a free port of `127.0.0.1`, and the launcher relays your socket to it. **Any other user of the same machine can reach that port**, and with it the engine; do not use this on a multi-user host you do not trust (a per-user socket from runsc itself is an open item).
+- Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is on no host port: Podman listens on a unix socket inside the sandbox, and the launcher relays each connection of your socket (mode 0600, in a folder only you can enter) into it with `runsc exec`, so other users of the machine cannot reach it. Ports you publish with `-p` are opened on `127.0.0.1` as usual.
 - DNS uses the host's nameserver; for the systemd-resolved stub (`127.0.0.53`) the upstream servers from `/run/systemd/resolve/resolv.conf`.
 - Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); plan for about 1 GB idle and more with large images or many containers.
 - The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.

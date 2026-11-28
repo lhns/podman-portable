@@ -25,8 +25,7 @@ type engineState struct {
 	Share   string `json:"share,omitempty"`
 	Runsc   string `json:"runsc"`
 	Version string `json:"version"`
-	// Linux: the supervisor (PID) forwards Sock to 127.0.0.1:Port, the engine's published API port; Flags are runsc's global flags.
-	Port  int      `json:"port,omitempty"`
+	// Linux: the supervisor (PID) relays Sock into the sandbox with runsc exec; Flags are runsc's global flags.
 	Flags []string `json:"flags,omitempty"`
 }
 
