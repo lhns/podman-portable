@@ -82,3 +82,40 @@ func lockFile(path string, wait time.Duration) (release func(), err error) {
 		time.Sleep(500 * time.Millisecond)
 	}
 }
+
+// userLock takes the per-user named mutex of the engine (any copy of the exe, any session of the user) and waits up to wait.
+func userLock(wait time.Duration) (release func(), err error) {
+	tok := windows.GetCurrentProcessToken()
+	u, err := tok.GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	name, err := windows.UTF16PtrFromString(`Global\podman-portable-` + u.User.Sid.String())
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateMutex(nil, false, name)
+	if h == 0 {
+		return nil, err
+	}
+	ev, _ := windows.WaitForSingleObject(h, uint32(wait.Milliseconds()))
+	if ev != windows.WAIT_OBJECT_0 && ev != windows.WAIT_ABANDONED {
+		windows.CloseHandle(h)
+		return nil, fmt.Errorf("another podman-portable start of this user did not finish within %s", wait)
+	}
+	return func() { windows.ReleaseMutex(h); windows.CloseHandle(h) }, nil
+}
+
+// pipeExists reports whether the named pipe \.\pipe\name exists.
+func pipeExists(name string) bool {
+	p, err := windows.UTF16PtrFromString(`\.\pipe\` + name)
+	if err != nil {
+		return false
+	}
+	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err == nil {
+		windows.CloseHandle(h)
+		return true
+	}
+	return err != windows.ERROR_FILE_NOT_FOUND && err != windows.ERROR_PATH_NOT_FOUND
+}

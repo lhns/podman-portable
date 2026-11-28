@@ -29,7 +29,9 @@ func engineSpec(id, root, storage, share, driver string) m {
 	bind := func(dest, src string) m {
 		return m{"destination": dest, "type": "bind", "source": src, "options": []string{"rbind", "rw", "case-sensitive"}}
 	}
-	tmpfs := func(dest string, opts ...string) m { return m{"destination": dest, "type": "tmpfs", "source": "tmpfs", "options": opts} }
+	tmpfs := func(dest string, opts ...string) m {
+		return m{"destination": dest, "type": "tmpfs", "source": "tmpfs", "options": opts}
+	}
 	mounts := []m{
 		{"destination": "/proc", "type": "proc", "source": "proc"},
 		tmpfs("/dev", "nosuid", "mode=755", "size=65536k"),

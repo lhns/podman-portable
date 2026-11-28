@@ -7,49 +7,34 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 )
 
 const usage = `podman-portable %s: Podman on Windows without admin rights, Hyper-V, WSL or a VM (unofficial)
 
-  podman-portable start     [options]   start the engine (first run unpacks about 1 GB) and wait until it answers
-  podman-portable stop      [options]   stop the engine gracefully (SIGTERM, then wait)
-  podman-portable status    [options]   show the engine and how to connect to it
-  podman-portable logs      [options]   show the engine's logs (-n lines, -f follow)
-  podman-portable uninstall [options]   stop nothing, refuse if an engine runs; remove the unpacked files (--purge-data: images too)
+One engine per Windows user: all your containers run in one sandbox that behaves like Linux Podman.
 
-options:
-  --name NAME            instance (default "default"): its own sandbox, data folder, pipe \.\pipe\podman-NAME and socket
-  --data DIR             data folder of the instance (default %%LOCALAPPDATA%%\podman-portable\instances\NAME)
+  podman-portable start     [options]   start the engine (first run unpacks about 1 GB) and wait until it answers;
+                                        if it already runs, say so and show how to connect
+  podman-portable stop                  stop the engine gracefully (SIGTERM, then wait)
+  podman-portable status                show the engine and how to connect to it
+  podman-portable logs      [-n N] [-f] show the engine's logs
+  podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while the engine runs
+
+start options:
   --share DIR            Windows folder containers may bind-mount from (appears as /mnt/<drive>/<path>)
-  --storage-driver D     overlay (default) or vfs; a data folder keeps the driver it was made with
-  --pipe NAME            pipe name (default podman-NAME)
+  --storage-driver D     overlay (default) or vfs; the data folder keeps the driver it was made with
   --timeout SECONDS      how long start waits for the engine (default 300)
 `
 
-var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`)
+// The one engine of a user. The name derives the pipe, the data folder, the sandbox id and the connection name;
+// a --name flag could come back later without changing any of them.
+const instanceName = "default"
 
 type options struct {
-	name, data, share, driver, pipe string
-	timeout                         int
-	lines                           int
-	follow, purge, all              bool
-}
-
-func (o *options) flags(cmd string) *flag.FlagSet {
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	fs.StringVar(&o.name, "name", "default", "instance name")
-	fs.StringVar(&o.data, "data", "", "data folder")
-	fs.StringVar(&o.share, "share", "", "shared folder")
-	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
-	fs.StringVar(&o.pipe, "pipe", "", "pipe name")
-	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
-	fs.IntVar(&o.lines, "n", 50, "log lines")
-	fs.BoolVar(&o.follow, "f", false, "follow the logs")
-	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folders too")
-	fs.BoolVar(&o.all, "all", false, "status: all instances")
-	return fs
+	share, driver  string
+	timeout, lines int
+	follow, purge  bool
 }
 
 func main() {
@@ -63,12 +48,15 @@ func main() {
 		return
 	}
 	var o options
-	fs := o.flags(cmd)
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.StringVar(&o.share, "share", "", "shared folder")
+	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
+	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
+	fs.IntVar(&o.lines, "n", 50, "log lines")
+	fs.BoolVar(&o.follow, "f", false, "follow the logs")
+	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folder too")
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		os.Exit(2)
-	}
-	if !nameRe.MatchString(o.name) {
-		fatal(fmt.Errorf("invalid --name %q (letters, digits, - and _)", o.name))
 	}
 	if o.driver != "overlay" && o.driver != "vfs" {
 		fatal(fmt.Errorf("--storage-driver must be overlay or vfs"))
@@ -82,9 +70,9 @@ func main() {
 	case "start":
 		rc, err = cmdStart(home, &o)
 	case "stop":
-		rc, err = cmdStop(home, &o)
+		rc, err = cmdStop(home)
 	case "status":
-		rc, err = cmdStatus(home, &o)
+		rc, err = cmdStatus(home)
 	case "logs":
 		rc, err = cmdLogs(home, &o)
 	case "uninstall":
@@ -105,28 +93,20 @@ func fatal(err error) {
 	os.Exit(1)
 }
 
-// instance is one engine: one sandbox with many containers. Instances run side by side, each with its own data folder.
+// instance is the engine: one sandbox with all the user's containers.
 type instance struct {
 	name, id, pipe, data, sock string
 }
 
-func newInstance(home string, o *options) (*instance, error) {
-	i := &instance{name: o.name, id: "podman-portable-" + o.name, pipe: o.pipe, data: o.data}
-	if i.pipe == "" {
-		i.pipe = "podman-" + o.name
-	}
-	if i.data == "" {
-		i.data = filepath.Join(home, "instances", o.name)
-	}
-	abs, err := filepath.Abs(i.data)
-	if err != nil {
-		return nil, err
-	}
-	i.data = abs
+func newInstance(home string) *instance {
+	i := &instance{name: instanceName, id: "podman-portable-" + instanceName, pipe: "podman-" + instanceName}
+	i.data = filepath.Join(home, "instances", instanceName)
 	i.sock = filepath.Join(i.data, "sock", "podman.sock")
-	return i, nil
+	return i
 }
 
-func (i *instance) path(parts ...string) string { return filepath.Join(append([]string{i.data}, parts...)...) }
+func (i *instance) path(parts ...string) string {
+	return filepath.Join(append([]string{i.data}, parts...)...)
+}
 
 func secs(n int) time.Duration { return time.Duration(n) * time.Second }

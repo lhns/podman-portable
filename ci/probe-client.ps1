@@ -7,17 +7,17 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $dest)
 $share = Join-Path $env:USERPROFILE 'share'; New-Item -ItemType Directory -Force $share | Out-Null
 [IO.File]::WriteAllText("$share\h.txt", "from-host`n")
-$eng = Join-Path $dest 'podman-engine.ps1'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $eng start -Share $share -Podman $Podman
-$sock = (Get-Content (Join-Path $env:LOCALAPPDATA 'gvisor-windows\engine\sock.path')).Trim()
-$sockDir = Split-Path $sock
+$exe = Join-Path $dest 'podman-portable.exe'
+& $exe start --share $share
+$sockDir = Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\sock'
+$sock = Join-Path $sockDir 'podman.sock'
 & subst X: $sockDir
 "sock=$sock; X: -> $sockDir"; Get-PSDrive -PSProvider FileSystem | ForEach-Object { "drive $($_.Name) $($_.Root)" }
 $fwd = $sock -replace '\', '/'                    # C:/Users/...
 $noDrive = $fwd -replace '^[A-Za-z]:', ''          # /Users/...
 $xs = 'X:/podman.sock'
 $forms = [ordered]@{
-  'npipe'            = 'npipe:////./pipe/podman-gvisor'
+  'npipe'            = 'npipe:////./pipe/podman-default'
   'unix-nodrive'     = "unix://$noDrive"
   'unix-C:'          = "unix:///$fwd"
   'unix-dotdev-C:'   = "unix:////./$fwd"
@@ -40,6 +40,6 @@ foreach ($cwd in 'C:\', 'X:\') {
   }
 }
 Set-Location C:\
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $eng stop
+& $exe stop
 & subst X: /D
 exit 0

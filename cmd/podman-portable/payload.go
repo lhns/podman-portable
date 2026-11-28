@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -68,41 +69,71 @@ func embeddedInfo() ([]byte, *payloadInfo, error) {
 	return raw, &info, nil
 }
 
-// ensurePayload unpacks the embedded runsc.exe and engine image into <home>\<version> unless they are already there
-// from this very payload (payload.json next to them, sizes as expected), and returns that folder.
-func ensurePayload(home string) (string, *payloadInfo, error) {
+// ensurePayload returns the folder holding runsc.exe, podman.erofs and payload.json. A launcher that carries the payload
+// unpacks it into <home>\<version> unless it is there already from this very payload; a launcher without one (the zip)
+// uses the files beside the exe.
+func ensurePayload(home string) (string, error) {
 	raw, info, err := embeddedInfo()
 	if err != nil {
-		return "", nil, err
+		return besidePayload()
 	}
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return "", err
+	}
+	release, err := lockFile(filepath.Join(home, "unpack.lock"), 15*time.Minute)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	dir := filepath.Join(home, versionDir())
 	if payloadPresent(dir, raw, info) {
-		return dir, info, nil
+		return dir, nil
 	}
 	tmp := dir + ".unpack"
 	if err := os.RemoveAll(tmp); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	for _, f := range info.Files {
 		fmt.Fprintf(os.Stderr, "podman-portable: unpacking %s (%.0f MB) to %s\n", f.Name, float64(f.Size)/1e6, dir)
 		if err := unpack(f, filepath.Join(tmp, f.Name)); err != nil {
 			os.RemoveAll(tmp)
-			return "", nil, fmt.Errorf("unpack %s: %w", f.Name, err)
+			return "", fmt.Errorf("unpack %s: %w", f.Name, err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "payload.json"), raw, 0o644); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		return "", nil, fmt.Errorf("replace old payload (is the engine of an older build still running? run stop): %w", err)
+		return "", fmt.Errorf("replace old payload (is an engine of this version still running? run stop): %w", err)
 	}
 	if err := os.Rename(tmp, dir); err != nil {
-		return "", nil, err
+		return "", err
 	}
-	return dir, info, nil
+	return dir, nil
+}
+
+// besidePayload is the zip layout: the payload files next to the exe.
+func besidePayload() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(exe)
+	raw, err := os.ReadFile(filepath.Join(dir, "payload.json"))
+	if err != nil {
+		return "", fmt.Errorf("this build carries no payload and %s has none beside it", dir)
+	}
+	var info payloadInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return "", err
+	}
+	if !payloadPresent(dir, raw, &info) {
+		return "", fmt.Errorf("the files beside %s do not match payload.json", exe)
+	}
+	return dir, nil
 }
 
 func payloadPresent(dir string, raw []byte, info *payloadInfo) bool {
