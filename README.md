@@ -39,7 +39,7 @@ All your containers run in one sandbox, which behaves like Linux Podman: they sh
 
 The zip asset is the same launcher with `runsc.exe`, `podman.erofs` and `payload.json` beside it instead of inside; it reaches the same engine.
 
-Idle memory of the engine (runsc.exe and its helper processes, measured in CI after the first container): MEMORY_PLACEHOLDER
+Idle memory of the engine (runsc.exe and its helper processes, measured in CI after the first container): about 1.4 GB working set (about 1.2 GB private) across the 9 processes of the sandbox, one idle engine after its first container on a CI runner. The first start takes about 10 s to unpack (exe 173 MB, zip 273 MB); the engine answers about a minute later.
 
 ## Where data lives
 
