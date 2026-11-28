@@ -1,0 +1,123 @@
+<#
+.SYNOPSIS
+  The "clean machine" test, run as a fresh standard user (run-as-standard-user.ps1): the single exe starts the engine,
+  the stock podman client and the docker CLI use it, the zip's launcher reaches the same engine, uninstall refuses while it runs.
+.PARAMETER Exe     podman-portable.exe with the payload embedded
+.PARAMETER Zip     podman-portable-<version>.zip (launcher without payload, payload beside it)
+.PARAMETER Podman  podman.exe, the stock remote client
+.PARAMETER Docker  docker.exe
+#>
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Zip, [Parameter(Mandatory)][string]$Podman, [Parameter(Mandatory)][string]$Docker)
+$ErrorActionPreference = 'Continue'
+$img = 'mirror.gcr.io/library/alpine:3.20'
+$script:failed = $false
+function Fail([string]$m) { Write-Host "clean-machine: FAIL: $m"; $script:failed = $true }
+function Step([string]$m) { Write-Host "clean-machine: --- $m" }
+# Runs the launcher, echoes its output, returns the output as one string; $LASTEXITCODE is the exit code.
+function Pp([string]$exe, [string[]]$a) { $o = (& $exe @a 2>&1 | Out-String); Write-Host $o.TrimEnd(); $o }
+function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' }) }
+function Memory {
+  $all = Get-CimInstance Win32_Process
+  $root = Engines | Select-Object -First 1
+  if (-not $root) { return }
+  $ids = [System.Collections.Generic.HashSet[uint32]]::new(); [void]$ids.Add($root.ProcessId)
+  do { $n = $ids.Count; foreach ($p in $all) { if ($ids.Contains($p.ParentProcessId)) { [void]$ids.Add($p.ProcessId) } } } while ($ids.Count -ne $n)
+  $m = $all | Where-Object { $ids.Contains($_.ProcessId) } | Measure-Object -Property WorkingSetSize -Sum
+  $priv = (Get-Process -Id ([int[]]$ids) -ErrorAction SilentlyContinue | Measure-Object -Property PrivateMemorySize64 -Sum).Sum
+  Write-Host ("clean-machine: MEMORY {0} processes of the engine, working set {1:N0} MB, private {2:N0} MB" -f $m.Count, ($m.Sum / 1MB), ($priv / 1MB))
+}
+
+Write-Host "clean-machine: user $env:USERNAME, profile $env:USERPROFILE, exe $((Get-Item $Exe).Length / 1MB) MB"
+$zipDir = Join-Path $env:USERPROFILE 'zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($Zip, $zipDir)
+$zexe = Join-Path $zipDir 'podman-portable.exe'
+Get-ChildItem $zipDir | ForEach-Object { "{0,14:N0}  {1}" -f $_.Length, $_.Name }
+
+try {
+  Step 'launcher starts, engine not running'
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $o = Pp $Exe @('status'); $sw.Stop()
+  Write-Host "clean-machine: status of the 400 MB exe took $($sw.ElapsedMilliseconds) ms (first launch)"
+  if ($LASTEXITCODE -ne 1) { Fail "status exit $LASTEXITCODE, want 1 (not running)" }
+
+  Step 'start (first run unpacks)'
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $o = Pp $Exe @('start')
+  Write-Host "clean-machine: start took $([int]$sw.Elapsed.TotalSeconds) s including the unpack"
+  if ($LASTEXITCODE -ne 0) { Fail "start exit $LASTEXITCODE" }
+  if ((Engines).Count -ne 1) { Fail "$((Engines).Count) engines after start, want 1" }
+  $o = Pp $Exe @('status')
+  if ($LASTEXITCODE -ne 0) { Fail 'status: not running after start' }
+
+  Step 'second start attaches to the running engine'
+  $o = Pp $Exe @('start')
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'already runs') { Fail "second start: exit $LASTEXITCODE, output lacks 'already runs'" }
+  if ((Engines).Count -ne 1) { Fail "$((Engines).Count) engines after second start, want 1" }
+
+  Step 'stock podman client through the printed connection line'
+  & $Podman --version
+  $st = Pp $Exe @('status')
+  $line = ($st -split "`n" | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
+  Write-Host "clean-machine: connection line: podman $line"
+  Invoke-Expression "& '$Podman' $line"
+  if ($LASTEXITCODE -ne 0) { Fail 'podman system connection add' }
+  & $Podman system connection list
+  & $Podman version
+  if ($LASTEXITCODE -ne 0) { Fail 'podman version' }
+  $out = & $Podman run --rm $img echo ok
+  Write-Host "podman run output: $out"
+  if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run --rm alpine echo ok' }
+  Memory
+
+  Step 'docker CLI over the pipe'
+  if ($st -match 'DOCKER_HOST=(npipe:\S+)') { $env:DOCKER_HOST = $Matches[1] } else { Fail 'status prints no DOCKER_HOST' }
+  Write-Host "clean-machine: DOCKER_HOST=$env:DOCKER_HOST"
+  & $Docker version
+  if ($LASTEXITCODE -ne 0) { Fail 'docker version' }
+  $out = & $Docker run --rm $img echo ok
+  Write-Host "docker run output: $out"
+  if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'docker run --rm alpine echo ok' }
+
+  Step 'the zip launcher reaches the same engine'
+  $o = Pp $zexe @('start')
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'already runs') { Fail "zip start: exit $LASTEXITCODE, output lacks 'already runs'" }
+  $o = Pp $zexe @('status')
+  if ($LASTEXITCODE -ne 0) { Fail 'zip status: not running' }
+  if ((Engines).Count -ne 1) { Fail "$((Engines).Count) engines after the zip start, want 1" }
+
+  Step 'uninstall refuses while the engine runs'
+  $o = Pp $Exe @('uninstall')
+  if ($LASTEXITCODE -eq 0) { Fail 'uninstall succeeded while the engine runs' }
+  if ((Engines).Count -ne 1) { Fail 'engine gone after uninstall attempt' }
+
+  Step 'stop from the other copy'
+  $o = Pp $zexe @('stop')
+  if ($LASTEXITCODE -ne 0) { Fail "stop exit $LASTEXITCODE" }
+  if ((Engines).Count -ne 0) { Fail 'engine still running after stop' }
+  $o = Pp $Exe @('status')
+  if ($LASTEXITCODE -eq 0) { Fail 'status says running after stop' }
+
+  Step 'start from the zip (payload beside the launcher), run, stop from the single exe'
+  $o = Pp $zexe @('start')
+  if ($LASTEXITCODE -ne 0) { Fail "zip start exit $LASTEXITCODE" }
+  $out = & $Podman run --rm $img echo ok
+  Write-Host "podman run output: $out"
+  if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run through the zip-started engine' }
+  $o = Pp $Exe @('start')
+  if ($o -notmatch 'already runs') { Fail 'exe start after zip start did not attach' }
+  $o = Pp $Exe @('stop')
+  if ((Engines).Count -ne 0) { Fail 'engine still running after the second stop' }
+}
+finally {
+  Pp $Exe @('stop') | Out-Null
+  Pp $Exe @('logs', '-n', '40') | Out-Null
+}
+Step 'uninstall after stop removes the unpacked files, keeps the data'
+$o = Pp $Exe @('uninstall')
+if ($LASTEXITCODE -ne 0) { Fail "uninstall exit $LASTEXITCODE" }
+if (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'podman-portable') -Directory | Where-Object Name -ne 'instances') { Fail 'unpacked files still there' }
+if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\storage'))) { Fail 'data folder gone without --purge-data' }
+if ($script:failed) { exit 1 }
+Write-Host 'clean-machine: OK'
+exit 0
