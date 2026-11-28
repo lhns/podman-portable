@@ -8,7 +8,8 @@ out=${OUT:-$PWD/vm-out}; mkdir -p "$out"; cd "$out"
 sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 cloud-image-utils
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
-if [ ! -w /dev/kvm ]; then echo "fedora: skipped, no /dev/kvm on this runner" | tee summary.txt; exit 0; fi
+# Standard runners have no /dev/kvm (no nested virtualization): fall back to QEMU's software emulation, which is slow.
+if [ -w /dev/kvm ]; then accel="-enable-kvm -cpu host"; echo "fedora: KVM"; else accel="-accel tcg,thread=multi -cpu max"; echo "fedora: no /dev/kvm, software emulation (TCG)"; fi
 
 base=https://dl.fedoraproject.org/pub/fedora/linux/releases
 rel=$(curl -fsSL "$base/" | grep -oE 'href="[0-9]+/"' | grep -oE '[0-9]+' | sort -n | tail -1)
@@ -31,11 +32,11 @@ users:
 UD
 echo 'instance-id: ci' > meta-data
 cloud-localds seed.iso user-data meta-data
-qemu-system-x86_64 -enable-kvm -cpu host -m 5G -smp 4 -display none -serial file:console.log \
+qemu-system-x86_64 $accel -m 5G -smp 4 -display none -serial file:console.log \
   -drive file="$img",if=virtio -drive file=seed.iso,if=virtio,format=raw \
   -nic user,hostfwd=tcp:127.0.0.1:2222-:22 -daemonize -pidfile qemu.pid
 ssh_() { ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 "$@"; }
-for i in $(seq 1 90); do ssh_ ci@127.0.0.1 true 2>/dev/null && break; sleep 5; done
+for i in $(seq 1 240); do ssh_ ci@127.0.0.1 true 2>/dev/null && break; sleep 5; done
 ssh_ ci@127.0.0.1 true
 scp_() { scp -i key -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$@"; }
 scp_ "$exe" ci@127.0.0.1:podman-portable

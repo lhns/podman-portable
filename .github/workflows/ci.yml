@@ -214,7 +214,7 @@ jobs:
           m = [{'mode': x.strip(), 'run': r, 'variant': 'exe'} for x in os.environ['MODES'].split(',') for r in range(1, int(os.environ['RUNS']) + 1)]
           if os.environ['ZIP'] == 'true': m.append({'mode': 'native', 'run': 1, 'variant': 'zip'})
           print('matrix=' + json.dumps(m))
-          print('linux=' + json.dumps([{'run': r, 'os': o} for o in ('ubuntu-22.04', 'ubuntu-24.04') for r in range(1, int(os.environ['RUNS']) + 1)]))
+          print('linux=' + json.dumps([{'run': r, 'os': o} for o in ('ubuntu-22.04', 'ubuntu-24.04', 'ubuntu-latest') for r in range(1, int(os.environ['RUNS']) + 1)]))
           PY
   acceptance:
     name: acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})
@@ -434,7 +434,7 @@ jobs:
   linux-fedora:
     needs: [launcher-linux]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
