@@ -59,10 +59,13 @@ func engineSpec(id, root, storage, share, driver string) m {
 }
 
 // runscFlags are runsc's global flags for the engine on Linux (also for kill and delete): rootless, no cgroup setup, the
-// user-space NAT, the root overlay in memory. natDNS may be empty.
+// user-space NAT, the root overlay in memory. --publish=0:9 is a workaround, not an API port: Go reads
+// /proc/sys/net/core/somaxconn on its first Listen, which the Sentry's seccomp filter forbids, so the first Listen has to
+// happen at boot (before the filter) or the first `podman run -p` kills the sandbox (SIGSYS). It opens one host
+// loopback port that relays to guest port 9, where nothing listens. gvisor-windows should prime that at boot instead. natDNS may be empty.
 func runscFlags(state string, natDNS string) []string {
 	f := []string{"--rootless", "--ignore-cgroups", "--platform=systrap", "--root", filepath.Clean(state),
-		"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
+		"--network=windows-nat", "--publish=0:9", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
 	if natDNS != "" {
 		f = append(f, "--nat-dns="+natDNS)
 	}
