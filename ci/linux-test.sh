@@ -59,16 +59,41 @@ sock=$(echo "$st" | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1
 [ ! -e "$sock" ] || bad "socket left after stop"
 "$EXE" status && bad "status says running after stop"
 
-step "acceptance: 10 steps against a launcher-started engine"
+step "install: the launcher as podman and docker; the first client call starts the engine"
+bin=$HOME/.local/bin
+"$EXE" install || bad "install"
+for n in podman-portable podman docker; do [ -e "$bin/$n" ] || bad "install: $bin/$n missing"; done
+export PATH=$bin:$PATH
+[ "$(command -v podman)" = "$bin/podman" ] || bad "podman on PATH is not the installed one"
+[ "$(engines)" = 0 ] || bad "engine running before the first client call"
+errf=$(mktemp)
+out=$(podman version --format '{{.Server.Version}}' 2>"$errf")
+echo "linux-test: wrapped podman: stdout [$out], stderr [$(cat "$errf")]"
+[ "$out" = "$PODMAN_VERSION" ] || bad "wrapped podman: stdout is [$out], want exactly $PODMAN_VERSION"
+[ "$(grep -c . "$errf")" = 1 ] && grep -q 'starting the engine' "$errf" || bad "the auto-start must print exactly one line on stderr"
+podman run --rm "$img" sh -c 'exit 42'; [ $? = 42 ] || bad "wrapped podman: exit code not passed through"
+out=$(echo hi | podman run -i --rm "$img" cat); [ "$out" = hi ] || bad "wrapped podman: stdin not passed through (got [$out])"
+podman run -d --name jsoncheck "$img" sleep 120 >/dev/null
+podman ps -a --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert any("jsoncheck" in c["Names"] for c in d), d' || bad "podman ps --format json does not parse"
+podman rm -f jsoncheck >/dev/null
+docker compose version || bad "wrapped docker compose version"
+out=$(docker run --rm "$img" echo ok); [ "$out" = ok ] || bad "wrapped docker run"
+"$EXE" podman --version || bad "podman-portable podman --version"
+[ ! -e "$HOME/.docker" ] && [ ! -e "$HOME/.config/containers/podman-connections.json" ] || echo "linux-test: note: client config exists in HOME (the stock-client test above made it)"
+"$EXE" stop || bad "stop after install test"
+
+step "acceptance: 10 steps through the wrapped podman and docker, against a launcher-started engine"
 export SHARE_DIR=$HOME/share EXE
 mkdir -p "$SHARE_DIR"
 "$EXE" start --share "$SHARE_DIR" || bad "start with --share"
 sock=$("$EXE" status | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1)
-CONTAINER_HOST=unix://$sock PODMAN_BIN="$PODMAN" ENGINE_CTL="$CTL" RESULTS_DIR="$OUT" bash "$ACC/run.sh"
+unset DOCKER_CONFIG
+CONTAINER_HOST=unix://$sock PODMAN_BIN="$bin/podman" ENGINE_CTL="$CTL" RESULTS_DIR="$OUT" bash "$ACC/run.sh"
 "$EXE" logs -n 40 > "$OUT/engine-logs.txt" 2>&1
 "$EXE" stop || bad "final stop"
 step "uninstall after stop removes the unpacked files, keeps the data"
 "$EXE" uninstall || bad "uninstall"
 [ -d "$HOME/.local/share/podman-portable/instances/default/storage" ] || bad "data gone without --purge-data"
+for n in podman-portable podman docker; do [ ! -e "$bin/$n" ] && [ ! -L "$bin/$n" ] || bad "uninstall left $bin/$n"; done
 [ "$failed" = 0 ] && echo "linux-test: OK"
 exit "$failed"

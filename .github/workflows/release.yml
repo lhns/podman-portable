@@ -22,26 +22,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: launcher, path: assets}
+        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.exe", path: assets}
       - uses: actions/download-artifact@v4
-        with: {name: zip, path: assets}
+        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.zip", path: assets}
       - uses: actions/download-artifact@v4
-        with: {name: launcher-linux, path: linux}
+        with: {name: "podman-portable-${{ inputs.version }}-linux-amd64", path: assets}
       - name: Assets, checksums, notes
+        env: {V: "${{ inputs.version }}"}
         run: |
-          chmod +x linux/podman-portable-linux-amd64
-          cp linux/podman-portable-linux-amd64 assets/
-          # The tarball unpacks to the command name, with license and notice (artifacts lose the mode, so it is set here).
-          mkdir tarball && cp linux/podman-portable-linux-amd64 tarball/podman-portable && cp LICENSE NOTICE tarball/
-          tar -C tarball --owner=0 --group=0 -czf "assets/podman-portable-${{ inputs.version }}-linux-amd64.tar.gz" podman-portable LICENSE NOTICE
+          # Artifacts lose the file mode: set it before the binary is released and packed.
+          chmod +x "assets/podman-portable-$V-linux-amd64"
+          # The tarball unpacks to the command name, with license and notice.
+          mkdir tarball && cp "assets/podman-portable-$V-linux-amd64" tarball/podman-portable && cp LICENSE NOTICE tarball/
+          tar -C tarball --owner=0 --group=0 -czf "assets/podman-portable-$V-linux-amd64.tar.gz" podman-portable LICENSE NOTICE
           cp LICENSE NOTICE assets/
           (cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS && ls -l)
           {
-            echo "podman-portable ${{ inputs.version }}: unofficial, not affiliated with Podman, Red Hat or Google."
+            echo "podman-portable $V: unofficial, not affiliated with Podman, Red Hat or Google."
             echo
-            echo "- \`podman-portable.exe\`: the single exe (runsc.exe and the engine image embedded). Run \`podman-portable.exe start\`."
-            echo "- \`podman-portable-${{ inputs.version }}.zip\`: the same launcher with the payload beside it."
-            echo "- \`podman-portable-linux-amd64\`: the single binary for Linux (x86-64, rootless; needs unprivileged user namespaces, see README), and \`podman-portable-${{ inputs.version }}-linux-amd64.tar.gz\` with the same binary as \`podman-portable\`."
+            echo "Each download is one file that carries the engine and the stock podman, docker and docker compose clients. \`podman-portable podman ...\` and \`podman-portable docker ...\` run them against your engine and start it when needed; \`podman-portable install\` (opt-in) puts \`podman\` and \`docker\` on your PATH."
+            echo
+            echo "- \`podman-portable-$V-windows-amd64.exe\`: Windows, the single exe. Run \`podman-portable-$V-windows-amd64.exe start\`."
+            echo "- \`podman-portable-$V-windows-amd64.zip\`: the same launcher with the payload beside it."
+            echo "- \`podman-portable-$V-linux-amd64\`: Linux x86-64, rootless (needs unprivileged user namespaces, see README), and \`podman-portable-$V-linux-amd64.tar.gz\` with the same binary as \`podman-portable\`."
             echo "- Built from gvisor-windows \`$(cat GVISOR_WINDOWS_REF)\`; engine \`$(cat engine/IMAGE)\`."
             echo "- Not a security sandbox on Windows. See README and NOTICE."
           } > notes.md

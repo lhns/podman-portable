@@ -91,7 +91,9 @@ func ensurePayload(home string) (string, error) {
 		return "", err
 	}
 	for _, f := range info.Files {
-		fmt.Fprintf(os.Stderr, "podman-portable: unpacking %s (%.0f MB) to %s\n", f.Name, float64(f.Size)/1e6, dir)
+		if !quiet {
+			fmt.Fprintf(os.Stderr, "podman-portable: unpacking %s (%.0f MB) to %s\n", f.Name, float64(f.Size)/1e6, dir)
+		}
 		dst := filepath.Join(tmp, filepath.FromSlash(f.Name))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return "", err

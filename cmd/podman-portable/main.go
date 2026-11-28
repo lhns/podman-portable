@@ -18,9 +18,13 @@ type options struct {
 	share, driver  string
 	timeout, lines int
 	follow, purge  bool
+	force          bool
 }
 
 func main() {
+	if t := clientTool(); t != "" {
+		os.Exit(runClient(t, os.Args[1:]))
+	}
 	if len(os.Args) < 2 || os.Args[1] == "help" || os.Args[1] == "-h" || os.Args[1] == "--help" {
 		fmt.Printf(usage, version)
 		return
@@ -33,6 +37,9 @@ func main() {
 	if rc, ok := hiddenCommand(cmd, os.Args[2:]); ok {
 		os.Exit(rc)
 	}
+	if cmd == "podman" || cmd == "docker" {
+		os.Exit(runClient(cmd, os.Args[2:]))
+	}
 	var o options
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.StringVar(&o.share, "share", "", "shared folder")
@@ -40,6 +47,7 @@ func main() {
 	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
 	fs.IntVar(&o.lines, "n", 50, "log lines")
 	fs.BoolVar(&o.follow, "f", false, "follow the logs")
+	fs.BoolVar(&o.force, "force", false, "install: replace podman and docker in the folder even if they are not ours")
 	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folder too")
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		os.Exit(2)
@@ -61,6 +69,8 @@ func main() {
 		rc, err = cmdStatus(home)
 	case "logs":
 		rc, err = cmdLogs(home, &o)
+	case "install":
+		rc, err = cmdInstall(home, &o)
 	case "uninstall":
 		rc, err = cmdUninstall(home, &o)
 	default:

@@ -123,6 +123,33 @@ try {
   if ($o -notmatch 'already runs') { Fail 'exe start after zip start did not attach' }
   $o = Pp $Exe @('stop')
   if ((Engines).Count -ne 0) { Fail 'engine still running after the second stop' }
+
+  Step 'install: the launcher as podman and docker; the first client call starts the engine'
+  $o = Pp $Exe @('install')
+  if ($LASTEXITCODE -ne 0) { Fail "install exit $LASTEXITCODE" }
+  $bin = Join-Path $env:LOCALAPPDATA 'podman-portable\bin'
+  foreach ($n in 'podman-portable', 'podman', 'docker') { if (-not (Test-Path "$bin\$n.exe")) { Fail "install: $n.exe missing" } }
+  if ((Engines).Count -ne 0) { Fail 'engine running before the first client call' }
+  $errf = New-TemporaryFile
+  $out = (& "$bin\podman.exe" version --format '{{.Server.Version}}' 2>$errf | Out-String).Trim()
+  $err = Get-Content $errf -Raw
+  Write-Host "clean-machine: wrapped podman: stdout [$out], stderr [$($err.Trim())]"
+  if ($out -ne '6.2.0') { Fail "wrapped podman: stdout is [$out], want exactly 6.2.0" }
+  if (@($err -split "`n" | Where-Object { $_.Trim() }).Count -ne 1 -or $err -notmatch 'starting the engine') { Fail 'the auto-start must print exactly one line on stderr' }
+  if ((Engines).Count -ne 1) { Fail "$((Engines).Count) engines after the first client call, want 1" }
+  & "$bin\podman.exe" run --rm $img sh -c 'exit 42'
+  if ($LASTEXITCODE -ne 42) { Fail "wrapped podman: exit code $LASTEXITCODE, want 42" }
+  $out = 'hi' | & "$bin\podman.exe" run -i --rm $img cat
+  if ("$out" -ne 'hi') { Fail "wrapped podman: stdin not passed through (got [$out])" }
+  $j = (& "$bin\podman.exe" ps -a --format json | Out-String)
+  try { $null = $j | ConvertFrom-Json } catch { Fail "podman ps --format json does not parse: $j" }
+  & "$bin\docker.exe" compose version
+  if ($LASTEXITCODE -ne 0) { Fail 'wrapped docker compose version' }
+  $out = & "$bin\docker.exe" run --rm $img echo ok
+  if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'wrapped docker run --rm alpine echo ok' }
+  $o = Pp $Exe @('podman', '--version')
+  if ($o -notmatch '6\.2\.0') { Fail 'podman-portable podman --version' }
+  $o = Pp $Exe @('stop')
 }
 finally {
   Pp $Exe @('stop') | Out-Null

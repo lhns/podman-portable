@@ -9,6 +9,9 @@ One engine per user: all your containers run in one rootless gVisor sandbox that
   podman-portable stop                  stop the engine gracefully (SIGTERM, then wait)
   podman-portable status                show the engine and how to connect to it
   podman-portable logs      [-n N] [-f] show the engine's logs
+  podman-portable podman    ARGS...     run the embedded podman client against your engine (starts it if needed)
+  podman-portable docker    ARGS...     the same for the Docker CLI (docker compose included)
+  podman-portable install   [--force]   put podman, docker and podman-portable on your PATH (opt-in); uninstall removes them
   podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while the engine runs
 
 start options:

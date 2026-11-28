@@ -13,10 +13,17 @@ switch ($FsMode) {
 }
 "fsmode=$FsMode WINSTUB_FSMODE=$env:WINSTUB_FSMODE WINSTUB_KEEP_AVX512=$env:WINSTUB_KEEP_AVX512"
 $work = "$Root\std"; New-Item -ItemType Directory -Force $work, "$work\share" | Out-Null
-$podman = (Get-ChildItem "$Root\tools" -Recurse -Filter podman.exe | Select-Object -First 1).FullName
-$docker = (Get-ChildItem "$Root\tools" -Recurse -Filter docker.exe | Select-Object -First 1).FullName
-$env:DOCKER_CONFIG = "$Root\tools\dockercfg"
-& $podman --version; & $docker --version
+# The clients are the launcher's own, called by their names: podman.exe and docker.exe are the launcher under those names
+# (`install` for the single exe; hard links beside the exe for the zip, whose payload sits next to it).
+$exeDir = Split-Path $Exe
+if (Test-Path "$exeDir\payload.json") {
+  foreach ($n in 'podman', 'docker') { New-Item -ItemType HardLink -Path "$exeDir\$n.exe" -Target $Exe | Out-Null }
+  $podman = "$exeDir\podman.exe"; $docker = "$exeDir\docker.exe"
+} else {
+  & $Exe install
+  if ($LASTEXITCODE -ne 0) { throw 'install failed' }
+  $podman = "$env:LOCALAPPDATA\podman-portable\bin\podman.exe"; $docker = "$env:LOCALAPPDATA\podman-portable\bin\docker.exe"
+}
 $ctl = "$work\engine-ctl.ps1"
 @"
 param([string]`$Action = 'start')
@@ -31,17 +38,22 @@ $status = & $Exe status | Out-String
 $status
 $line = ($status -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
 $url = ($line.Trim() -split " ")[-1]
-Invoke-Expression "& '$podman' $line"
-& $podman system connection list
 $graph = & $podman info --format '{{.Store.GraphDriverName}}: {{.Store.GraphStatus}}'
 "graph: $graph"
 $nativeDiffFail = "$graph" -notmatch 'Native Overlay Diff:\s*true'
 if ($nativeDiffFail) { Write-Host 'native overlay diff is not true' }
+# The wrapped client's stdout is the client's alone: `ps --format json` must parse.
+$pre = 'mirror.gcr.io/library/alpine:3.20'
+& $podman run -d --name jsoncheck $pre sleep 120 | Out-Null
+$j = (& $podman ps -a --format json | Out-String)
+try { $ps = $j | ConvertFrom-Json; $jsonOk = [bool](@($ps) | Where-Object { "$($_.Names)" -match 'jsoncheck' }) } catch { $jsonOk = $false }
+"EXTRA ps-format-json $(if ($jsonOk) { 'PASS' } else { 'FAIL' })" | Tee-Object -FilePath "$work\extra.txt"
+& $podman rm -f jsoncheck | Out-Null
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
 & "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe podman-default -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir "$work\results"
 $rc = $LASTEXITCODE
-if ($rc -eq 0 -and $nativeDiffFail) { $rc = 1 }
+if ($rc -eq 0 -and ($nativeDiffFail -or -not $jsonOk)) { $rc = 1 }
 # Logs and bundle of the engine, for the artifact (the standard user's profile is not uploaded).
 $inst = Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default'
 New-Item -ItemType Directory -Force "$work\engine" | Out-Null

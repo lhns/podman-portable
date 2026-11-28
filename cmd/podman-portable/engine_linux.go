@@ -295,8 +295,13 @@ func cmdUninstall(home string, o *options) (int, error) {
 	if newInstance(home).running() != nil {
 		return 1, fmt.Errorf("the engine is running; stop it first (podman-portable stop)")
 	}
+	removeInstalled(home)
 	es, _ := os.ReadDir(home)
 	for _, e := range es {
+		if e.Name() == "bin" {
+			os.Remove(filepath.Join(home, "bin"))
+			continue
+		}
 		if e.Name() == "instances" || e.Name() == "unpack.lock" {
 			continue
 		}

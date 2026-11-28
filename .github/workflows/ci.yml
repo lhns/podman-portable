@@ -43,7 +43,7 @@ jobs:
           go build -o ..\out\runsc.exe ./runsc
           go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
       - uses: actions/upload-artifact@v4
-        with: {name: runsc, path: out, compression-level: 1, retention-days: 3}
+        with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
   # podman.erofs (Windows) and rootfs.tar (Linux): the root of the engine, built from the digest in engine/IMAGE.
   image:
     runs-on: ubuntu-latest
@@ -70,14 +70,15 @@ jobs:
           key: podman-image-v2-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
-        with: {name: runsc, path: runsc}
+        with: {name: tmp-runsc, path: runsc}
       - name: Pack
         run: |
-          bash ci/pack.sh runsc/runsc.exe podman.erofs pack
+          bash ci/fetch-clients.sh windows clients
+          bash ci/pack.sh runsc/runsc.exe podman.erofs pack clients
           echo "raw: $(stat -c %s runsc/runsc.exe) runsc.exe, $(stat -c %s podman.erofs) podman.erofs" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "compressed: $(stat -c %s pack/payload/runsc.exe.zst) runsc.exe.zst, $(stat -c %s pack/payload/podman.erofs.zst) podman.erofs.zst" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: {name: payload, path: pack/payload, compression-level: 0, retention-days: 3}
+        with: {name: tmp-payload, path: pack/payload, compression-level: 0, retention-days: 1}
   # The launcher twice from one source: with the payload embedded (the single exe) and without (the zip's, payload beside it).
   launcher:
     needs: pack
@@ -106,18 +107,18 @@ jobs:
           New-Item -ItemType Directory -Force ..\..\out\lite | Out-Null
           go build -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ..\..\out\lite\podman-portable.exe .
       - uses: actions/download-artifact@v4
-        with: {name: payload, path: cmd/podman-portable/assets}
+        with: {name: tmp-payload, path: cmd/podman-portable/assets}
       - name: Build with the payload embedded (single exe)
         shell: pwsh
         working-directory: cmd/podman-portable
         run: |
           New-Item -ItemType Directory -Force ..\..\out\full | Out-Null
-          go build -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ..\..\out\full\podman-portable.exe .
+          go build -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ..\..\out\full\podman-portable-${{ steps.v.outputs.version }}-windows-amd64.exe .
           Get-ChildItem ..\..\out -Recurse -File | ForEach-Object { $m = "{0}: {1:N1} MB" -f $_.FullName, ($_.Length / 1MB); $m; $m | Add-Content $env:GITHUB_STEP_SUMMARY }
       - uses: actions/upload-artifact@v4
-        with: {name: launcher, path: out/full, compression-level: 0, retention-days: 7}
+        with: {name: "podman-portable-${{ steps.v.outputs.version }}-windows-amd64.exe", path: out/full, compression-level: 0, retention-days: 7}
       - uses: actions/upload-artifact@v4
-        with: {name: launcher-lite, path: out/lite, retention-days: 7}
+        with: {name: tmp-launcher-lite, path: out/lite, retention-days: 1}
   # The zip: the lite launcher, runsc.exe and the image side by side.
   zip:
     needs: [launcher, pack, runsc]
@@ -132,15 +133,16 @@ jobs:
           key: podman-image-v2-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
-        with: {name: runsc, path: runsc}
+        with: {name: tmp-runsc, path: runsc}
       - uses: actions/download-artifact@v4
-        with: {name: launcher-lite, path: lite}
+        with: {name: tmp-launcher-lite, path: lite}
       - uses: actions/download-artifact@v4
-        with: {name: payload, path: payload}
-      - run: bash ci/zip.sh lite/podman-portable.exe runsc/runsc.exe podman.erofs payload/payload.json "zip/podman-portable-${{ needs.launcher.outputs.version }}.zip"
+        with: {name: tmp-payload, path: payload}
+      - run: bash ci/fetch-clients.sh windows clients
+      - run: bash ci/zip.sh lite/podman-portable.exe runsc/runsc.exe podman.erofs payload/payload.json "zip/podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.zip" clients
       - run: ls -l zip | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: {name: zip, path: zip, compression-level: 0, retention-days: 7}
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.zip", path: zip, compression-level: 0, retention-days: 7}
   # A clean machine: a fresh runner, a fresh standard user, nothing but the downloaded exe and the stock clients.
   clean-machine:
     needs: [launcher, zip]
@@ -149,10 +151,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: launcher, path: 'C:\rt\exe'}
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\rt\exe'}
       - uses: actions/download-artifact@v4
-        with: {name: zip, path: 'C:\rt\zip'}
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.zip", path: 'C:\rt\zip'}
       - uses: ./.github/actions/clients
+      - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+        shell: pwsh
       - name: Single exe and zip launcher as a standard user
         shell: pwsh
         run: |
@@ -194,19 +198,19 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
       - uses: actions/download-artifact@v4
-        with: {name: launcher, path: 'C:\ci\bin'}
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\ci\bin'}
       - uses: actions/download-artifact@v4
-        with: {name: runsc, path: 'C:\ci\runsc'}
-      - run: Copy-Item C:\ci\runsc\ttydrive.exe C:\ci\bin\ttydrive.exe
+        with: {name: tmp-runsc, path: 'C:\ci\runsc'}
+      - run: |
+          Rename-Item (Get-ChildItem C:\ci\bin -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+          Copy-Item C:\ci\runsc\ttydrive.exe C:\ci\bin\ttydrive.exe
         shell: pwsh
       - if: matrix.variant == 'zip'
         uses: actions/download-artifact@v4
-        with: {name: zip, path: 'C:\ci\zipdl'}
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.zip", path: 'C:\ci\zipdl'}
       - if: matrix.variant == 'zip'
         shell: pwsh
         run: Expand-Archive (Get-ChildItem C:\ci\zipdl -Filter *.zip).FullName C:\ci\zip
-      - uses: ./.github/actions/clients
-        with: {dest: 'C:\ci\tools'}
       - name: Acceptance as a standard user
         shell: pwsh
         continue-on-error: true
@@ -216,22 +220,25 @@ jobs:
           & ci/run-as-standard-user.ps1 `
             -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','${{ matrix.variant == 'zip' && 'C:\ci\zip\podman-portable.exe' || 'C:\ci\bin\podman-portable.exe' }}','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}' `
-            -GrantPath C:\ci\bin,C:\ci\tools,C:\ci,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
+            -GrantPath C:\ci\bin,C:\ci,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
       - name: All 10 steps must pass
         shell: pwsh
         run: |
           Get-Content -Raw C:\ci\std\results\steps.txt
           $t = Get-Content -Raw C:\ci\std\results\steps.txt
+          "### acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})", '', '| step | result | name | detail |', '|---|---|---|---|' | Add-Content $env:GITHUB_STEP_SUMMARY
+          foreach ($l in ($t -split "`n")) { if ($l -match '^STEP (\d+) (PASS|FAIL) (\S+) (.*)$') { "| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) | $(($Matches[4] -replace '\|', '/').Trim()) |" | Add-Content $env:GITHUB_STEP_SUMMARY } }
           $bad = 1..10 | Where-Object { $t -notmatch "(?m)^STEP $_ PASS" }
           if ($bad) { "required steps failed: $bad"; exit 1 }
       - name: Engine logs
-        if: always()
+        if: failure()
         shell: pwsh
         run: Get-ChildItem C:\ci\std\engine -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          name: acceptance-logs-${{ matrix.mode }}-${{ matrix.variant }}-${{ matrix.run }}-${{ matrix.variant }}-${{ matrix.run }}-${{ matrix.variant }}-${{ matrix.run }}
+          name: logs-acceptance-${{ matrix.mode }}-${{ matrix.variant }}-${{ matrix.run }}
+          retention-days: 7
           path: |
             C:\ci\std\results
             C:\ci\std\engine
@@ -265,7 +272,7 @@ jobs:
           chmod +x out/runsc out/gvisor-bin/*
           ls -l out out/gvisor-bin
       - uses: actions/upload-artifact@v4
-        with: {name: runsc-linux, path: out, compression-level: 1, retention-days: 3}
+        with: {name: tmp-runsc-linux, path: out, compression-level: 1, retention-days: 1}
   pack-linux:
     needs: [runsc-linux, image]
     runs-on: ubuntu-latest
@@ -279,16 +286,19 @@ jobs:
           key: podman-image-v2-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
-        with: {name: runsc-linux, path: runsc}
+        with: {name: tmp-runsc-linux, path: runsc}
       - name: Pack
         run: |
-          bash ci/pack-linux.sh runsc rootfs.tar pack
+          bash ci/fetch-clients.sh linux clients
+          bash ci/pack-linux.sh runsc rootfs.tar pack clients
           echo "linux raw: $(stat -c %s runsc/runsc) runsc, $(du -sb runsc/gvisor-bin | cut -f1) gvisor-bin, $(stat -c %s rootfs.tar) rootfs.tar" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: {name: payload-linux, path: pack/payload, compression-level: 0, retention-days: 3}
+        with: {name: tmp-payload-linux, path: pack/payload, compression-level: 0, retention-days: 1}
   launcher-linux:
     needs: pack-linux
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -303,16 +313,16 @@ jobs:
           go vet ./...
           go test ./...
       - uses: actions/download-artifact@v4
-        with: {name: payload-linux, path: cmd/podman-portable/assets}
+        with: {name: tmp-payload-linux, path: cmd/podman-portable/assets}
       - name: Build with the payload embedded
         working-directory: cmd/podman-portable
         env: {CGO_ENABLED: "0", GOOS: linux, GOARCH: amd64}
         run: |
           mkdir -p ../../out
-          go build -p 1 -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ../../out/podman-portable-linux-amd64 .
-          m="podman-portable-linux-amd64: $(stat -c %s ../../out/podman-portable-linux-amd64) bytes"; echo "$m"; echo "$m" >> "$GITHUB_STEP_SUMMARY"
+          go build -p 1 -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ../../out/podman-portable-${{ steps.v.outputs.version }}-linux-amd64 .
+          m="podman-portable-${{ steps.v.outputs.version }}-linux-amd64: $(stat -c %s ../../out/podman-portable-${{ steps.v.outputs.version }}-linux-amd64) bytes"; echo "$m"; echo "$m" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with: {name: launcher-linux, path: out, compression-level: 0, retention-days: 7}
+        with: {name: "podman-portable-${{ steps.v.outputs.version }}-linux-amd64", path: out, compression-level: 0, retention-days: 7}
   # A fresh unprivileged user on a fresh runner: the launcher starts the engine, the stock podman remote client and the Docker
   # CLI use it, then the 10-step acceptance of the pinned gvisor-windows checkout runs against it. Host prerequisite, set as
   # root before switching user (documented in the README): AppArmor must allow unprivileged user namespaces.
@@ -327,12 +337,12 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
       - uses: actions/download-artifact@v4
-        with: {name: launcher-linux, path: dl}
+        with: {name: "podman-portable-${{ needs.launcher-linux.outputs.version }}-linux-amd64", path: dl}
       - name: Clients, harness and a fresh user
         run: |
           set -euxo pipefail
           sudo install -d -m755 /opt/ci/bin /opt/ci/tools /opt/ci/tools/dockercfg/cli-plugins
-          sudo install -m755 dl/podman-portable-linux-amd64 /opt/ci/bin/podman-portable
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
           # What a user brings: the stock podman remote client (it cannot run containers itself), the Docker CLI, compose.
           curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
           sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
@@ -362,13 +372,14 @@ jobs:
       - name: All 10 steps must pass
         run: |
           cat /opt/ci/out/steps.txt
+          python3 ci/steps-table.py /opt/ci/out/steps.txt linux >> "$GITHUB_STEP_SUMMARY"
           grep -E 'MEMORY|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           bad=""; for n in 1 2 3 4 5 6 7 8 9 10; do grep -q "^STEP $n PASS" /opt/ci/out/steps.txt || bad="$bad $n"; done
           [ -z "$bad" ] || { echo "required steps failed:$bad"; exit 1; }
           grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }
       - name: Engine logs
-        if: always()
+        if: failure()
         run: sudo sh -c 'for f in /home/ci/.local/share/podman-portable/instances/default/logs/*; do echo "--- $f"; tail -n 40 "$f"; done' || true
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: linux-logs, path: /opt/ci/out, retention-days: 7}
+        if: failure()
+        with: {name: logs-linux, path: /opt/ci/out, retention-days: 7}

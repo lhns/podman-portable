@@ -11,12 +11,12 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 ## Requirements
 
 - 64-bit Windows 10 or later (x64). No administrator rights.
-- The stock Podman remote client for Windows (`podman-remote-release-windows_amd64.zip` from the [Podman releases](https://github.com/containers/podman/releases); the engine is Podman 6.2.0) and/or the Docker CLI.
+- Nothing else: the download carries the stock Podman 6.2.0 remote client, the Docker CLI and the compose plugin (see [One file, clients included](#one-file-clients-included)). You can use your own clients instead.
 - About 1 GB of disk for the unpacked exe and more for images. Internet access to pull images.
 
 ## Use
 
-Download `podman-portable.exe` from the [releases](../../releases) and run:
+Download `podman-portable-<version>-windows-amd64.exe` from the [releases](../../releases) (called `podman-portable.exe` below) and run:
 
     podman-portable.exe start      # first run unpacks; the engine answers about a minute later
     podman-portable.exe status     # prints the exact connect commands
@@ -48,9 +48,20 @@ Memory (measured in CI on a runner, per-process counters of the engine's process
 
 Delete the data folder, with the engine stopped, to start from scratch.
 
+## One file, clients included
+
+The download also carries the stock clients, unmodified and pinned by SHA-256 (`clients/CLIENTS`; origins and licenses in [NOTICE](NOTICE)): the Podman 6.2.0 remote client, the Docker CLI 27.3.1 and the docker compose 2.29.7 plugin.
+
+    podman-portable podman ps -a              # the embedded podman client, connected to your engine
+    podman-portable docker compose up         # the embedded docker CLI with the compose plugin
+
+The engine starts by itself on the first client call (one line on stderr, nothing on stdout, so `--format json` pipes cleanly). The connection is passed in the environment of that one call (`CONTAINER_HOST`, `DOCKER_HOST`, and a `DOCKER_CONFIG` folder owned by the launcher that holds the compose plugin); your own `~/.docker` and podman connections are not touched. Arguments, stdin, TTY (`-it`), Ctrl-C and exit codes pass through to the client unchanged. There is deliberately no shortcut without the `podman` or `docker` word: `start`, `stop` and `logs` are the launcher's.
+
+The same file acts as the client when it is started under the name `podman`, `docker` (`.exe` on Windows). `podman-portable install` is the opt-in that does this for you: it puts `podman-portable`, `podman` and `docker` in `%LOCALAPPDATA%\podman-portable\bin` (Windows, and in front of your user PATH) or `~/.local/bin` (Linux), tells you which `podman` or `docker` already on your PATH they come before, and refuses to replace files it did not make (`--force` overrides). `uninstall` removes them again.
+
 ## Linux
 
-One binary, `podman-portable-linux-amd64` (x86-64), also as `podman-portable-<version>-linux-amd64.tar.gz`. The engine is the same Podman 6.2.0 in a rootless gVisor sandbox: no root, no daemon, no docker group.
+One binary, `podman-portable-<version>-linux-amd64` (x86-64), also as `podman-portable-<version>-linux-amd64.tar.gz` (which unpacks to `podman-portable`; the commands below use that name). The engine is the same Podman 6.2.0 in a rootless gVisor sandbox: no root, no daemon, no docker group.
 
 Requirements:
 
@@ -60,17 +71,17 @@ Requirements:
       echo kernel.apparmor_restrict_unprivileged_userns=0 | sudo tee /etc/sysctl.d/60-userns.conf   # keep it after a reboot
 
   Other kernels may need `kernel.unprivileged_userns_clone=1` (Debian) or `user.max_user_namespaces` above 0.
-- The stock `podman` client (the remote client is enough) and/or the Docker CLI. The launcher needs neither `socat` nor `uidmap`.
+- Nothing else: the binary carries the stock podman remote client, the Docker CLI and the compose plugin. It needs neither `socat` nor `uidmap`.
 - About 1 GB of disk for the unpacked files, more for images; internet access to pull images.
 
 Use:
 
-    chmod +x podman-portable-linux-amd64
-    ./podman-portable-linux-amd64 start      # first run unpacks; the engine answers about a minute later
-    ./podman-portable-linux-amd64 status     # prints the connect commands
-    ./podman-portable-linux-amd64 stop       # graceful: SIGTERM to Podman, wait, kill only after 60 s
-    ./podman-portable-linux-amd64 logs       # -n 100, -f
-    ./podman-portable-linux-amd64 uninstall  # removes the unpacked files; --purge-data deletes images and containers too
+    chmod +x podman-portable-<version>-linux-amd64
+    ./podman-portable start      # first run unpacks; the engine answers about a minute later
+    ./podman-portable status     # prints the connect commands
+    ./podman-portable stop       # graceful: SIGTERM to Podman, wait, kill only after 60 s
+    ./podman-portable logs       # -n 100, -f
+    ./podman-portable uninstall  # removes the unpacked files; --purge-data deletes images and containers too
 
 `status` prints, for example:
 
@@ -108,7 +119,7 @@ The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bi
 
 ## Build
 
-CI builds everything (`.github/workflows/ci.yml`): `runsc.exe` from the pinned commit, the engine image from the pinned digest (`engine/build-image.sh`, Linux), the payload (`ci/pack.sh`), then `go build` in `cmd/podman-portable`. The Linux build is the `*-linux` jobs: `runsc` and `gvisor_sentry` from the same commit, sidecars from the official release in `GVISOR_SIDECARS_RELEASE`, the engine root as `rootfs.tar` (`ci/pack-linux.sh`), then `go build` for `linux/amd64`; the `linux` job runs `ci/linux-test.sh` as a fresh unprivileged user. Releases: run the `release` workflow with a version; it publishes a pre-release directly ([ADR 0002](docs/adr/0002-linux-launcher-and-direct-prereleases.md)).
+CI builds everything (`.github/workflows/ci.yml`): `runsc.exe` from the pinned commit, the engine image from the pinned digest (`engine/build-image.sh`, Linux), the payload (`ci/pack.sh`), then `go build` in `cmd/podman-portable`. The Linux build is the `*-linux` jobs (the stock clients are fetched and hash-checked by `ci/fetch-clients.sh` for both platforms): `runsc` and `gvisor_sentry` from the same commit, sidecars from the official release in `GVISOR_SIDECARS_RELEASE`, the engine root as `rootfs.tar` (`ci/pack-linux.sh`), then `go build` for `linux/amd64`; the `linux` job runs `ci/linux-test.sh` as a fresh unprivileged user. Releases: run the `release` workflow with a version; it publishes a pre-release directly ([ADR 0002](docs/adr/0002-linux-launcher-and-direct-prereleases.md)).
 
 ## License
 
