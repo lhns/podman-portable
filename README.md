@@ -11,7 +11,7 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 ## Requirements
 
 - 64-bit Windows 10 or later (x64). No administrator rights.
-- Nothing else: the download carries the stock Podman 6.2.0 remote client, the Docker CLI and the compose plugin (see [One file, clients included](#one-file-clients-included)). You can use your own clients instead.
+- Nothing else: the download carries the stock Podman 6.2.0 remote client, and the compose provider (see [One file, clients included](#one-file-clients-included)). You can use your own clients instead.
 - About 1 GB of disk for the unpacked exe and more for images. Internet access to pull images.
 
 ## Use
@@ -24,7 +24,7 @@ Download `podman-portable-<version>-windows-amd64.exe` from the [releases](../..
     podman-portable.exe logs       # -n 100, -f
     podman-portable.exe uninstall  # removes the unpacked files; --purge-data deletes images and containers too
 
-`status` prints the connection for the podman client and for the Docker CLI, for example:
+`status` prints the connection for the podman client and for your own Docker tools (the engine speaks the Docker API), for example:
 
     podman system connection add --default podman-portable-default unix:////./C:/Users/you/AppData/Local/podman-portable/instances/default/sock/podman.sock
     podman version
@@ -50,12 +50,13 @@ Delete the data folder, with the engine stopped, to start from scratch.
 
 ## One file, clients included
 
-The download also carries the stock clients, unmodified and pinned by SHA-256 (`clients/CLIENTS`; origins and licenses in [NOTICE](NOTICE)): the Podman 6.2.0 remote client, the Docker CLI 27.3.1 and the docker compose 2.29.7 plugin.
+The download also carries the stock clients, unmodified and pinned by SHA-256 (`clients/CLIENTS`; origins and licenses in [NOTICE](NOTICE)): the Podman 6.2.0 remote client and docker compose 2.29.7, which `podman compose` uses as its provider. There is no Docker CLI: `docker` is Podman's docker-compatible name, as with the `podman-docker` package.
 
     podman-portable podman ps -a              # the embedded podman client, connected to your engine
-    podman-portable docker compose up         # the embedded docker CLI with the compose plugin
+    podman-portable docker ps                 # the same client under its docker name: `docker ...` is `podman ...`
+    podman-portable docker compose up         # = podman compose up, with the embedded docker-compose as provider
 
-The engine starts by itself on the first client call (one line on stderr, nothing on stdout, so `--format json` pipes cleanly). The connection is passed in the environment of that one call (`CONTAINER_HOST`, `DOCKER_HOST`, and a `DOCKER_CONFIG` folder owned by the launcher that holds the compose plugin); your own `~/.docker` and podman connections are not touched. Arguments, stdin, TTY (`-it`), Ctrl-C and exit codes pass through to the client unchanged. There is deliberately no shortcut without the `podman` or `docker` word: `start`, `stop` and `logs` are the launcher's.
+The engine starts by itself on the first client call (one line on stderr, nothing on stdout, so `--format json` pipes cleanly). The connection and the compose provider are passed in the environment of that one call (`CONTAINER_HOST`, `DOCKER_HOST` for the provider, `PODMAN_COMPOSE_PROVIDER`); your own `~/.docker` and podman connections are not touched. `status` still prints `DOCKER_HOST` for your own Docker tools (the engine speaks the Docker API too). Arguments, stdin, TTY (`-it`), Ctrl-C and exit codes pass through to the client unchanged. There is deliberately no shortcut without the `podman` or `docker` word: `start`, `stop` and `logs` are the launcher's.
 
 The same file acts as the client when it is started under the name `podman`, `docker` (`.exe` on Windows). `podman-portable install` is the opt-in that does this for you: it puts `podman-portable`, `podman` and `docker` in `%LOCALAPPDATA%\podman-portable\bin` (Windows, and in front of your user PATH) or `~/.local/bin` (Linux), tells you which `podman` or `docker` already on your PATH they come before, and refuses to replace files it did not make (`--force` overrides). `uninstall` removes them again.
 
@@ -71,7 +72,7 @@ Requirements:
       echo kernel.apparmor_restrict_unprivileged_userns=0 | sudo tee /etc/sysctl.d/60-userns.conf   # keep it after a reboot
 
   Other kernels may need `kernel.unprivileged_userns_clone=1` (Debian) or `user.max_user_namespaces` above 0.
-- Nothing else: the binary carries the stock podman remote client, the Docker CLI and the compose plugin. It needs neither `socat` nor `uidmap`.
+- Nothing else: the binary carries the stock podman remote client and the compose provider. It needs neither `socat` nor `uidmap`.
 - About 1 GB of disk for the unpacked files, more for images; internet access to pull images.
 
 Use:

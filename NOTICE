@@ -26,9 +26,8 @@ The download bundles the following third-party software, each under its own lice
 
 - The stock clients, unmodified, from the URLs and SHA-256 sums listed in clients/CLIENTS:
   the Podman remote client 6.2.0 (podman.exe from podman-remote-release-windows_amd64.zip; podman-remote-static-linux_amd64
-  on Linux), from https://github.com/containers/podman, Apache-2.0; the Docker CLI 27.3.1 (docker.exe / docker from the static
-  builds at https://download.docker.com), Apache-2.0, the Moby project; and the Docker Compose plugin 2.29.7 from
-  https://github.com/docker/compose, Apache-2.0. Their license terms apply to those files.
+  on Linux), from https://github.com/containers/podman, Apache-2.0; and Docker Compose 2.29.7 (the standalone binary, used as
+  the compose provider of `podman compose`) from https://github.com/docker/compose, Apache-2.0. Their license terms apply to those files.
 
 - The launcher (cmd/podman-portable) is linked with github.com/klauspost/compress (BSD-3-Clause, zstd decoder) and
   golang.org/x/sys (BSD-3-Clause).

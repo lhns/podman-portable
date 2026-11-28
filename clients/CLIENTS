@@ -1,8 +1,6 @@
 # The stock clients that the launcher embeds, pinned by the SHA-256 of the downloaded archive. ci/fetch-clients.sh checks them.
 # platform  name  sha256  url
 windows podman  c085a4860cadf8957aaee0b4693ea98117a908ce960aeb2a74d1570eba76aa88 https://github.com/containers/podman/releases/download/v6.2.0/podman-remote-release-windows_amd64.zip
-windows docker  f2b36fcee7fd6d0b8f7d04dcf5d415d2745b212f0847946034ad989bb99e0382 https://download.docker.com/win/static/stable/x86_64/docker-27.3.1.zip
 windows compose a87a6464ef717ff193ac01211f0de8893866e53c01ef7514f2f9fc54addd2abd https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-windows-x86_64.exe
 linux   podman  a8a9a1896fe0836e2d58105259667a6b8d48440a05b07eff19e96d774b6a35cf https://github.com/containers/podman/releases/download/v6.2.0/podman-remote-static-linux_amd64.tar.gz
-linux   docker  9b4f6fe406e50f9085ee474c451e2bb5adb119a03591f467922d3b4e2ddf31d3 https://download.docker.com/linux/static/stable/x86_64/docker-27.3.1.tgz
 linux   compose 383ce6698cd5d5bbf958d2c8489ed75094e34a77d340404d9f32c4ae9e12baf0 https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64

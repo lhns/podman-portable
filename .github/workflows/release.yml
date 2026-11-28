@@ -43,7 +43,7 @@ jobs:
           {
             echo "podman-portable $V: unofficial, not affiliated with Podman, Red Hat or Google."
             echo
-            echo "Each download is one file that carries the engine and the stock podman, docker and docker compose clients. \`podman-portable podman ...\` and \`podman-portable docker ...\` run them against your engine and start it when needed; \`podman-portable install\` (opt-in) puts \`podman\` and \`docker\` on your PATH."
+            echo "Each download is one file that carries the engine, the stock podman client and docker compose. \`podman-portable podman ...\` and \`podman-portable docker ...\` (docker is podman's compatible name) run against your engine and start it when needed; \`podman-portable install\` (opt-in) puts \`podman\` and \`docker\` on your PATH."
             echo
             echo "- \`podman-portable-$V-windows-amd64.exe\`: Windows, the single exe. Run \`podman-portable-$V-windows-amd64.exe start\`."
             echo "- \`podman-portable-$V-windows-amd64.zip\`: the same launcher with the payload beside it."

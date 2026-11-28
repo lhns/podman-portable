@@ -34,7 +34,7 @@ func setenv(env []string, key, val string) []string {
 	return out
 }
 
-// runClient runs the embedded stock client (podman or docker) against the user's engine, starting the engine first when it
+// runClient runs the embedded stock podman client (for "podman" and for "docker") against the user's engine, starting the engine first when it
 // is not running. The connection goes in through the environment of this one call only; the user's own client configuration
 // is not touched. Stdout carries only the client's output.
 func runClient(tool string, args []string) int {
@@ -76,45 +76,22 @@ func runClient(tool string, args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	path := filepath.Join(payload, "clients", tool+exeSuffix)
+	// "docker" is Podman's docker-compatible name, as with the podman-docker package: the same client with the same arguments.
+	path := filepath.Join(payload, "clients", "podman"+exeSuffix)
 	if _, err := os.Stat(path); err != nil {
-		return fail(fmt.Errorf("this build carries no %s client (%s)", tool, path))
+		return fail(fmt.Errorf("this build carries no podman client (%s)", path))
 	}
+	provider := filepath.Join(payload, "clients", "docker-compose"+exeSuffix)
 	podmanHost, dockerHost := clientEndpoints(s)
+	// The connection and the compose provider go in through this call's environment only. DOCKER_HOST is what `podman compose`
+	// hands to the provider, so it is the engine's Docker API endpoint.
 	env := os.Environ()
-	if tool == "podman" {
-		env = setenv(setenv(env, "CONTAINER_HOST", podmanHost), "CONTAINER_CONNECTION", "")
-	} else {
-		cfg, err := ensureDockerConfig(home, payload)
-		if err != nil {
-			return fail(err)
-		}
-		env = setenv(setenv(setenv(env, "DOCKER_HOST", dockerHost), "DOCKER_CONTEXT", ""), "DOCKER_CONFIG", cfg)
-	}
-	return execClient(path, tool, args, env)
-}
-
-// ensureDockerConfig makes the launcher's own Docker config folder, which holds the compose plugin, so that `docker compose`
-// works without touching the user's ~/.docker. It is used for the calls of this launcher only.
-func ensureDockerConfig(home, payload string) (string, error) {
-	cfg := filepath.Join(home, "dockercfg")
-	plugins := filepath.Join(cfg, "cli-plugins")
-	if err := os.MkdirAll(plugins, 0o755); err != nil {
-		return "", err
-	}
-	src := filepath.Join(payload, "clients", "docker-compose"+exeSuffix)
-	dst := filepath.Join(plugins, "docker-compose"+exeSuffix)
-	a, errA := os.Stat(src)
-	b, errB := os.Stat(dst)
-	if errA != nil {
-		return "", fmt.Errorf("this build carries no compose plugin (%s)", src)
-	}
-	if errB != nil || a.Size() != b.Size() {
-		if err := copyFile(src, dst, 0o755); err != nil {
-			return "", err
-		}
-	}
-	return cfg, nil
+	env = setenv(env, "CONTAINER_HOST", podmanHost)
+	env = setenv(env, "CONTAINER_CONNECTION", "")
+	env = setenv(env, "DOCKER_HOST", dockerHost)
+	env = setenv(env, "PODMAN_COMPOSE_PROVIDER", provider)
+	env = setenv(env, "PODMAN_COMPOSE_WARNING_LOGS", "false")
+	return execClient(path, "podman", args, env)
 }
 
 // copyFile copies src to dst through a temporary file, so a running dst is replaced or the copy fails as a whole.
