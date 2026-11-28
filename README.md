@@ -16,7 +16,7 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 
 ## Use
 
-Download `podman-portable-<version>-windows-amd64.exe` from the [releases](../../releases) (called `podman-portable.exe` below) and run:
+Download `podman-portable-windows-amd64.exe` from the [releases](../../releases) (rename it to `podman-portable.exe`; that is the name used below) and run:
 
     podman-portable.exe start      # first run unpacks; the engine answers about a minute later
     podman-portable.exe status     # prints the exact connect commands
@@ -58,11 +58,13 @@ The download also carries the stock clients, unmodified and pinned by SHA-256 (`
 
 The engine starts by itself on the first client call (one line on stderr, nothing on stdout, so `--format json` pipes cleanly). The connection and the compose provider are passed in the environment of that one call (`CONTAINER_HOST`, `DOCKER_HOST` for the provider, `PODMAN_COMPOSE_PROVIDER`); your own `~/.docker` and podman connections are not touched. `status` still prints `DOCKER_HOST` for your own Docker tools (the engine speaks the Docker API too). Arguments, stdin, TTY (`-it`), Ctrl-C and exit codes pass through to the client unchanged. There is deliberately no shortcut without the `podman` or `docker` word: `start`, `stop` and `logs` are the launcher's.
 
+Image names without a registry (`postgres`, `redis:7`) resolve to `docker.io`, as with Docker, and never prompt ([ADR 0005](docs/adr/0005-short-names-resolve-to-docker-io.md)).
+
 The same file acts as the client when it is started under the name `podman`, `docker` (`.exe` on Windows). `podman-portable install` is the opt-in that does this for you: it puts `podman-portable`, `podman` and `docker` in `%LOCALAPPDATA%\podman-portable\bin` (Windows, and in front of your user PATH) or `~/.local/bin` (Linux), tells you which `podman` or `docker` already on your PATH they come before, and refuses to replace files it did not make (`--force` overrides). `uninstall` removes them again.
 
 ## Linux
 
-One binary, `podman-portable-<version>-linux-amd64` (x86-64), also as `podman-portable-<version>-linux-amd64.tar.gz` (which unpacks to `podman-portable`; the commands below use that name). The engine is the same Podman 6.2.0 in a rootless gVisor sandbox: no root, no daemon, no docker group.
+One binary, `podman-portable-linux-amd64` (x86-64) from the [releases](../../releases); rename it to `podman-portable` (the commands below use that name). The release's file names carry no version: it is the tag and the output of `podman-portable --version`. The engine is the same Podman 6.2.0 in a rootless gVisor sandbox: no root, no daemon, no docker group.
 
 Requirements:
 
@@ -77,7 +79,7 @@ Requirements:
 
 Use:
 
-    chmod +x podman-portable-<version>-linux-amd64
+    chmod +x podman-portable
     ./podman-portable start      # first run unpacks; the engine answers about a minute later
     ./podman-portable status     # prints the connect commands
     ./podman-portable stop       # graceful: SIGTERM to Podman, wait, kill only after 60 s

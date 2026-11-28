@@ -32,7 +32,7 @@ func main() {
 		return
 	}
 	cmd := os.Args[1]
-	if cmd == "version" {
+	if cmd == "version" || cmd == "--version" {
 		fmt.Println(version)
 		return
 	}

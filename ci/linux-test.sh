@@ -16,8 +16,10 @@ mem() { # what the engine's processes hold
 }
 engines() { pgrep -u "$(id -u)" -f '__serve|runsc' | wc -l; }
 mkdir -p "$OUT"
+. /etc/os-release; echo "linux-test: KERNEL $(uname -r) $PRETTY_NAME"
 echo "linux-test: user $(id -un) uid $(id -u) groups: $(id -Gn); launcher $(stat -c %s "$EXE") bytes"
 
+[ -n "$("$EXE" --version)" ] || bad "--version prints nothing"
 step "status before start"
 "$EXE" status; [ $? = 1 ] || bad "status exit, want 1 (not running)"
 
@@ -84,6 +86,20 @@ podman ps -a --format json | python3 -c 'import json,sys; d=json.load(sys.stdin)
 podman rm -f jsoncheck >/dev/null
 docker compose version || bad "wrapped docker compose version"
 out=$(docker run --rm "$img" echo ok); [ "$out" = ok ] || bad "wrapped docker run"
+# API latency: 100 wrapped `podman version` calls (each a launcher start, the relay into the sandbox, one API round trip).
+lat() { # name, command...
+  n=$1; shift; : > "$OUT/lat.$n"
+  for i in $(seq 1 100); do s=$(date +%s%N); "$@" >/dev/null 2>&1 || bad "latency call $i failed"; echo $(( ($(date +%s%N) - s) / 1000000 )) >> "$OUT/lat.$n"; done
+  sort -n "$OUT/lat.$n" | awk -v n="$n" '{a[NR]=$1; s+=$1} END {printf "linux-test: LATENCY %s: 100 calls, mean %.0f ms, median %d ms, p95 %d ms, min %d ms, max %d ms
+", n, s/NR, a[int(NR/2)+1], a[int(NR*0.95)], a[1], a[NR]}'
+}
+lat wrapped podman version
+lat stock "$PODMAN" version
+# Short names outside the image's alias file resolve to docker.io, with and without a tty flag (ADR 0005).
+out=$(docker run --rm postgres:16-alpine postgres --version 2>&1); echo "$out"; echo "$out" | grep -q 'postgres (PostgreSQL) 16' || bad "short name: docker run postgres:16-alpine"
+out=$(docker run -t --rm postgres:16-alpine postgres --version 2>&1); echo "$out"; echo "$out" | grep -q 'postgres (PostgreSQL) 16' || bad "short name: docker run -t postgres:16-alpine"
+podman pull redis || bad "short name: podman pull redis"
+out=$(podman run -t --rm redis redis-server --version 2>&1); echo "$out"; echo "$out" | grep -q 'Redis server' || bad "short name: podman run -t redis"
 "$EXE" podman --version || bad "podman-portable podman --version"
 [ ! -e "$HOME/.docker" ] && [ ! -e "$HOME/.config/containers/podman-connections.json" ] || echo "linux-test: note: client config exists in HOME (the stock-client test above made it)"
 "$EXE" stop || bad "stop after install test"

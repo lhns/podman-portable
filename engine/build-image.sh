@@ -15,6 +15,9 @@ podman export "$c" | sudo tar -x -C /tmp/root --numeric-owner --same-owner -p --
 sudo mkdir -p /tmp/root/etc/containers /tmp/root/run /tmp/root/tmp /tmp/root/var/lib/containers
 sudo cp "$here/containers.conf" /tmp/root/etc/containers/containers.conf
 sudo sed 's/^driver = .*/driver = "vfs"/' "$here/storage.conf" | sudo tee /tmp/root/etc/containers/storage.conf >/dev/null
+# Short names resolve to docker.io (ADR 0005); the image's own 000-shortnames.conf aliases stay.
+sudo mkdir -p /tmp/root/etc/containers/registries.conf.d
+sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf.d/50-podman-portable.conf
 # Marker that makes Podman ask the gateway to expose published ports (libpod/networking_machine.go);
 # the windows-nat gateway answers at gateway.containers.internal (10.0.2.2:80).
 echo qemu | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null

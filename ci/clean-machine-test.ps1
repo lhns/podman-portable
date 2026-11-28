@@ -147,6 +147,21 @@ try {
   if ($LASTEXITCODE -ne 0) { Fail 'wrapped docker compose version' }
   $out = & "$bin\docker.exe" run --rm $img echo ok
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'wrapped docker run --rm alpine echo ok' }
+  # API latency: 100 wrapped `podman version` calls (each a launcher start, the relay to the pipe, one API round trip).
+  foreach ($case in @(@('wrapped', "$bin\podman.exe"), @('stock', $Podman))) {
+    $ms = 1..100 | ForEach-Object { $sw = [Diagnostics.Stopwatch]::StartNew(); & $case[1] version --format '{{.Server.Version}}' 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { Fail "latency call failed" }; $sw.Elapsed.TotalMilliseconds }
+    $s = $ms | Sort-Object
+    Write-Host ("clean-machine: LATENCY {0}: 100 calls, mean {1:N0} ms, median {2:N0} ms, p95 {3:N0} ms, min {4:N0} ms, max {5:N0} ms" -f $case[0], ($ms | Measure-Object -Average).Average, $s[50], $s[94], $s[0], $s[99])
+  }
+  # Short names outside the image's alias file resolve to docker.io, with and without a tty flag (ADR 0005).
+  $o = (& "$bin\docker.exe" run --rm postgres:16-alpine postgres --version 2>&1 | Out-String); Write-Host $o
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'postgres \(PostgreSQL\) 16') { Fail 'short name: docker run postgres:16-alpine' }
+  $o = (& "$bin\docker.exe" run -t --rm postgres:16-alpine postgres --version 2>&1 | Out-String); Write-Host $o
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'postgres \(PostgreSQL\) 16') { Fail 'short name: docker run -t postgres:16-alpine' }
+  $o = (& "$bin\podman.exe" pull redis 2>&1 | Out-String); Write-Host $o
+  if ($LASTEXITCODE -ne 0) { Fail 'short name: podman pull redis' }
+  $o = (& "$bin\podman.exe" run -t --rm redis redis-server --version 2>&1 | Out-String); Write-Host $o
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Redis server') { Fail 'short name: podman run -t redis' }
   $o = Pp $Exe @('podman', '--version')
   if ($o -notmatch '6\.2\.0') { Fail 'podman-portable podman --version' }
   $o = Pp $Exe @('stop')

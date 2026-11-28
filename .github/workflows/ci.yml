@@ -214,7 +214,7 @@ jobs:
           m = [{'mode': x.strip(), 'run': r, 'variant': 'exe'} for x in os.environ['MODES'].split(',') for r in range(1, int(os.environ['RUNS']) + 1)]
           if os.environ['ZIP'] == 'true': m.append({'mode': 'native', 'run': 1, 'variant': 'zip'})
           print('matrix=' + json.dumps(m))
-          print('linux=' + json.dumps([{'run': r} for r in range(1, int(os.environ['RUNS']) + 1)]))
+          print('linux=' + json.dumps([{'run': r, 'os': o} for o in ('ubuntu-22.04', 'ubuntu-24.04') for r in range(1, int(os.environ['RUNS']) + 1)]))
           PY
   acceptance:
     name: acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})
@@ -363,9 +363,9 @@ jobs:
   # CLI use it, then the 10-step acceptance of the pinned gvisor-windows checkout runs against it. Host prerequisite, set as
   # root before switching user (documented in the README): AppArmor must allow unprivileged user namespaces.
   linux:
-    name: linux (run ${{ matrix.run }})
+    name: linux (${{ matrix.os }}, run ${{ matrix.run }})
     needs: [launcher-linux, plan]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -396,7 +396,7 @@ jobs:
           sudo install -d -m777 /opt/ci/out
           sudo chmod -R a+rX /opt/ci
           # Host prerequisite of rootless runsc on Ubuntu 24.04: AppArmor must allow unprivileged user namespaces.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor userns restriction on this image"
           # The user: no sudo, no docker group; /run/user/<uid> is what a login session provides.
           sudo useradd -m -s /bin/bash ci
           sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
@@ -415,7 +415,7 @@ jobs:
         run: |
           cat /opt/ci/out/steps.txt
           python3 ci/steps-table.py /opt/ci/out/steps.txt linux >> "$GITHUB_STEP_SUMMARY"
-          grep -E 'MEMORY|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'KERNEL|LATENCY|MEMORY|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           bad=""; for n in 1 2 3 4 5 6 7 8 9 10; do grep -q "^STEP $n PASS" /opt/ci/out/steps.txt || bad="$bad $n"; done
           [ -z "$bad" ] || { echo "required steps failed:$bad"; exit 1; }
           grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }
@@ -428,4 +428,21 @@ jobs:
           sudo chmod -R a+rX /opt/ci/out || true
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: {name: "logs-linux-${{ matrix.run }}", path: /opt/ci/out, retention-days: 7}
+        with: {name: "logs-linux-${{ matrix.os }}-${{ matrix.run }}", path: /opt/ci/out, retention-days: 7}
+  # A distro with SELinux enforcing: the latest Fedora Cloud image under KVM (when the runner has /dev/kvm), the launcher
+  # as an unprivileged user inside it: start, a container, compose.
+  linux-fedora:
+    needs: [launcher-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher-linux.outputs.version }}-linux-amd64", path: dl}
+      - name: Boot Fedora and test
+        run: bash ci/linux-vm.sh dl/podman-portable-*
+      - if: always()
+        run: '[ ! -f vm-out/summary.txt ] || { echo "### fedora (SELinux)"; echo; echo "```"; cat vm-out/summary.txt; echo "```"; } >> "$GITHUB_STEP_SUMMARY"'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: logs-linux-fedora, path: "vm-out/*.log", retention-days: 7}

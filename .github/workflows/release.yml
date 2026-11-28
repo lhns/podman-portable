@@ -14,6 +14,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ inputs.version }}
+      modes: native,rewrite,rewrite-fxsave
   release:
     needs: ci
     runs-on: ubuntu-latest
@@ -30,25 +31,24 @@ jobs:
       - name: Assets, checksums, notes
         env: {V: "${{ inputs.version }}"}
         run: |
-          # Artifacts lose the file mode: set it before the binary is released and packed.
-          chmod +x "assets/podman-portable-$V-linux-amd64"
-          # The tarball unpacks to the command name, with license and notice.
-          mkdir tarball && cp "assets/podman-portable-$V-linux-amd64" tarball/podman-portable && cp LICENSE NOTICE tarball/
-          tar -C tarball --owner=0 --group=0 -czf "assets/podman-portable-$V-linux-amd64.tar.gz" podman-portable LICENSE NOTICE
-          # Stable names beside the versioned ones, so that releases/latest/download/<name> links work.
-          cp "assets/podman-portable-$V-windows-amd64.exe" assets/podman-portable.exe
-          cp "assets/podman-portable-$V-linux-amd64" assets/podman-portable-linux-amd64
-          cp LICENSE NOTICE assets/
-          (cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS && ls -l)
+          # Artifacts lose the file mode. The version is in the tag and in `--version`, not in the file names.
+          cd assets
+          mv "podman-portable-$V-windows-amd64.exe" podman-portable-windows-amd64.exe
+          mv "podman-portable-$V-windows-amd64.zip" podman-portable-windows-amd64.zip
+          mv "podman-portable-$V-linux-amd64" podman-portable-linux-amd64
+          chmod +x podman-portable-linux-amd64
+          cp ../LICENSE ../NOTICE ../README.md .
+          sha256sum podman-portable-windows-amd64.exe podman-portable-windows-amd64.zip podman-portable-linux-amd64 NOTICE LICENSE README.md > SHA256SUMS
+          cat SHA256SUMS; ls -l; cd ..
           {
             echo "podman-portable $V: unofficial, not affiliated with Podman, Red Hat or Google."
             echo
             echo "Each download is one file that carries the engine, the stock podman client and docker compose. \`podman-portable podman ...\` and \`podman-portable docker ...\` (docker is podman's compatible name) run against your engine and start it when needed; \`podman-portable install\` (opt-in) puts \`podman\` and \`docker\` on your PATH."
             echo
-            echo "- \`podman-portable-$V-windows-amd64.exe\`: Windows, the single exe. Run \`podman-portable-$V-windows-amd64.exe start\`."
-            echo "- \`podman-portable-$V-windows-amd64.zip\`: the same launcher with the payload beside it."
-            echo "- \`podman-portable-$V-linux-amd64\`: Linux x86-64, rootless (needs unprivileged user namespaces, see README), and \`podman-portable-$V-linux-amd64.tar.gz\` with the same binary as \`podman-portable\`."
-            echo "- \`podman-portable.exe\` and \`podman-portable-linux-amd64\` are the same files under stable names (for \`releases/latest/download/...\` links)."
+            echo "- \`podman-portable-windows-amd64.exe\`: Windows, the single exe. Run \`podman-portable-windows-amd64.exe start\`."
+            echo "- \`podman-portable-windows-amd64.zip\`: the same launcher with the payload beside it."
+            echo "- \`podman-portable-linux-amd64\`: Linux x86-64, rootless (needs unprivileged user namespaces, see README)."
+            echo "- \`SHA256SUMS\`, \`NOTICE\`, \`LICENSE\`, \`README.md\`. The version is the tag and the output of \`--version\`."
             echo "- Built from gvisor-windows \`$(cat GVISOR_WINDOWS_REF)\`; engine \`$(cat engine/IMAGE)\`."
             echo "- Not a security sandbox on Windows. See README and NOTICE."
           } > notes.md
