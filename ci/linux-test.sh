@@ -90,8 +90,7 @@ out=$(docker run --rm "$img" echo ok); [ "$out" = ok ] || bad "wrapped docker ru
 lat() { # name, command...
   n=$1; shift; : > "$OUT/lat.$n"
   for i in $(seq 1 100); do s=$(date +%s%N); "$@" >/dev/null 2>&1 || bad "latency call $i failed"; echo $(( ($(date +%s%N) - s) / 1000000 )) >> "$OUT/lat.$n"; done
-  sort -n "$OUT/lat.$n" | awk -v n="$n" '{a[NR]=$1; s+=$1} END {printf "linux-test: LATENCY %s: 100 calls, mean %.0f ms, median %d ms, p95 %d ms, min %d ms, max %d ms
-", n, s/NR, a[int(NR/2)+1], a[int(NR*0.95)], a[1], a[NR]}'
+  sort -n "$OUT/lat.$n" | awk -v n="$n" '{a[NR]=$1; s+=$1} END {printf "linux-test: LATENCY %s: 100 calls, mean %.0f ms, median %d ms, p95 %d ms, min %d ms, max %d ms\n", n, s/NR, a[int(NR/2)+1], a[int(NR*0.95)], a[1], a[NR]}'
 }
 lat wrapped podman version
 lat stock "$PODMAN" version
