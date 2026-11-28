@@ -29,9 +29,23 @@ func cmdStart(home string, o *options) (int, error) {
 	}
 	defer release()
 	if s := in.running(); s != nil {
-		attach(in, s)
-		return 0, nil
+		return startOrAttach(home, in, s, o)
 	}
+	return startEngine(home, in, o)
+}
+
+// userLockFor takes the per-user lock (the upgrade command holds it for the whole stop and start).
+func userLockFor(in *instance) (func(), error) {
+	if err := os.MkdirAll(in.data, 0o755); err != nil {
+		return nil, err
+	}
+	return userLock(15 * time.Minute)
+}
+
+// startEngine starts the engine with the per-user lock held and no engine running. o.payloadDir, o.spec and o.stateVersion
+// are only set when an upgrade puts the old engine back.
+func startEngine(home string, in *instance, o *options) (int, error) {
+	var err error
 	if pipeExists(in.pipe) {
 		return 1, fmt.Errorf(`the pipe \.\pipe\%s exists but no engine is recorded in %s; end the runsc.exe process of this user, then start again`, in.pipe, in.data)
 	}
@@ -40,9 +54,11 @@ func cmdStart(home string, o *options) (int, error) {
 		have := strings.TrimSpace(string(b))
 		return 1, fmt.Errorf("the data folder %s was made with the %s driver; pass --storage-driver %s or delete the folder", in.data, have, have)
 	}
-	payload, err := ensurePayload(home)
-	if err != nil {
-		return 1, err
+	payload := o.payloadDir
+	if payload == "" {
+		if payload, err = ensurePayload(home); err != nil {
+			return 1, err
+		}
 	}
 	runsc := filepath.Join(payload, "runsc.exe")
 	storage, logs, bundle := in.path("storage"), in.path("logs"), in.path("bundle")
@@ -62,9 +78,11 @@ func cmdStart(home string, o *options) (int, error) {
 			return 1, fmt.Errorf("--share %s is not a folder", share)
 		}
 	}
-	spec, err := json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.driver), "", " ")
-	if err != nil {
-		return 1, err
+	spec := o.spec
+	if spec == nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.driver), "", " "); err != nil {
+			return 1, err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(bundle, "config.json"), spec, 0o644); err != nil {
 		return 1, err
@@ -96,7 +114,7 @@ func cmdStart(home string, o *options) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return 1, err
 	}
-	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, Runsc: runsc, Version: version}
+	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, Runsc: runsc, Version: stateVersion(o)}
 	sj, _ := json.Marshal(st)
 	if err := os.WriteFile(in.path("engine.json"), sj, 0o644); err != nil {
 		return 1, err
@@ -130,6 +148,13 @@ func cmdStop(home string) (int, error) {
 		os.Remove(in.path("engine.json"))
 		return 0, nil
 	}
+	stopEngine(in, s)
+	fmt.Printf("podman-portable: %s stopped\n", in.name)
+	return 0, nil
+}
+
+// stopEngine ends the engine with the runsc recorded in its state (the one that started it, whatever version this exe is).
+func stopEngine(in *instance, s *engineState) {
 	// SIGTERM first (runsc kill reaches init through the sandbox's control pipe), so podman closes its store; a hard kill is the fallback.
 	exec.Command(s.Runsc, "kill", s.ID, "TERM").Run()
 	if !waitExit(s.PID, 60*time.Second) {
@@ -138,8 +163,6 @@ func cmdStop(home string) (int, error) {
 		waitExit(s.PID, 30*time.Second)
 	}
 	os.Remove(in.path("engine.json"))
-	fmt.Printf("podman-portable: %s stopped\n", in.name)
-	return 0, nil
 }
 
 func cmdStatus(home string) (int, error) {
@@ -151,7 +174,7 @@ func cmdStatus(home string) (int, error) {
 	}
 	fmt.Printf("podman-portable: running (pid %d, version %s), pipe \\\\.\\pipe\\%s\n", s.PID, s.Version, s.Pipe)
 	if s.Version != version {
-		fmt.Printf("  note: this exe is version %s; to upgrade: podman-portable stop, then start\n", version)
+		fmt.Printf("  note: this exe is version %s; to upgrade: podman-portable upgrade\n", version)
 	}
 	printConnect(in, s)
 	return 0, nil

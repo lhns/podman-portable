@@ -78,18 +78,8 @@ func cmdInstall(home string, o *options) (int, error) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		return 1, err
 	}
-	if cur, err := os.Stat(self); err == nil {
-		if have, err := os.Stat(mainExe); err != nil || !os.SameFile(cur, have) {
-			if err := copyFile(self, mainExe, 0o755); err != nil {
-				return 1, fmt.Errorf("copy to %s: %w", mainExe, err)
-			}
-		}
-	}
-	for _, p := range files[1:] {
-		os.Remove(p)
-		if err := placeAlias(mainExe, p); err != nil {
-			return 1, err
-		}
+	if err := placeShims(self, files); err != nil {
+		return 1, err
 	}
 	added, err := pathAdd(bin)
 	if err != nil {
@@ -103,6 +93,26 @@ func cmdInstall(home string, o *options) (int, error) {
 	fmt.Println("  `podman ...` and `docker ...` now use your podman-portable engine and start it when needed (docker compose works too).")
 	fmt.Println("  Open a new terminal for the PATH change. `podman-portable uninstall` removes them again.")
 	return 0, nil
+}
+
+// placeShims puts this exe at files[0] (the installed podman-portable) unless it is that file, and the other names beside it as
+// links or copies of it.
+func placeShims(self string, files []string) error {
+	mainExe := files[0]
+	if cur, err := os.Stat(self); err == nil {
+		if have, err := os.Stat(mainExe); err != nil || !os.SameFile(cur, have) {
+			if err := copyFile(self, mainExe, 0o755); err != nil {
+				return fmt.Errorf("copy to %s: %w", mainExe, err)
+			}
+		}
+	}
+	for _, p := range files[1:] {
+		os.Remove(p)
+		if err := placeAlias(mainExe, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // removeInstalled undoes install: the three names and the PATH entry. A file that is in use (the running exe) stays and is reported.

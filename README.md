@@ -12,7 +12,7 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 
 - 64-bit Windows 10 or later (x64). No administrator rights.
 - Nothing else: the download carries the stock Podman 6.2.0 remote client, and the compose provider (see [One file, clients included](#one-file-clients-included)). You can use your own clients instead.
-- About 400 MB of disk for the unpacked exe (one folder per version; older versions are removed at the next start) and more for images. Internet access to pull images.
+- About 400 MB of disk for the unpacked exe (one folder per version; `upgrade` and the next start remove older versions) and more for images. Internet access to pull images.
 
 ## Use
 
@@ -22,6 +22,7 @@ Download `podman-portable-windows-amd64.exe` from the [releases](../../releases)
     podman-portable.exe status     # prints the exact connect commands
     podman-portable.exe stop       # graceful: SIGTERM, wait, kill only after 60 s
     podman-portable.exe logs       # -n 100, -f
+    podman-portable.exe upgrade    # a newer exe replaces the older running engine, keeping your data
     podman-portable.exe uninstall  # removes the unpacked files; --purge-data deletes images and containers too
 
 `status` prints the connection for the podman client and for your own Docker tools (the engine speaks the Docker API), for example:
@@ -35,11 +36,17 @@ Download `podman-portable-windows-amd64.exe` from the [releases](../../releases)
 
 Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.
 
-All your containers run in one sandbox, which behaves like Linux Podman: they share networks, pods, volumes and the image store. `podman system connection list` shows it. There is one engine per Windows user; a second `start`, from this exe or any other copy, attaches to the running engine and says so. A newer exe meeting an older running engine reports the version mismatch; `stop` and `start` to upgrade.
+All your containers run in one sandbox, which behaves like Linux Podman: they share networks, pods, volumes and the image store. `podman system connection list` shows it. There is one engine per Windows user; a second `start`, from this exe or any other copy, attaches to the running engine and says so. A newer exe meeting an older running engine upgrades it when no container runs (see [Upgrading](#upgrading)).
 
 The zip asset is the same launcher with `runsc.exe`, `podman.erofs` and `payload.json` beside it instead of inside; it reaches the same engine.
 
 Memory (measured in CI on a runner, per-process counters of the engine's processes): the engine is almost entirely one process, `runsc.exe`, which holds the Sentry's Go heap and the sandbox's memory. Right after `start` its working set is about 0.15 GB (0.13 GB private; the peak while starting is about 0.75 GB); after the first container about 0.5 GB; once idle for 30 s about 0.46 GB. All the engine's processes together: about 0.2 GB right after `start`, 0.58 GB after the first container, 0.54 GB idle. The helper processes are small: the stub processes that run the Linux code take about 3 MB each (the first about 30-50 MB), plus a 7 MB `conhost`. The Sentry's own accounting is not exposed (the guest's `/proc/meminfo` shows a fixed 2 GB placeholder). Expect about 0.5 GB while idle, more with large images or many running containers. The exe is 127 MB, the zip 164 MB; the first start of a version unpacks about 390 MB in about 5 s, and the engine answers about 4 s later (CI runner). A first image pull can take a while on a cold store (a cold `debian` pull took 17 s in CI); interrupting it and retrying makes it slower, because the abandoned unpack keeps running.
+
+## Upgrading
+
+Download the new exe and run `podman-portable upgrade` with it. It stops the engine of the older version with that version's own files, starts the new version with the same share and storage driver, waits until it answers, replaces the copies made by `install` and removes the old version's folder. Your images, containers and volumes stay. If the new engine does not come up, the old one is started again and the command says so. Running containers end with the engine (restart policies do not apply across it).
+
+`start` from a newer exe does the same when no container runs; if containers run, it refuses, lists them and names `upgrade`. `podman` and `docker` calls never restart the engine; when it is older than the exe they print one line (only on a terminal) that `podman-portable upgrade` upgrades it. Development builds (`dev-...`) never upgrade on `start`; `upgrade` always works. There is no self-download: you download the release yourself ([ADR 0009](docs/adr/0009-upgrades.md)).
 
 ## Where data lives
 
@@ -75,7 +82,7 @@ Requirements:
 
   Other kernels may need `kernel.unprivileged_userns_clone=1` (Debian) or `user.max_user_namespaces` above 0.
 - Nothing else: the binary carries the stock podman remote client and the compose provider. It needs neither `socat` nor `uidmap`.
-- About 400 MB of disk for the unpacked files (one folder per version; older versions are removed at the next start), more for images; internet access to pull images.
+- About 400 MB of disk for the unpacked files (one folder per version; `upgrade` and the next start remove older versions), more for images; internet access to pull images.
 
 Use:
 

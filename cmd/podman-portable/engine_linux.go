@@ -129,9 +129,23 @@ func cmdStart(home string, o *options) (int, error) {
 	}
 	defer release()
 	if s := in.running(); s != nil {
-		attach(in, s)
-		return 0, nil
+		return startOrAttach(home, in, s, o)
 	}
+	return startEngine(home, in, o)
+}
+
+// userLockFor takes the per-user lock (the upgrade command holds it for the whole stop and start).
+func userLockFor(in *instance) (func(), error) {
+	if err := os.MkdirAll(in.data, 0o700); err != nil {
+		return nil, err
+	}
+	return userLock(in.data, 15*time.Minute)
+}
+
+// startEngine starts the engine with the per-user lock held and no engine running. o.payloadDir, o.spec, o.flags and
+// o.stateVersion are only set when an upgrade puts the old engine back; o.natDNS carries the old engine's upstream DNS.
+func startEngine(home string, in *instance, o *options) (int, error) {
+	var err error
 	if lockHeld(in.path("engine.lock")) {
 		return 1, fmt.Errorf("an engine supervisor of this user holds %s but records no engine; wait a moment, or end the process 'podman-portable __serve' and start again", in.path("engine.lock"))
 	}
@@ -143,9 +157,11 @@ func cmdStart(home string, o *options) (int, error) {
 		have := strings.TrimSpace(string(b))
 		return 1, fmt.Errorf("the data folder %s was made with the %s driver; pass --storage-driver %s or delete the folder", in.data, have, have)
 	}
-	payload, err := ensurePayload(home)
-	if err != nil {
-		return 1, err
+	payload := o.payloadDir
+	if payload == "" {
+		if payload, err = ensurePayload(home); err != nil {
+			return 1, err
+		}
 	}
 	runsc := filepath.Join(payload, "runsc")
 	storage, logs, bundle, state := in.path("storage"), in.path("logs"), in.path("bundle"), in.path("state")
@@ -164,9 +180,11 @@ func cmdStart(home string, o *options) (int, error) {
 			return 1, fmt.Errorf("--share %s is not a folder", share)
 		}
 	}
-	spec, err := json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver), "", " ")
-	if err != nil {
-		return 1, err
+	spec := o.spec
+	if spec == nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver), "", " "); err != nil {
+			return 1, err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(bundle, "config.json"), spec, 0o644); err != nil {
 		return 1, err
@@ -175,11 +193,17 @@ func cmdStart(home string, o *options) (int, error) {
 	if len(sock) > 100 {
 		return 1, fmt.Errorf("the socket path %s is too long for a unix socket; set XDG_RUNTIME_DIR or XDG_DATA_HOME to a shorter folder", sock)
 	}
-	flags := runscFlags(state, natDNS())
-	if e := os.Getenv("RUNSC_EXTRA_FLAGS"); e != "" {
+	dns := o.natDNS
+	if dns == "" {
+		dns = natDNS()
+	}
+	flags := runscFlags(state, dns)
+	if o.flags != nil {
+		flags = o.flags
+	} else if e := os.Getenv("RUNSC_EXTRA_FLAGS"); e != "" {
 		flags = append(flags, strings.Fields(e)...)
 	}
-	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, Runsc: runsc, Version: version, Flags: flags}
+	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, Runsc: runsc, Version: stateVersion(o), Flags: flags}
 	cfg, _ := json.Marshal(st)
 	cfgPath := in.path("serve.json")
 	if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
@@ -260,6 +284,9 @@ func hardKill(s *engineState) {
 	runscCmd(s, "delete", "--force", s.ID).Run()
 }
 
+// stopEngine ends the engine with the runsc and flags recorded in its state (whatever version this launcher is).
+func stopEngine(in *instance, s *engineState) { terminate(in, s) }
+
 func cmdStop(home string) (int, error) {
 	in := newInstance(home)
 	s := in.running()
@@ -268,7 +295,7 @@ func cmdStop(home string) (int, error) {
 		os.Remove(in.path("engine.json"))
 		return 0, nil
 	}
-	terminate(in, s)
+	stopEngine(in, s)
 	fmt.Printf("podman-portable: %s stopped\n", in.name)
 	return 0, nil
 }
@@ -282,7 +309,7 @@ func cmdStatus(home string) (int, error) {
 	}
 	fmt.Printf("podman-portable: running (supervisor pid %d, version %s), socket %s\n", s.PID, s.Version, s.Sock)
 	if s.Version != version {
-		fmt.Printf("  note: this launcher is version %s; to upgrade: podman-portable stop, then start\n", version)
+		fmt.Printf("  note: this launcher is version %s; to upgrade: podman-portable upgrade\n", version)
 	}
 	printConnect(in, s)
 	return 0, nil

@@ -8,6 +8,7 @@ on:
       modes: {description: 'acceptance modes (comma list: native, rewrite, rewrite-fxsave, default)', default: 'native'}
       runs: {description: 'runs of each mode (flakiness)', default: '1'}
       zip: {description: 'also run the full acceptance once with the zip launcher', type: boolean, default: false}
+      version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
       debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
   workflow_call:
     inputs:
@@ -210,6 +211,47 @@ jobs:
         run: |
           sudo install -m755 dl/podman-portable-* /usr/local/bin/podman-portable
           sudo EXE=/usr/local/bin/podman-portable bash ci/linux-isolation.sh
+  # Upgrades (ADR 0009): the previous release (v0.4.0) with data and a share, then this build's `upgrade`. Needs release
+  # access to lhns/podman-portable; the refusal case only runs when this build's version is a release above v0.4.0 (dispatch ci with
+  # version, for example v0.4.1-ci).
+  upgrade:
+    needs: [launcher]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\rt\exe'}
+      - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+        shell: pwsh
+      - name: Previous release
+        shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download v0.4.0 -R lhns/podman-portable -p 'podman-portable-v0.4.0-windows-amd64.exe' -D C:\rt\old
+      - name: Upgrade as a standard user
+        shell: pwsh
+        run: |
+          $old = (Get-ChildItem C:\rt\old -Filter '*.exe').FullName
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\upgrade-test.ps1",'-New','C:\rt\exe\podman-portable.exe','-Old',$old `
+            -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+  upgrade-linux:
+    needs: [launcher-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher-linux.outputs.version }}-linux-amd64", path: dl}
+      - name: Previous release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download v0.4.0 -R lhns/podman-portable -p 'podman-portable-v0.4.0-linux-amd64' -D old
+      - name: Upgrade as a fresh user
+        run: |
+          sudo install -d -m755 /opt/up
+          sudo install -m755 dl/podman-portable-* /opt/up/new
+          sudo install -m755 old/podman-portable-v0.4.0-linux-amd64 /opt/up/old
+          sudo NEW=/opt/up/new OLD=/opt/up/old bash ci/upgrade-test.sh
   # The 10-step acceptance of the pinned gvisor-windows checkout, against the engine the launcher started.
   plan:
     runs-on: ubuntu-latest

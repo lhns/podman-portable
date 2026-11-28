@@ -200,3 +200,23 @@
   - docs/adr/0008-minimal-engine-root.md
   plain: 'The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed.'
   notes: 'Built on branch first-run-unpack: the engine root is the RPM closure of podman plus an allowlist (ADR 0008), 656 MB down to 215 MB; five qemu emulators kept; the Windows exe is 127 MB (was 173), the zip 164 MB (was 273); a first start unpacks about 390 MB in about 5 s on Windows (about 1 s on Linux, 394 MB). Old version folders are removed after a new engine answers, never instances, bin, the lock or the running version. Foreign-architecture containers still fail with "Exec format error" (no binfmt_misc in the Sentry; the gvisor-windows tree has the node). Done when: the branch is merged and a release carries it. Not chosen: mapping the image from the exe, a compressed image read by the Sentry.'
+- id: launcher-easy-upgrades
+  title: Easy upgrades
+  track: launcher
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: [launcher-first-run-unpack]
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-11-29'
+  end: ''
+  waiting_on: the owner merging branch upgrade
+  folded: []
+  overview: true
+  evidence:
+  - docs/adr/0009-upgrades.md
+  plain: A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker.
+  notes: 'Built on branch upgrade: `podman-portable upgrade`; `start` from a strictly newer exe does it when no container runs and refuses otherwise; client calls only print a hint on a terminal; rollback starts the old engine again if the new one does not answer. Done when: the ci jobs upgrade and upgrade-linux (v0.4.0 to this build, with data and a share) are green and the branch is merged. Not built: downloading the release by itself.'

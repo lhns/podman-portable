@@ -2,12 +2,9 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -54,19 +51,14 @@ func (i *instance) running() *engineState {
 func attach(in *instance, s *engineState) {
 	fmt.Printf("podman-portable: the engine already runs (pid %d, started by version %s); nothing started\n", s.PID, s.Version)
 	if s.Version != version {
-		fmt.Printf("  note: this is version %s; the running engine is %s. To upgrade: podman-portable stop, then start\n", version, s.Version)
+		fmt.Printf("  note: this is version %s; the running engine is %s. To upgrade: podman-portable upgrade\n", version, s.Version)
 	}
 	printConnect(in, s)
 }
 
 // ping asks the engine's API on the unix socket (the relay to the sandbox) whether it is up.
 func ping(sock string) bool {
-	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
-		DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
-		}}}
-	r, err := c.Get("http://engine/_ping")
+	r, err := engineClient(sock, 5*time.Second).Get("http://engine/_ping")
 	if err != nil {
 		return false
 	}

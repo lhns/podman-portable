@@ -45,6 +45,9 @@ func runClient(tool string, args []string) int {
 	}
 	in := newInstance(home)
 	s := in.running()
+	if s != nil {
+		clientNote(s)
+	}
 	if s == nil {
 		fmt.Fprintln(os.Stderr, "podman-portable: starting the engine")
 		driver := "overlay"

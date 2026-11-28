@@ -21,6 +21,10 @@ type options struct {
 	timeout, lines int
 	follow, purge  bool
 	force          bool
+	// Set only by an upgrade that starts the engine from a recorded state (see upgrade.go).
+	payloadDir, stateVersion, natDNS string
+	spec                             []byte
+	flags                            []string
 }
 
 func main() {
@@ -75,6 +79,8 @@ func main() {
 		rc, err = cmdInstall(home, &o)
 	case "uninstall":
 		rc, err = cmdUninstall(home, &o)
+	case "upgrade":
+		rc, err = cmdUpgrade(home, &o)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
 		fmt.Fprintf(os.Stderr, usage, version)
