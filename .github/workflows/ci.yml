@@ -66,7 +66,7 @@ jobs:
           path: |
             podman.erofs
             rootfs.tar
-          key: podman-image-v2-${{ hashFiles('engine/**') }}
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
       - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
   # zstd of both files plus payload.json (for go:embed).
   pack:
@@ -79,7 +79,7 @@ jobs:
           path: |
             podman.erofs
             rootfs.tar
-          key: podman-image-v2-${{ hashFiles('engine/**') }}
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
         with: {name: tmp-runsc, path: runsc}
@@ -142,7 +142,7 @@ jobs:
           path: |
             podman.erofs
             rootfs.tar
-          key: podman-image-v2-${{ hashFiles('engine/**') }}
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
         with: {name: tmp-runsc, path: runsc}
@@ -330,7 +330,7 @@ jobs:
           path: |
             podman.erofs
             rootfs.tar
-          key: podman-image-v2-${{ hashFiles('engine/**') }}
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
         with: {name: tmp-runsc-linux, path: runsc}
@@ -426,7 +426,7 @@ jobs:
         run: |
           cat /opt/ci/out/steps.txt
           python3 ci/steps-table.py /opt/ci/out/steps.txt linux >> "$GITHUB_STEP_SUMMARY"
-          grep -E 'KERNEL|LATENCY|MEMORY|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'KERNEL|LATENCY|MEMORY|ARM64|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           bad=""; for n in 1 2 3 4 5 6 7 8 9 10; do grep -q "^STEP $n PASS" /opt/ci/out/steps.txt || bad="$bad $n"; done
           [ -z "$bad" ] || { echo "required steps failed:$bad"; exit 1; }
           grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }

@@ -86,6 +86,25 @@ podman ps -a --format json | python3 -c 'import json,sys; d=json.load(sys.stdin)
 podman rm -f jsoncheck >/dev/null
 docker compose version || bad "wrapped docker compose version"
 out=$(docker run --rm "$img" echo ok); [ "$out" = ok ] || bad "wrapped docker run"
+# Smoke tests: run --init, a pod with two containers, save and load of an image.
+out=$(podman run --init --rm "$img" echo init-ok 2>&1); echo "$out"; echo "$out" | grep -q init-ok || bad "smoke: run --init"
+podman pod create --name smokepod >/dev/null
+podman run -d --pod smokepod --name smoke-a "$img" sleep 120 >/dev/null
+podman run -d --pod smokepod --name smoke-b "$img" sleep 120 >/dev/null
+names=$(podman ps --filter pod=smokepod --filter status=running --format '{{.Names}}'); echo "linux-test: pod members: $(echo $names)"
+echo "$names" | grep -q smoke-a && echo "$names" | grep -q smoke-b || bad "smoke: both pod containers running"
+podman pod rm -f smokepod >/dev/null || bad "smoke: pod rm"
+tar=$(mktemp --suffix=.tar)
+podman tag "$img" localhost/smoke:1
+podman save -o "$tar" localhost/smoke:1 || bad "smoke: podman save"
+[ "$(stat -c %s "$tar")" -gt 1000000 ] || bad "smoke: saved archive too small"
+podman rmi localhost/smoke:1 >/dev/null
+podman load -i "$tar" || bad "smoke: podman load"
+out=$(podman run --rm localhost/smoke:1 echo loaded-ok 2>&1); echo "$out" | grep -q loaded-ok || bad "smoke: run the loaded image"
+podman rmi localhost/smoke:1 >/dev/null; rm -f "$tar"
+# A foreign architecture needs binfmt_misc in the kernel, which the Sentry does not have: expected to fail; printed, never fatal.
+out=$(timeout 300 podman run --platform linux/arm64 --rm "$img" uname -m 2>&1); rc=$?
+echo "linux-test: ARM64 podman run --platform linux/arm64 alpine uname -m: exit $rc: $(echo "$out" | tr '\n' ' ' | cut -c1-400)"
 # API latency: 100 wrapped `podman version` calls (each a launcher start, the relay into the sandbox, one API round trip).
 lat() { # name, command...
   n=$1; shift; : > "$OUT/lat.$n"

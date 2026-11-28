@@ -69,6 +69,13 @@ try {
   & $Podman system connection list
   & $Podman version
   if ($LASTEXITCODE -ne 0) { Fail 'podman version' }
+  # A cold pull on the fresh store: it took 370 s before the store was mounted cache=watched, 71 s after (gvisor-windows results 2t).
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  & $Podman run --rm docker.io/library/debian:latest true
+  $cold = [int]$sw.Elapsed.TotalSeconds
+  Write-Host "clean-machine: COLDPULL docker.io/library/debian:latest on a fresh store: $cold s (limit 300 s)"
+  if ($LASTEXITCODE -ne 0) { Fail 'cold run of debian:latest' }
+  if ($cold -gt 300) { Fail "cold pull of debian:latest took $cold s, limit 300 s" }
   $out = & $Podman run --rm $img echo ok
   Write-Host "podman run output: $out"
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run --rm alpine echo ok' }
@@ -147,6 +154,32 @@ try {
   if ($LASTEXITCODE -ne 0) { Fail 'wrapped docker compose version' }
   $out = & "$bin\docker.exe" run --rm $img echo ok
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'wrapped docker run --rm alpine echo ok' }
+  # Smoke tests: run --init, a pod with two containers, save and load of an image.
+  $pm = "$bin\podman.exe"
+  $o = (& $pm run --init --rm $img echo init-ok 2>&1 | Out-String); Write-Host $o
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'init-ok') { Fail 'smoke: run --init' }
+  & $pm pod create --name smokepod | Out-Null
+  & $pm run -d --pod smokepod --name smoke-a $img sleep 120 | Out-Null
+  & $pm run -d --pod smokepod --name smoke-b $img sleep 120 | Out-Null
+  $names = (& $pm ps --filter pod=smokepod --filter status=running --format '{{.Names}}' | Out-String)
+  Write-Host "clean-machine: pod members: $($names -replace '\s+', ' ')"
+  if ($names -notmatch 'smoke-a' -or $names -notmatch 'smoke-b') { Fail 'smoke: both pod containers running' }
+  & $pm pod rm -f smokepod | Out-Null
+  if ($LASTEXITCODE -ne 0) { Fail 'smoke: pod rm' }
+  $tar = Join-Path $env:TEMP 'smoke-image.tar'
+  & $pm tag $img localhost/smoke:1
+  & $pm save -o $tar localhost/smoke:1
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tar) -or (Get-Item $tar).Length -lt 1MB) { Fail 'smoke: podman save' }
+  & $pm rmi localhost/smoke:1 | Out-Null
+  & $pm load -i $tar
+  if ($LASTEXITCODE -ne 0) { Fail 'smoke: podman load' }
+  $o = (& $pm run --rm localhost/smoke:1 echo loaded-ok 2>&1 | Out-String)
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'loaded-ok') { Fail 'smoke: run the loaded image' }
+  & $pm rmi localhost/smoke:1 | Out-Null
+  Remove-Item $tar -ErrorAction SilentlyContinue
+  # A foreign architecture needs binfmt_misc, which the Sentry lacks: expected to fail; printed, never fatal.
+  $o = (& $pm run --platform linux/arm64 --rm $img uname -m 2>&1 | Out-String)
+  Write-Host ("clean-machine: ARM64 podman run --platform linux/arm64 alpine uname -m: exit $LASTEXITCODE: " + ($o -replace '\s+', ' ').Trim())
   # API latency: 100 wrapped `podman version` calls (each a launcher start, the relay to the pipe, one API round trip).
   foreach ($case in @(@('wrapped', "$bin\podman.exe"), @('stock', $Podman))) {
     $ms = 1..100 | ForEach-Object { $sw = [Diagnostics.Stopwatch]::StartNew(); & $case[1] version --format '{{.Server.Version}}' 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { Fail "latency call failed" }; $sw.Elapsed.TotalMilliseconds }

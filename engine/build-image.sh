@@ -8,9 +8,25 @@ out=$1
 img=$(cat "$here/IMAGE")
 sudo apt-get update -qq && sudo apt-get install -y -qq erofs-utils
 podman pull -q "$img"
+# The root starts empty and takes files from the same pinned image (ADR 0008): the RPM hard-requires closure of podman plus a
+# short always-kept list (engine/select-root.py), so Podman's own bytes are the image's. rpm runs inside the image; the files
+# come from its exported tree.
+dump=$(mktemp -d)
+podman run --rm -v "$dump:/dump:Z" "$img" sh -c '
+  rpm -qa --qf "%{NAME}\t%{SIZE}\n" > /dump/sizes.tsv
+  rpm -qa --qf "[%{NAME}\t%{REQUIREFLAGS}\t%{REQUIRENAME}\n]" > /dump/requires.tsv
+  rpm -qa --qf "[%{NAME}\t%{PROVIDENAME}\n]" > /dump/provides.tsv
+  rpm -qa --qf "[%{NAME}\t%{FILENAMES}\n]" > /dump/files.tsv'
 c=$(podman create "$img" sh)
-sudo rm -rf /tmp/root && mkdir /tmp/root
-podman export "$c" | sudo tar -x -C /tmp/root --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
+sudo rm -rf /tmp/stock /tmp/root && mkdir /tmp/stock /tmp/root
+podman export "$c" | sudo tar -x -C /tmp/stock --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
+echo "stock image: $(sudo du -sb /tmp/stock | cut -f1) bytes"
+sudo python3 "$here/select-root.py" "$dump" /tmp/stock "$dump/list" "${GITHUB_STEP_SUMMARY:-}"
+sudo tar -c -C /tmp/stock --no-recursion --numeric-owner --xattrs --xattrs-include="*" -T "$dump/list" \
+  | sudo tar -x -C /tmp/root --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
+sudo rm -rf /tmp/stock
+# Top-level folders the engine and its mounts expect.
+sudo mkdir -p /tmp/root/dev /tmp/root/proc /tmp/root/sys /tmp/root/root /tmp/root/mnt /tmp/root/home /tmp/root/opt /tmp/root/srv
 # Engine settings baked into the read-only image (the files of gvisor-windows' Linux harness).
 sudo mkdir -p /tmp/root/etc/containers /tmp/root/run /tmp/root/tmp /tmp/root/var/lib/containers
 sudo cp "$here/containers.conf" /tmp/root/etc/containers/containers.conf
@@ -23,6 +39,20 @@ sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf
 echo qemu | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null
 echo "10.0.2.2 gateway.containers.internal host.containers.internal" | sudo tee -a /tmp/root/etc/hosts >/dev/null
 echo "nameserver 10.0.2.3" | sudo tee /tmp/root/etc/resolv.conf >/dev/null
+# Guards: the helpers start inside the root, and every library of every ELF file is in it.
+sudo chroot /tmp/root /usr/bin/env PATH=/usr/sbin:/usr/bin:/usr/libexec/podman:/usr/libexec sh -ec '
+  podman --version
+  conmon --version
+  crun --version
+  netavark --version
+  aardvark-dns --version
+  pasta --version
+  git --version
+  [ -e /usr/share/zoneinfo/UTC ] && [ -e /etc/ssl/certs ] && [ -e /etc/pki/tls ]
+  [ -e /usr/libexec/podman/catatonit ] || [ -e /usr/bin/catatonit ] || { echo "no catatonit (run --init)"; exit 1; }'
+sudo python3 "$here/check-root.py" /tmp/root
+sudo find /tmp/root/dev -mindepth 1 -delete
+echo "engine root: $(sudo du -sb /tmp/root | cut -f1) bytes"
 sudo mkfs.erofs -b 4096 -T 0 "$out" /tmp/root >/dev/null
 ls -l "$out"
 if [ -n "${2:-}" ]; then
