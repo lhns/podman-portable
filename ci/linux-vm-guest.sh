@@ -16,11 +16,11 @@ cat > compose.yaml <<Y
 services:
   web:
     image: $img
-    command: sh -c "mkdir -p /www && echo hello-from-web > /www/index.html && httpd -f -p 80 -h /www"
+    command: sh -c "while true; do echo hello-from-web | nc -l -p 80; done"
   client:
     image: $img
     depends_on: [web]
-    command: sh -c "sleep 3; wget -qO- http://web/"
+    command: sh -c "sleep 3; wget -qO- http://web:80/"
 Y
 out=$("$exe" docker compose -f compose.yaml up --exit-code-from client --abort-on-container-exit 2>&1); echo "$out"
 echo "$out" | grep -q 'hello-from-web' || bad "compose: client did not reach web by service name"

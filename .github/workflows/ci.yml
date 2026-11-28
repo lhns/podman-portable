@@ -442,7 +442,9 @@ jobs:
       - name: Boot Fedora and test
         run: bash ci/linux-vm.sh dl/podman-portable-*
       - if: always()
-        run: '[ ! -f vm-out/summary.txt ] || { echo "### fedora (SELinux)"; echo; echo "```"; cat vm-out/summary.txt; echo "```"; } >> "$GITHUB_STEP_SUMMARY"'
+        run: |
+          [ -f vm-out/summary.txt ] || exit 0
+          { echo '### fedora (SELinux)'; echo; echo '```'; cat vm-out/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: logs-linux-fedora, path: "vm-out/*.log", retention-days: 7}

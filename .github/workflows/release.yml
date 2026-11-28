@@ -23,19 +23,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.exe", path: assets}
+        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.exe", path: dl}
       - uses: actions/download-artifact@v4
-        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.zip", path: assets}
+        with: {name: "podman-portable-${{ inputs.version }}-windows-amd64.zip", path: dl}
       - uses: actions/download-artifact@v4
-        with: {name: "podman-portable-${{ inputs.version }}-linux-amd64", path: assets}
+        with: {name: "podman-portable-${{ inputs.version }}-linux-amd64", path: dl}
       - name: Assets, checksums, notes
         env: {V: "${{ inputs.version }}"}
         run: |
           # Artifacts lose the file mode. The version is in the tag and in `--version`, not in the file names.
+          mkdir assets
+          mv "dl/podman-portable-$V-windows-amd64.exe" assets/podman-portable-windows-amd64.exe
+          mv "dl/podman-portable-$V-windows-amd64.zip" assets/podman-portable-windows-amd64.zip
+          mv "dl/podman-portable-$V-linux-amd64" assets/podman-portable-linux-amd64
           cd assets
-          mv "podman-portable-$V-windows-amd64.exe" podman-portable-windows-amd64.exe
-          mv "podman-portable-$V-windows-amd64.zip" podman-portable-windows-amd64.zip
-          mv "podman-portable-$V-linux-amd64" podman-portable-linux-amd64
           chmod +x podman-portable-linux-amd64
           cp ../LICENSE ../NOTICE ../README.md .
           sha256sum podman-portable-windows-amd64.exe podman-portable-windows-amd64.zip podman-portable-linux-amd64 NOTICE LICENSE README.md > SHA256SUMS
