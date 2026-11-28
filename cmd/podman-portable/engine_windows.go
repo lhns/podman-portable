@@ -114,6 +114,7 @@ func cmdStart(home string, o *options) (int, error) {
 		if ping(in.sock) {
 			fmt.Println("podman-portable: engine answers")
 			printConnect(in, &st)
+			removeOldVersions(home)
 			return 0, nil
 		}
 	}

@@ -119,10 +119,24 @@ func ensurePayload(home string) (string, error) {
 		return "", err
 	}
 	fmt.Fprintf(os.Stderr, "podman-portable: unpacked in %.1f s\n", time.Since(began).Seconds())
-	for _, d := range cleanOldVersions(home, filepath.Base(dir), runningVersionDirs(home)...) {
+	return dir, nil
+}
+
+// removeOldVersions runs after a new engine answers (so a folder of an older engine that was still running at an earlier unpack
+// is cleaned at the next start): under the unpack lock it removes the folders of other versions that no running engine uses.
+// The zip build has no unpacked versions and does nothing.
+func removeOldVersions(home string) {
+	if _, _, err := embeddedInfo(); err != nil {
+		return
+	}
+	release, err := lockFile(filepath.Join(home, "unpack.lock"), 15*time.Minute)
+	if err != nil {
+		return
+	}
+	defer release()
+	for _, d := range cleanOldVersions(home, versionDir(), runningVersionDirs(home)...) {
 		fmt.Fprintf(os.Stderr, "podman-portable: removed the old version folder %s\n", d)
 	}
-	return dir, nil
 }
 
 // runningVersionDirs names the folder below home that the running engine's runsc lives in (empty when none runs).
