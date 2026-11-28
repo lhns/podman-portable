@@ -172,6 +172,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
+      linux: ${{ steps.p.outputs.linux }}
     steps:
       - id: p
         env: {MODES: "${{ inputs.modes || 'native' }}", RUNS: "${{ inputs.runs || '1' }}", ZIP: "${{ inputs.zip }}"}
@@ -181,6 +182,7 @@ jobs:
           m = [{'mode': x.strip(), 'run': r, 'variant': 'exe'} for x in os.environ['MODES'].split(',') for r in range(1, int(os.environ['RUNS']) + 1)]
           if os.environ['ZIP'] == 'true': m.append({'mode': 'native', 'run': 1, 'variant': 'zip'})
           print('matrix=' + json.dumps(m))
+          print('linux=' + json.dumps([{'run': r} for r in range(1, int(os.environ['RUNS']) + 1)]))
           PY
   acceptance:
     name: acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})
@@ -329,9 +331,14 @@ jobs:
   # CLI use it, then the 10-step acceptance of the pinned gvisor-windows checkout runs against it. Host prerequisite, set as
   # root before switching user (documented in the README): AppArmor must allow unprivileged user namespaces.
   linux:
-    needs: launcher-linux
+    name: linux (run ${{ matrix.run }})
+    needs: [launcher-linux, plan]
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.linux) }}
     steps:
       - uses: actions/checkout@v4
       - id: ref
@@ -389,4 +396,4 @@ jobs:
           sudo chmod -R a+rX /opt/ci/out || true
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: {name: logs-linux, path: /opt/ci/out, retention-days: 7}
+        with: {name: "logs-linux-${{ matrix.run }}", path: /opt/ci/out, retention-days: 7}
