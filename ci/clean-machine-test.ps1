@@ -179,7 +179,7 @@ try {
   Remove-Item $tar -ErrorAction SilentlyContinue
   # A foreign architecture needs binfmt_misc, which the Sentry lacks: expected to fail; printed, never fatal.
   $o = (& $pm run --platform linux/arm64 --rm $img uname -m 2>&1 | Out-String)
-  Write-Host ("clean-machine: ARM64 podman run --platform linux/arm64 alpine uname -m: exit $LASTEXITCODE: " + ($o -replace '\s+', ' ').Trim())
+  Write-Host ("clean-machine: ARM64 podman run --platform linux/arm64 alpine uname -m: exit ${LASTEXITCODE}: " + ($o -replace '\s+', ' ').Trim())
   # API latency: 100 wrapped `podman version` calls (each a launcher start, the relay to the pipe, one API round trip).
   foreach ($case in @(@('wrapped', "$bin\podman.exe"), @('stock', $Podman))) {
     $ms = 1..100 | ForEach-Object { $sw = [Diagnostics.Stopwatch]::StartNew(); & $case[1] version --format '{{.Server.Version}}' 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { Fail "latency call failed" }; $sw.Elapsed.TotalMilliseconds }
