@@ -42,7 +42,10 @@ sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf
 echo qemu | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null
 echo "10.0.2.2 gateway.containers.internal host.containers.internal" | sudo tee -a /tmp/root/etc/hosts >/dev/null
 echo "nameserver 10.0.2.3" | sudo tee /tmp/root/etc/resolv.conf >/dev/null
-# Guards: the helpers start inside the root, and every library of every ELF file is in it.
+# Guards: the helpers start inside the root (with /proc and /dev of the runner), and every library of every ELF file is in it.
+sudo mount -t proc proc /tmp/root/proc
+sudo mount --rbind /dev /tmp/root/dev
+trap 'sudo umount -R /tmp/root/dev /tmp/root/proc 2>/dev/null || true' EXIT
 sudo chroot /tmp/root /usr/bin/env PATH=/usr/sbin:/usr/bin:/usr/libexec/podman:/usr/libexec sh -ec '
   podman --version
   conmon --version
@@ -53,8 +56,8 @@ sudo chroot /tmp/root /usr/bin/env PATH=/usr/sbin:/usr/bin:/usr/libexec/podman:/
   git --version
   [ -e /usr/share/zoneinfo/UTC ] && [ -e /etc/ssl/certs ] && [ -e /etc/pki/tls ]
   [ -e /usr/libexec/podman/catatonit ] || [ -e /usr/bin/catatonit ] || { echo "no catatonit (run --init)"; exit 1; }'
+sudo umount -R /tmp/root/dev /tmp/root/proc
 sudo python3 "$here/check-root.py" /tmp/root
-sudo find /tmp/root/dev -mindepth 1 -delete
 echo "engine root: $(sudo du -sb /tmp/root | cut -f1) bytes"
 sudo mkfs.erofs -b 4096 -T 0 "$out" /tmp/root >/dev/null
 ls -l "$out"
