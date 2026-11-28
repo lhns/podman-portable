@@ -16,7 +16,7 @@ cat > compose.yaml <<Y
 services:
   web:
     image: $img
-    command: sh -c "while true; do echo hello-from-web | nc -l -p 80; done"
+    command: sh -c "while true; do printf 'HTTP/1.0 200 OK\r\n\r\nhello-from-web\n' | nc -l -p 80; done"
   client:
     image: $img
     depends_on: [web]
