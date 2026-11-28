@@ -1,0 +1,18 @@
+name: clients
+description: The stock Windows podman remote client, the docker CLI and the compose plugin (what a user brings).
+inputs:
+  dest: {description: "folder", default: 'C:\rt\tools'}
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env: {DEST: "${{ inputs.dest }}"}
+      run: |
+        $t = $env:DEST; New-Item -ItemType Directory -Force $t | Out-Null
+        Invoke-WebRequest "https://github.com/containers/podman/releases/download/v$env:PODMAN_VERSION/podman-remote-release-windows_amd64.zip" -OutFile $t\podman.zip
+        Expand-Archive $t\podman.zip $t\podman
+        Invoke-WebRequest "https://download.docker.com/win/static/stable/x86_64/docker-$env:DOCKER_VERSION.zip" -OutFile $t\docker.zip
+        Expand-Archive $t\docker.zip $t\docker
+        New-Item -ItemType Directory -Force "$t\dockercfg\cli-plugins" | Out-Null
+        Invoke-WebRequest "https://github.com/docker/compose/releases/download/v$env:COMPOSE_VERSION/docker-compose-windows-x86_64.exe" -OutFile "$t\dockercfg\cli-plugins\docker-compose.exe"
+        Get-ChildItem -Recurse $t -Include podman.exe,docker.exe | ForEach-Object { $_.FullName; & $_.FullName --version }

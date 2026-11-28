@@ -151,3 +151,83 @@ jobs:
           $podman = (Get-ChildItem -Recurse C:\rt\podman -Filter podman.exe | Select-Object -First 1).FullName
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\probe-client.ps1",'-Zip',$zip,'-Podman',$podman -GrantPath C:\rt,$PWD -TimeoutSeconds 1500
+  # A clean machine: a fresh runner, a fresh standard user, nothing but the downloaded exe and the stock clients.
+  clean-machine:
+    needs: [launcher, zip]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: launcher, path: 'C:\rt\exe'}
+      - uses: actions/download-artifact@v4
+        with: {name: zip, path: 'C:\rt\zip'}
+      - uses: ./.github/actions/clients
+      - name: Single exe and zip launcher as a standard user
+        shell: pwsh
+        run: |
+          $zip = (Get-ChildItem C:\rt\zip -Filter '*.zip').FullName
+          $podman = (Get-ChildItem -Recurse C:\rt\tools\podman -Filter podman.exe | Select-Object -First 1).FullName
+          $docker = (Get-ChildItem -Recurse C:\rt\tools\docker -Filter docker.exe | Select-Object -First 1).FullName
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\clean-machine-test.ps1",'-Exe','C:\rt\exe\podman-portable.exe','-Zip',$zip,'-Podman',$podman,'-Docker',$docker `
+            -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+  # The 10-step acceptance of the pinned gvisor-windows checkout, against the engine the launcher started.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      modes: ${{ steps.p.outputs.modes }}
+    steps:
+      - id: p
+        run: echo "modes=$(echo '${{ inputs.modes || 'native' }}' | sed 's/,/","/g; s/^/["/; s/$/"]/')" >> "$GITHUB_OUTPUT"
+  acceptance:
+    needs: [runsc, launcher, plan]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(needs.plan.outputs.modes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        shell: bash
+        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
+      - uses: actions/download-artifact@v4
+        with: {name: launcher, path: 'C:\ci\bin'}
+      - uses: actions/download-artifact@v4
+        with: {name: runsc, path: 'C:\ci\runsc'}
+      - run: Copy-Item C:\ci\runsc\ttydrive.exe C:\ci\bin\ttydrive.exe
+        shell: pwsh
+      - uses: ./.github/actions/clients
+        with: {dest: 'C:\ci\tools'}
+      - name: Acceptance as a standard user
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          icacls C:\ci /grant 'Users:(OI)(CI)M' /Q
+          New-Item -ItemType Directory -Force C:\ci\std | Out-Null
+          & ci/run-as-standard-user.ps1 `
+            -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','C:\ci\bin\podman-portable.exe','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}' `
+            -GrantPath C:\ci\bin,C:\ci\tools,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
+      - name: All 10 steps must pass
+        shell: pwsh
+        run: |
+          Get-Content -Raw C:\ci\std\results\steps.txt
+          $t = Get-Content -Raw C:\ci\std\results\steps.txt
+          $bad = 1..10 | Where-Object { $t -notmatch "(?m)^STEP $_ PASS" }
+          if ($bad) { "required steps failed: $bad"; exit 1 }
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: Get-ChildItem C:\ci\std\engine -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-logs-${{ matrix.mode }}
+          path: |
+            C:\ci\std\results
+            C:\ci\std\engine
