@@ -8,6 +8,7 @@ on:
       modes: {description: 'acceptance modes (comma list: native, rewrite, rewrite-fxsave, default)', default: 'native'}
       runs: {description: 'runs of each mode (flakiness)', default: '1'}
       zip: {description: 'also run the full acceptance once with the zip launcher', type: boolean, default: false}
+      debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
   workflow_call:
     inputs:
       version: {type: string, default: ''}
@@ -261,6 +262,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out/gvisor-bin x
+          [ "${{ inputs.debug_seccomp }}" != true ] || sed -i 's/const debugFilter = false/const debugFilter = true/' gvisor-windows/runsc/boot/filter/filter.go
           (cd gvisor-windows && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/runsc ./runsc && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/gvisor-bin/gvisor_sentry ./runsc/cmd/sentry)
           url=https://storage.googleapis.com/gvisor/releases/release/$SIDECARS/x86_64
           (cd x && curl -fsSLO "$url/gvisor.tar.bz2" -O "$url/gvisor.tar.bz2.sha512" && sha512sum -c gvisor.tar.bz2.sha512 && tar -xjf gvisor.tar.bz2)
