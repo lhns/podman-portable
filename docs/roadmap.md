@@ -105,7 +105,7 @@ flowchart TB
         ci_linux_distro_matrix["ci · ✔ Linux<br/>distributions tested"]
     end
     subgraph bd_1["Now (in progress)"]
-        launcher_first_run_unpack[/"launcher · ▶ Smaller<br/>first-run unpack"/]
+        launcher_first_run_unpack[/"launcher · ⏳ Smaller<br/>first-run unpack"/]
     end
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ engine_runsc_pinned
@@ -132,7 +132,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix unrated
     class release_asset_names decided
-    class launcher_first_run_unpack inprog
+    class launcher_first_run_unpack waiting
 ```
 <!-- END GENERATED: overview -->
 
@@ -143,7 +143,7 @@ flowchart TB
 |---|---|---|
 | One exe, one engine per user | ✔ done · unrated | One download that unpacks runsc and the Podman engine image on first start and runs a single engine per user, guarded by a mutex, a state file and the pipe name. |
 | Linux launcher on rootless runsc | ✔ done · unrated | The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox. |
-| Smaller first-run unpack | ▶ in progress | The podman-portable binary unpacks about 830 MB on the first start of each version (12 s in CI on Windows, 8 s on Linux), and old version folders are never removed. |
+| Smaller first-run unpack | ⏳ waiting | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -158,15 +158,15 @@ _None._
 ## Running
 
 <!-- BEGIN GENERATED: running -->
-**windows-ci**
-
-- `launcher-first-run-unpack`: Smaller first-run unpack
+_None._
 <!-- END GENERATED: running -->
 
 ## Built, waiting
 
 <!-- BEGIN GENERATED: built-waiting -->
-_None._
+**the owner merging branch first-run-unpack**
+
+- `launcher-first-run-unpack`: Smaller first-run unpack
 <!-- END GENERATED: built-waiting -->
 
 ## Waiting on the owner

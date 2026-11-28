@@ -85,7 +85,7 @@ func ensurePayload(home string) (string, error) {
 	}
 	tmp := dir + ".unpack"
 	began := time.Now()
-	fmt.Fprintf(os.Stderr, "podman-portable: unpacking the engine to %s (about 1 GB; this happens once per version)\n", dir)
+	fmt.Fprintf(os.Stderr, "podman-portable: unpacking the engine to %s (about 400 MB; this happens once per version)\n", dir)
 	if err := os.RemoveAll(tmp); err != nil {
 		return "", err
 	}

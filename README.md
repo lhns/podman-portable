@@ -12,13 +12,13 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 
 - 64-bit Windows 10 or later (x64). No administrator rights.
 - Nothing else: the download carries the stock Podman 6.2.0 remote client, and the compose provider (see [One file, clients included](#one-file-clients-included)). You can use your own clients instead.
-- About 1 GB of disk for the unpacked exe and more for images. Internet access to pull images.
+- About 400 MB of disk for the unpacked exe (one folder per version; older versions are removed at the next start) and more for images. Internet access to pull images.
 
 ## Use
 
 Download `podman-portable-windows-amd64.exe` from the [releases](../../releases) (rename it to `podman-portable.exe`; that is the name used below) and run:
 
-    podman-portable.exe start      # first run unpacks; the engine answers about a minute later
+    podman-portable.exe start      # the first start of a version unpacks it once (a few seconds); the engine answers seconds later
     podman-portable.exe status     # prints the exact connect commands
     podman-portable.exe stop       # graceful: SIGTERM, wait, kill only after 60 s
     podman-portable.exe logs       # -n 100, -f
@@ -39,7 +39,7 @@ All your containers run in one sandbox, which behaves like Linux Podman: they sh
 
 The zip asset is the same launcher with `runsc.exe`, `podman.erofs` and `payload.json` beside it instead of inside; it reaches the same engine.
 
-Memory (measured in CI on a runner, per-process counters of the engine's processes): the engine is almost entirely one process, `runsc.exe`, which holds the Sentry's Go heap and the sandbox's memory. Right after `start` it has about 1.4 GB working set (1.38 GB private); after the first container about 1.36 GB; once idle for 30 s the Go runtime gives memory back and it settles at about 0.86 GB working set (0.77 GB private), with a peak of about 1.46 GB while starting and pulling. The helper processes are negligible: the stub processes that run the Linux code take about 3 MB each (the first about 30-47 MB), plus a 7 MB `conhost`. The Sentry's own accounting is not exposed (the guest's `/proc/meminfo` shows a fixed 2 GB placeholder), so the split of runsc.exe between heap and memory file is not measured. Expect about 1 GB while idle and up to 1.5 GB at peak, more with large images or many running containers. The first start takes about 10 s to unpack (exe 173 MB, zip 273 MB); the engine answers about a minute later.
+Memory (measured in CI on a runner, per-process counters of the engine's processes): the engine is almost entirely one process, `runsc.exe`, which holds the Sentry's Go heap and the sandbox's memory. Right after `start` its working set is about 0.15 GB (0.13 GB private; the peak while starting is about 0.75 GB); after the first container about 0.5 GB; once idle for 30 s about 0.46 GB. All the engine's processes together: about 0.2 GB right after `start`, 0.58 GB after the first container, 0.54 GB idle. The helper processes are small: the stub processes that run the Linux code take about 3 MB each (the first about 30-50 MB), plus a 7 MB `conhost`. The Sentry's own accounting is not exposed (the guest's `/proc/meminfo` shows a fixed 2 GB placeholder). Expect about 0.5 GB while idle, more with large images or many running containers. The exe is 127 MB, the zip 164 MB; the first start of a version unpacks about 390 MB in about 5 s, and the engine answers about 4 s later (CI runner). A first image pull can take a while on a cold store (a cold `debian` pull took 17 s in CI); interrupting it and retrying makes it slower, because the abandoned unpack keeps running.
 
 ## Where data lives
 
@@ -75,12 +75,12 @@ Requirements:
 
   Other kernels may need `kernel.unprivileged_userns_clone=1` (Debian) or `user.max_user_namespaces` above 0.
 - Nothing else: the binary carries the stock podman remote client and the compose provider. It needs neither `socat` nor `uidmap`.
-- About 1 GB of disk for the unpacked files, more for images; internet access to pull images.
+- About 400 MB of disk for the unpacked files (one folder per version; older versions are removed at the next start), more for images; internet access to pull images.
 
 Use:
 
     chmod +x podman-portable
-    ./podman-portable start      # first run unpacks; the engine answers about a minute later
+    ./podman-portable start      # the first start of a version unpacks it once (about a second); the engine answers seconds later
     ./podman-portable status     # prints the connect commands
     ./podman-portable stop       # graceful: SIGTERM to Podman, wait, kill only after 60 s
     ./podman-portable logs       # -n 100, -f
@@ -110,12 +110,12 @@ Things to know:
 
 - Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is on no host port: Podman listens on a unix socket inside the sandbox, and the launcher relays each connection of your socket (mode 0600, in a folder only you can enter) into it with `runsc exec`, so other users of the machine cannot reach it. Ports you publish with `-p` are opened on `127.0.0.1` as usual.
 - DNS uses the host's nameserver; for the systemd-resolved stub (`127.0.0.53`) the upstream servers from `/run/systemd/resolve/resolv.conf`.
-- Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); plan for about 1 GB idle and more with large images or many containers.
+- Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); CI measured about 0.35 GB over all the engine's processes right after start and 0.5 GB after the first container (the binary is 145 MB; the first start unpacks 394 MB in about 1 s); plan for more with large images or many containers. A first image pull can take a while, and interrupting and retrying it makes it slower.
 - The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.
 
 ## Conditions
 
-The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest (`engine/IMAGE`). It differs from a `podman system service` run as root on Linux in these settings, each a property of the missing Linux host and not a change to Podman:
+The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest (`engine/IMAGE`); the root keeps only the files Podman needs from that image, about 215 MB instead of 656 MB, and Podman's own files are the image's ([ADR 0008](docs/adr/0008-minimal-engine-root.md)). It differs from a `podman system service` run as root on Linux in these settings, each a property of the missing Linux host and not a change to Podman:
 
 - storage driver `overlay` on the Sentry's overlay (`vfs` selectable), storage on a Windows folder so images and volumes survive restarts;
 - published ports through the windows-nat gateway (a `podman-machine` marker file and `gateway.containers.internal` in the image);

@@ -13,7 +13,7 @@ flowchart TB
     launcher_linux["✔ Linux launcher on<br/>rootless runsc"]
     launcher_embedded_clients["✔ Podman and docker<br/>clients inside"]
     launcher_pipe_name_per_user>"✔ Engine pipe name per<br/>user"]
-    launcher_first_run_unpack[/"▶ Smaller first-run<br/>unpack"/]
+    launcher_first_run_unpack[/"⏳ Smaller first-run<br/>unpack"/]
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ launcher_embedded_clients
     launcher_single_exe ~~~ launcher_pipe_name_per_user
@@ -38,7 +38,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,launcher_embedded_clients unrated
     class launcher_pipe_name_per_user succ
-    class launcher_first_run_unpack inprog
+    class launcher_first_run_unpack waiting
 ```
 <!-- END GENERATED: track-launcher -->
 
@@ -51,7 +51,7 @@ flowchart TB
 | `launcher-linux` | Linux launcher on rootless runsc | feature | linux-ci | done | unrated | 2026-11-28 | 2026-11-28 | launcher-single-exe |  |  |  | docs/adr/0002-linux-launcher-and-direct-prereleases.md |
 | `launcher-embedded-clients` | Podman and docker clients inside | feature | none | done | unrated | 2026-11-28 | 2026-11-28 | launcher-single-exe |  |  |  | docs/adr/0003-embedded-clients-and-wrapper.md |
 | `launcher-pipe-name-per-user` | Engine pipe name per user | defect | windows-ci | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | docs/adr/0004-pipe-name-per-user.md |
-| `launcher-first-run-unpack` | Smaller first-run unpack | experiment | windows-ci | in-progress | unrated | 2026-11-28 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46190726236 |
+| `launcher-first-run-unpack` | Smaller first-run unpack | experiment | windows-ci | in-progress | unrated | 2026-11-28 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46190726236; https://github.com/lhns/podman-portable/actions/runs/46200542175; docs/adr/0008-minimal-engine-root.md |
 
 ### Details per node
 
@@ -61,7 +61,7 @@ flowchart TB
 | `launcher-linux` | Linux launcher on rootless runsc |  |  | The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox. | Rootless needs the user-namespace sysctls; on Ubuntu 24.04 and later kernel.apparmor_restrict_unprivileged_userns=0 is set once by root. |  |  |  |  |
 | `launcher-embedded-clients` | Podman and docker clients inside |  |  | The stock Podman client and docker compose are embedded, and the exe acts as podman or docker when started under that name, so no separate client or connection setup is needed. |  |  |  |  |  |
 | `launcher-pipe-name-per-user` | Engine pipe name per user |  |  | Windows named pipes are machine-wide, so a second user found the first user's engine pipe and refused to start; the pipe name now carries the user. |  |  |  |  |  |
-| `launcher-first-run-unpack` | Smaller first-run unpack |  |  | The podman-portable binary unpacks about 830 MB on the first start of each version (12 s in CI on Windows, 8 s on Linux), and old version folders are never removed. | Approved by the owner: remove old version folders after an unpack (never instances or the running version); the unpack notice says once per version and prints its time; the engine root becomes an allowlist from the same pinned image (the RPM closure of podman, CA certificates, git, five qemu emulators: arm64, arm, riscv64, ppc64le, s390x), down from 656 MB. The folder cleanup ships in v0.5.0, the slim image only if green by then. Not chosen: mapping the image from the exe, a compressed image read by the Sentry. |  |  |  |  |
+| `launcher-first-run-unpack` | Smaller first-run unpack |  |  | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. | Built on branch first-run-unpack: the engine root is the RPM closure of podman plus an allowlist (ADR 0008), 656 MB down to 215 MB; five qemu emulators kept; the Windows exe is 127 MB (was 173), the zip 164 MB (was 273); a first start unpacks about 390 MB in about 5 s on Windows (about 1 s on Linux, 394 MB). Old version folders are removed after a new engine answers, never instances, bin, the lock or the running version. Foreign-architecture containers still fail with "Exec format error" (no binfmt_misc in the Sentry; the gvisor-windows tree has the node). Done when: the branch is merged and a release carries it. Not chosen: mapping the image from the exe, a compressed image read by the Sentry. |  | the owner merging branch first-run-unpack |  |  |
 
 ### Folded items per node
 
@@ -77,4 +77,8 @@ flowchart TB
   - docker is Podman's docker-compatible name, no Docker CLI embedded (2026-11-28, commit 2d3de89)
 - `launcher-pipe-name-per-user`: Engine pipe name per user
   - Two-user isolation tests, Windows and Linux (2026-11-28, commit eaaa253)
+- `launcher-first-run-unpack`: Smaller first-run unpack
+  - Old version folders removed at every engine start (2026-11-29, session record)
+  - Unpack notice only when unpacking, once per version, with the elapsed time (2026-11-29, session record)
+  - Cold pull guard, smoke tests (run --init, pod, save and load) and the arm64 probe in CI (2026-11-29, session record)
 <!-- END GENERATED: table-launcher -->
