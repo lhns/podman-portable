@@ -370,6 +370,7 @@ jobs:
             PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin DOCKER_CONFIG=/opt/ci/tools/dockercfg \
             EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker ACC=/opt/ci/acc \
             CTL=/opt/ci/linux-engine-ctl.sh OUT=/opt/ci/out PODMAN_VERSION=$PODMAN_VERSION \
+            "RUNSC_EXTRA_FLAGS=${{ inputs.debug_seccomp && '--debug --debug-log=/home/ci/dbg/' || '' }}" \
             bash /opt/ci/linux-test.sh 2>&1 | tee /opt/ci/out/linux-test.log
       - name: All 10 steps must pass
         run: |
@@ -384,6 +385,7 @@ jobs:
         run: |
           sudo sh -c 'cd /home/ci/.local/share/podman-portable/instances/default/logs && grep -HnE "supervisor|exited|SIGSYS|panic|fatal|Fatal|killed" * | cut -c1-300 | head -80; for f in *; do echo "--- $f"; tail -n 40 "$f"; done' || true
           sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs /opt/ci/out/engine-logs || true
+          sudo cp -r /home/ci/dbg /opt/ci/out/runsc-debug || true
           sudo chmod -R a+rX /opt/ci/out || true
       - uses: actions/upload-artifact@v4
         if: failure()
