@@ -14,9 +14,12 @@ podman pull -q "$img"
 dump=$(mktemp -d)
 podman run --rm -v "$dump:/dump:Z" "$img" sh -c '
   rpm -qa --qf "%{NAME}\t%{SIZE}\n" > /dump/sizes.tsv
-  rpm -qa --qf "[%{NAME}\t%{REQUIREFLAGS}\t%{REQUIRENAME}\n]" > /dump/requires.tsv
-  rpm -qa --qf "[%{NAME}\t%{PROVIDENAME}\n]" > /dump/provides.tsv
-  rpm -qa --qf "[%{NAME}\t%{FILENAMES}\n]" > /dump/files.tsv'
+  : > /dump/requires.tsv; : > /dump/provides.tsv; : > /dump/files.tsv
+  for p in $(rpm -qa --qf "%{NAME}\n"); do
+    rpm -q --qf "[%{REQUIREFLAGS}\t%{REQUIRENAME}\n]" "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/requires.tsv
+    rpm -q --qf "[%{PROVIDENAME}\n]" "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/provides.tsv
+    rpm -ql "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/files.tsv
+  done'
 c=$(podman create "$img" sh)
 sudo rm -rf /tmp/stock /tmp/root && mkdir /tmp/stock /tmp/root
 podman export "$c" | sudo tar -x -C /tmp/stock --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
