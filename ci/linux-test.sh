@@ -30,8 +30,11 @@ o=$("$EXE" start 2>&1); echo "$o"; echo "$o" | grep -q 'already runs' || bad "se
 [ "$(pgrep -u "$(id -u)" -fc '__serve')" = 1 ] || bad "not exactly one supervisor"
 mem "engine just started"
 step "the engine API is on no host TCP port"
-l=$(ss -ltnp 2>/dev/null | grep -E 'runsc|gvisor|podman-portable' || true)
-[ -z "$l" ] || { echo "$l"; bad "a process of the engine listens on a host TCP port"; }
+# The sandbox keeps one dead-end loopback port (see runscFlags); no host port may answer the Podman API.
+for p in $(ss -ltnH 2>/dev/null | awk '{print $4}' | sed 's/.*://' | sort -u); do
+  r=$(curl -s -m 3 "http://127.0.0.1:$p/_ping" 2>/dev/null || true)
+  [ "$r" != OK ] || bad "host port $p answers the Podman API"
+done
 
 step "stock podman remote client through the printed connection line"
 st=$("$EXE" status); echo "$st"
