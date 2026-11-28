@@ -1,0 +1,25 @@
+podman-portable
+Copyright 2026 The podman-portable authors. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+podman-portable is unofficial. It is not affiliated with, endorsed by or sponsored by the Podman project, Red Hat or Google.
+
+The download bundles the following third-party software, each under its own license:
+
+- runsc.exe: gVisor on Windows, built from https://github.com/lhns/gvisor-windows at the commit in GVISOR_WINDOWS_REF.
+  gVisor is Copyright The gVisor Authors, Apache License 2.0 (https://gvisor.dev). gvisor-windows is an unofficial port,
+  not a Google project; its NOTICE lists the code it borrows from other projects (among them a copy of golang.org/x/sys,
+  BSD-3-Clause). runsc.exe also contains the Go standard library and Go modules under BSD-style and Apache-2.0 licenses.
+
+- The engine image (podman.erofs): the unmodified root file system of the container image named in engine/IMAGE,
+  quay.io/podman/stable v6.2.0, pinned by digest
+      quay.io/podman/stable@sha256:6fc7e3c47e3f9f9552f8ae47467297f6e97b3cbb6149cea62b67a5dc65ca15da
+  It contains Podman (Apache-2.0), crun, conmon, netavark, aardvark-dns, buildah, skopeo and the Fedora packages
+  that image is made of, each under its own license (GPL, LGPL, MIT, Apache-2.0 and others; license texts are in
+  /usr/share/licenses inside the image). The only changes are the engine settings in /etc/containers
+  (engine/containers.conf, engine/storage.conf), a podman-machine marker file, /etc/hosts and /etc/resolv.conf entries.
+  Sources of the packages are available from the Fedora project and from https://github.com/containers.
+
+- The launcher (cmd/podman-portable) is linked with github.com/klauspost/compress (BSD-3-Clause, zstd decoder) and
+  golang.org/x/sys (BSD-3-Clause).
+
+Podman is a trademark of its respective owners; the name is used here only to say what the software runs.

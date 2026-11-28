@@ -1,0 +1,95 @@
+# Build the launcher, test it on a clean machine as a standard user, run the Podman acceptance against it.
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      modes: {description: 'acceptance modes (comma list: native, rewrite, default)', default: 'native'}
+  workflow_call:
+    inputs:
+      version: {type: string, default: ''}
+      modes: {type: string, default: 'native'}
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PODMAN_VERSION: "6.2.0"
+  DOCKER_VERSION: "27.3.1"
+  COMPOSE_VERSION: "2.29.7"
+jobs:
+  # runsc.exe and ttydrive.exe, built from the pinned gvisor-windows commit (one-way dependency: that repo never refers back).
+  runsc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        shell: bash
+        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc.exe and ttydrive.exe
+        shell: pwsh
+        working-directory: gvisor-windows
+        env: {CGO_ENABLED: "0", GOOS: windows}
+        run: |
+          New-Item -ItemType Directory -Force ..\out | Out-Null
+          go build -o ..\out\runsc.exe ./runsc
+          go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
+      - uses: actions/upload-artifact@v4
+        with: {name: runsc, path: out, compression-level: 1, retention-days: 3}
+  # podman.erofs: the root of the engine, built from the digest in engine/IMAGE.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: podman.erofs
+          key: podman-erofs-v1-${{ hashFiles('engine/**') }}
+      - run: '[ -f podman.erofs ] || engine/build-image.sh podman.erofs'
+  # zstd of both files plus payload.json (for go:embed) and the zip.
+  pack:
+    needs: [runsc, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: podman.erofs
+          key: podman-erofs-v1-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: runsc, path: runsc}
+      - name: Pack
+        run: |
+          v='${{ inputs.version }}'; v=${v:-dev-${GITHUB_SHA::8}}
+          ci/pack.sh runsc/runsc.exe podman.erofs "$v" pack
+          echo "raw: $(stat -c %s runsc/runsc.exe) runsc.exe, $(stat -c %s podman.erofs) podman.erofs" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "compressed: $(stat -c %s pack/payload/runsc.exe.zst) + $(stat -c %s pack/payload/podman.erofs.zst); zip $(stat -c %s pack/zip/*.zip)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: payload, path: pack/payload, compression-level: 0, retention-days: 3}
+      - uses: actions/upload-artifact@v4
+        with: {name: zip, path: pack/zip, compression-level: 0, retention-days: 7}
+  probe:
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: zip, path: 'C:\rt\zip'}
+      - name: Stock podman remote client
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/containers/podman/releases/download/v$env:PODMAN_VERSION/podman-remote-release-windows_amd64.zip" -OutFile C:\rt\podman.zip
+          Expand-Archive C:\rt\podman.zip C:\rt\podman
+      - name: Probe
+        shell: pwsh
+        run: |
+          $zip = (Get-ChildItem C:\rt\zip -Filter '*.zip').FullName
+          $podman = (Get-ChildItem -Recurse C:\rt\podman -Filter podman.exe | Select-Object -First 1).FullName
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\probe-client.ps1",'-Zip',$zip,'-Podman',$podman -GrantPath C:\rt,$PWD -TimeoutSeconds 1500

@@ -1,0 +1,5 @@
+cmd/podman-portable/assets/*
+!cmd/podman-portable/assets/README.md
+*.exe
+*.erofs
+*.zst
