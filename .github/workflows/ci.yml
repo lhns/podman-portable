@@ -379,7 +379,10 @@ jobs:
           grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }
       - name: Engine logs
         if: failure()
-        run: sudo sh -c 'for f in /home/ci/.local/share/podman-portable/instances/default/logs/*; do echo "--- $f"; tail -n 40 "$f"; done' || true
+        run: |
+          sudo sh -c 'cd /home/ci/.local/share/podman-portable/instances/default/logs && grep -HnE "supervisor|exited|SIGSYS|panic|fatal|Fatal|killed" * | cut -c1-300 | head -80; for f in *; do echo "--- $f"; tail -n 40 "$f"; done' || true
+          sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs /opt/ci/out/engine-logs || true
+          sudo chmod -R a+rX /opt/ci/out || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: logs-linux, path: /opt/ci/out, retention-days: 7}
