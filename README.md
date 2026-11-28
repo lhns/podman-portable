@@ -95,6 +95,17 @@ Options of `start`: `--share DIR` (a folder containers may bind-mount from; it i
 
 Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podman-portable`): `<version>/` is the unpacked runsc, its sidecars and the engine root (`rootfs/`); `instances/default/` holds `storage` (images, containers, volumes), `logs`, `engine.json` and the lock files. The socket is in `$XDG_RUNTIME_DIR/podman-portable/` (mode 0600 in a 0700 folder), or in `instances/default/sock/` without `XDG_RUNTIME_DIR`.
 
+Tested distributions (CI: start, a container, compose as an unprivileged user; the Ubuntu rows also run the 10-step acceptance):
+
+| Distro | Kernel | Root step needed | Result |
+|---|---|---|---|
+| Ubuntu 22.04 (runner image) | 6.8 azure | `sysctl kernel.apparmor_restrict_unprivileged_userns=0` (CI sets it; harmless where it does not exist) | pass |
+| Ubuntu 24.04 (runner image) | 7.0 azure | the same sysctl | pass |
+| Ubuntu 26.04 (`ubuntu-latest`) | 7.0 azure | the same sysctl | pass |
+| Fedora 45 Cloud (SELinux enforcing, QEMU VM on a runner without KVM) | 7.2 | none | pass: start, container, compose with service-name DNS; no AVC denials |
+
+Kernel versions are those of the CI images and move with them.
+
 Things to know:
 
 - Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is on no host port: Podman listens on a unix socket inside the sandbox, and the launcher relays each connection of your socket (mode 0600, in a folder only you can enter) into it with `runsc exec`, so other users of the machine cannot reach it. Ports you publish with `-p` are opened on `127.0.0.1` as usual.
