@@ -3,7 +3,7 @@
 # previous release with a shared folder, makes an image, a volume and a stopped container, then runs this build's `upgrade`.
 # Afterwards: one engine, the new version, the share and all data still there, the old version folder gone, the installed copies
 # replaced. When this build is a release version above the old one, a running container first makes `start` refuse.
-# Env: NEW (this build's launcher), OLD (the previous release's launcher)
+# Env: NEW (this build's launcher), OLD (the previous release's launcher), OLDV (its version, default v0.4.0)
 set -u
 : "${NEW:?}" "${OLD:?}"
 failed=0
@@ -24,11 +24,13 @@ data=$home/.local/share/podman-portable
 as() { sudo -u "$u" -H env -i HOME="$home" USER="$u" LOGNAME="$u" "XDG_RUNTIME_DIR=/run/user/$uid" "PATH=$bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
 engines() { pgrep -u "$uid" -fc '__serve'; }
 
-oldv=$(as "$OLD" --version); newv=$(as "$NEW" --version)
+# v0.4.0 has no --version; the old version is named by the caller.
+oldv=${OLDV:-v0.4.0}; newv=$(as "$NEW" --version)
 echo "upgrade: old $oldv, new $newv"
 [ "$oldv" != "$newv" ] || bad "old and new report the same version"
 
 step "previous release: install, start with a share, make data"
+as install -d "$data"   # v0.4.0 writes installed.json before its folder exists
 as "$OLD" install || bad "old install"
 as install -d "$share"; echo marker | as tee "$share/marker.txt" >/dev/null
 as "$OLD" start --share "$share" || bad "old start"

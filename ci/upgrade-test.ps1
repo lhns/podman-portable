@@ -7,7 +7,7 @@
 .PARAMETER New  this build's podman-portable.exe
 .PARAMETER Old  the previous release's exe
 #>
-param([Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Old)
+param([Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Old, [string]$OldVersion = 'v0.4.0')
 $ErrorActionPreference = 'Continue'
 $img = 'mirror.gcr.io/library/alpine:3.20'
 $script:failed = $false
@@ -16,7 +16,8 @@ function Step([string]$m) { Write-Host "upgrade: --- $m" }
 function Pp([string]$exe, [string[]]$a) { $o = (& $exe @a 2>&1 | Out-String); Write-Host $o.TrimEnd(); $o }
 function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' }) }
 
-$oldv = (& $Old --version | Out-String).Trim(); $newv = (& $New --version | Out-String).Trim()
+# v0.4.0 has no --version; the old version is named by the caller.
+$oldv = $OldVersion; $newv = (& $New --version | Out-String).Trim()
 Write-Host "upgrade: old $oldv, new $newv"
 if ($oldv -eq $newv) { Fail 'old and new report the same version' }
 $root = Join-Path $env:LOCALAPPDATA 'podman-portable'
