@@ -4,7 +4,7 @@ const usage = `podman-portable %s: Podman on Windows without admin rights, Hyper
 
 One engine per Windows user: all your containers run in one sandbox that behaves like Linux Podman.
 
-  podman-portable start     [options]   start the engine (first run unpacks about 1 GB) and wait until it answers;
+  podman-portable start     [options]   start the engine (the first start of a version unpacks it once) and wait until it answers;
                                         if it already runs, say so and show how to connect
   podman-portable stop                  stop the engine gracefully (SIGTERM, then wait)
   podman-portable status                show the engine and how to connect to it

@@ -84,6 +84,8 @@ func ensurePayload(home string) (string, error) {
 		return dir, nil
 	}
 	tmp := dir + ".unpack"
+	began := time.Now()
+	fmt.Fprintf(os.Stderr, "podman-portable: unpacking the engine to %s (about 1 GB; this happens once per version)\n", dir)
 	if err := os.RemoveAll(tmp); err != nil {
 		return "", err
 	}
@@ -91,9 +93,6 @@ func ensurePayload(home string) (string, error) {
 		return "", err
 	}
 	for _, f := range info.Files {
-		if !quiet {
-			fmt.Fprintf(os.Stderr, "podman-portable: unpacking %s (%.0f MB) to %s\n", f.Name, float64(f.Size)/1e6, dir)
-		}
 		dst := filepath.Join(tmp, filepath.FromSlash(f.Name))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return "", err
@@ -119,7 +118,58 @@ func ensurePayload(home string) (string, error) {
 	if err := os.Rename(tmp, dir); err != nil {
 		return "", err
 	}
+	fmt.Fprintf(os.Stderr, "podman-portable: unpacked in %.1f s\n", time.Since(began).Seconds())
+	for _, d := range cleanOldVersions(home, filepath.Base(dir), runningVersionDirs(home)...) {
+		fmt.Fprintf(os.Stderr, "podman-portable: removed the old version folder %s\n", d)
+	}
 	return dir, nil
+}
+
+// runningVersionDirs names the folder below home that the running engine's runsc lives in (empty when none runs).
+func runningVersionDirs(home string) []string {
+	s := newInstance(home).running()
+	if s == nil {
+		return nil
+	}
+	var keep []string
+	if rel, err := filepath.Rel(home, s.Runsc); err == nil && !strings.HasPrefix(rel, "..") {
+		keep = append(keep, strings.Split(filepath.ToSlash(rel), "/")[0])
+	}
+	// The version name too: a state without a usable path must not let its folder go.
+	return append(keep, unsafeName.ReplaceAllString(s.Version, "_"))
+}
+
+// cleanOldVersions removes, under the unpack lock, the sibling folders of the current version that hold a payload.json
+// (earlier versions) and stale *.unpack folders, so an upgrade does not leave about 1 GB behind. It never touches
+// instances, bin or unpack.lock, nor a folder in keep (the version a running engine uses: on Linux deleting a live root
+// succeeds, so a failed delete cannot be the guard). It returns the names removed.
+func cleanOldVersions(home, current string, keep ...string) []string {
+	es, err := os.ReadDir(home)
+	if err != nil {
+		return nil
+	}
+	var removed []string
+	for _, e := range es {
+		n := e.Name()
+		if !e.IsDir() || n == current || n == "instances" || n == "bin" || n == "unpack.lock" {
+			continue
+		}
+		skip := false
+		for _, k := range keep {
+			skip = skip || k == n || k+".unpack" == n
+		}
+		if skip {
+			continue
+		}
+		_, hasPayload := os.Stat(filepath.Join(home, n, "payload.json"))
+		if !strings.HasSuffix(n, ".unpack") && hasPayload != nil {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(home, n)) == nil {
+			removed = append(removed, n)
+		}
+	}
+	return removed
 }
 
 // besidePayload is the zip layout: the payload files next to the exe.

@@ -8,9 +8,6 @@ import (
 	"strings"
 )
 
-// quiet suppresses the launcher's own progress lines (the unpack messages) while a client call starts the engine.
-var quiet bool
-
 // clientTool is "podman" or "docker" when this binary was started under that name (a copy, link or symlink), else "".
 func clientTool() string {
 	b := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
@@ -49,12 +46,11 @@ func runClient(tool string, args []string) int {
 	in := newInstance(home)
 	s := in.running()
 	if s == nil {
-		fmt.Fprintln(os.Stderr, "podman-portable: starting the engine (the first start unpacks about 1 GB and takes about a minute)")
+		fmt.Fprintln(os.Stderr, "podman-portable: starting the engine")
 		driver := "overlay"
 		if b, err := os.ReadFile(in.path("driver")); err == nil && strings.TrimSpace(string(b)) != "" {
 			driver = strings.TrimSpace(string(b))
 		}
-		quiet = true
 		saved := os.Stdout
 		if null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 			os.Stdout = null
@@ -71,7 +67,6 @@ func runClient(tool string, args []string) int {
 			return fail(fmt.Errorf("the engine did not stay up; see %s", in.path("logs")))
 		}
 	}
-	quiet = true
 	payload, err := ensurePayload(home)
 	if err != nil {
 		return fail(err)
