@@ -103,8 +103,8 @@ jobs:
         shell: pwsh
         working-directory: cmd/podman-portable
         run: |
-          New-Item -ItemType Directory -Force ..\..\outull | Out-Null
-          go build -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ..\..\outull\podman-portable.exe .
+          New-Item -ItemType Directory -Force ..\..\out\full | Out-Null
+          go build -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ..\..\out\full\podman-portable.exe .
           Get-ChildItem ..\..\out -Recurse -File | ForEach-Object { $m = "{0}: {1:N1} MB" -f $_.FullName, ($_.Length / 1MB); $m; $m | Add-Content $env:GITHUB_STEP_SUMMARY }
       - uses: actions/upload-artifact@v4
         with: {name: launcher, path: out/full, compression-level: 0, retention-days: 7}
@@ -138,16 +138,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: zip, path: 'C:t\zip'}
+        with: {name: zip, path: 'C:\rt\zip'}
       - name: Stock podman remote client
         shell: pwsh
         run: |
-          Invoke-WebRequest "https://github.com/containers/podman/releases/download/v$env:PODMAN_VERSION/podman-remote-release-windows_amd64.zip" -OutFile C:t\podman.zip
-          Expand-Archive C:t\podman.zip C:t\podman
+          Invoke-WebRequest "https://github.com/containers/podman/releases/download/v$env:PODMAN_VERSION/podman-remote-release-windows_amd64.zip" -OutFile C:\rt\podman.zip
+          Expand-Archive C:\rt\podman.zip C:\rt\podman
       - name: Probe
         shell: pwsh
         run: |
-          $zip = (Get-ChildItem C:t\zip -Filter '*.zip').FullName
-          $podman = (Get-ChildItem -Recurse C:t\podman -Filter podman.exe | Select-Object -First 1).FullName
-          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\probe-client.ps1",'-Zip',$zip,'-Podman',$podman -GrantPath C:t,$PWD -TimeoutSeconds 1500
+          $zip = (Get-ChildItem C:\rt\zip -Filter '*.zip').FullName
+          $podman = (Get-ChildItem -Recurse C:\rt\podman -Filter podman.exe | Select-Object -First 1).FullName
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\probe-client.ps1",'-Zip',$zip,'-Podman',$podman -GrantPath C:\rt,$PWD -TimeoutSeconds 1500
