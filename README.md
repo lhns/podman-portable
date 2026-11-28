@@ -1,8 +1,8 @@
 # podman-portable
 
-Run unmodified [Podman](https://podman.io) on Windows as a standard user: no administrator rights, no Hyper-V, no WSL, no VM. One download, one exe.
+Run unmodified [Podman](https://podman.io) as a standard user: on Windows without administrator rights, Hyper-V, WSL or a VM, on Linux without root or a daemon. One download, one executable.
 
-Podman runs inside `runsc.exe`, [gVisor for Windows](https://github.com/lhns/gvisor-windows), as a sandboxed Linux engine; you talk to it with the stock Windows `podman` client or the Docker CLI.
+Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`runsc.exe` on Windows, a rootless `runsc` on Linux), as a sandboxed Linux engine; you talk to it with the stock `podman` client or the Docker CLI. [Linux](#linux) has its own section; the rest of this page describes Windows.
 
 **Unofficial.** This project is not affiliated with, endorsed by or sponsored by the Podman project, Red Hat or Google.
 
@@ -48,6 +48,46 @@ Memory (measured in CI on a runner, per-process counters of the engine's process
 
 Delete the data folder, with the engine stopped, to start from scratch.
 
+## Linux
+
+One binary, `podman-portable-linux-amd64` (x86-64), also as `podman-portable-<version>-linux-amd64.tar.gz`. The engine is the same Podman 6.2.0 in a rootless gVisor sandbox: no root, no daemon, no docker group.
+
+Requirements:
+
+- Linux x86-64 with unprivileged user namespaces. Ubuntu 23.10 and later (24.04 included) block them through AppArmor; allow them once, as root (`start` checks this, names the setting and changes nothing):
+
+      sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      echo kernel.apparmor_restrict_unprivileged_userns=0 | sudo tee /etc/sysctl.d/60-userns.conf   # keep it after a reboot
+
+  Other kernels may need `kernel.unprivileged_userns_clone=1` (Debian) or `user.max_user_namespaces` above 0.
+- The stock `podman` client (the remote client is enough) and/or the Docker CLI. The launcher needs neither `socat` nor `uidmap`.
+- About 1 GB of disk for the unpacked files, more for images; internet access to pull images.
+
+Use:
+
+    chmod +x podman-portable-linux-amd64
+    ./podman-portable-linux-amd64 start      # first run unpacks; the engine answers about a minute later
+    ./podman-portable-linux-amd64 status     # prints the connect commands
+    ./podman-portable-linux-amd64 stop       # graceful: SIGTERM to Podman, wait, kill only after 60 s
+    ./podman-portable-linux-amd64 logs       # -n 100, -f
+    ./podman-portable-linux-amd64 uninstall  # removes the unpacked files; --purge-data deletes images and containers too
+
+`status` prints, for example:
+
+    podman system connection add --default podman-portable-default unix:///run/user/1000/podman-portable/podman.sock
+    DOCKER_HOST=unix:///run/user/1000/podman-portable/podman.sock
+
+Options of `start`: `--share DIR` (a folder containers may bind-mount from; it is visible in the engine at the same path), `--storage-driver overlay|vfs`, `--timeout SECONDS`. As on Windows there is one engine per user, enforced by a lock file in the data folder; a second `start` attaches and says so.
+
+Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podman-portable`): `<version>/` is the unpacked runsc, its sidecars and the engine root (`rootfs/`); `instances/default/` holds `storage` (images, containers, volumes), `logs`, `engine.json` and the lock files. The socket is in `$XDG_RUNTIME_DIR/podman-portable/` (mode 0600 in a 0700 folder), or in `instances/default/sock/` without `XDG_RUNTIME_DIR`.
+
+Things to know:
+
+- Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is published by the NAT on a free port of `127.0.0.1`, and the launcher relays your socket to it. **Any other user of the same machine can reach that port**, and with it the engine; do not use this on a multi-user host you do not trust (a per-user socket from runsc itself is an open item).
+- DNS uses the host's nameserver; for the systemd-resolved stub (`127.0.0.53`) the upstream servers from `/run/systemd/resolve/resolv.conf`.
+- Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); plan for about 1 GB idle and more with large images or many containers.
+- The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.
+
 ## Conditions
 
 The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest (`engine/IMAGE`). It differs from a `podman system service` run as root on Linux in these settings, each a property of the missing Linux host and not a change to Podman:
@@ -64,11 +104,11 @@ The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bi
 
 ## Relation to gvisor-windows
 
-[lhns/gvisor-windows](https://github.com/lhns/gvisor-windows) is the port of gVisor to Windows (`runsc.exe`) and never refers back to this repository. podman-portable pins one of its commits in `GVISOR_WINDOWS_REF`, builds `runsc.exe` from it in CI and runs its acceptance test from that checkout. Decisions: [docs/adr](docs/adr).
+[lhns/gvisor-windows](https://github.com/lhns/gvisor-windows) is the port of gVisor to Windows (`runsc.exe`) and never refers back to this repository. podman-portable pins one of its commits in `GVISOR_WINDOWS_REF`, builds `runsc.exe` (and the Linux `runsc`) from it in CI and runs its acceptance test from that checkout. Decisions: [docs/adr](docs/adr).
 
 ## Build
 
-CI builds everything (`.github/workflows/ci.yml`): `runsc.exe` from the pinned commit, the engine image from the pinned digest (`engine/build-image.sh`, Linux), the payload (`ci/pack.sh`), then `go build` in `cmd/podman-portable`. Releases: run the `release` workflow with a version; it creates a draft.
+CI builds everything (`.github/workflows/ci.yml`): `runsc.exe` from the pinned commit, the engine image from the pinned digest (`engine/build-image.sh`, Linux), the payload (`ci/pack.sh`), then `go build` in `cmd/podman-portable`. The Linux build is the `*-linux` jobs: `runsc` and `gvisor_sentry` from the same commit, sidecars from the official release in `GVISOR_SIDECARS_RELEASE`, the engine root as `rootfs.tar` (`ci/pack-linux.sh`), then `go build` for `linux/amd64`; the `linux` job runs `ci/linux-test.sh` as a fresh unprivileged user. Releases: run the `release` workflow with a version; it publishes a pre-release directly ([ADR 0002](docs/adr/0002-linux-launcher-and-direct-prereleases.md)).
 
 ## License
 

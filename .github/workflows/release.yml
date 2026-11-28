@@ -1,10 +1,10 @@
-# Builds and tests everything (the ci workflow) with the release version baked in, then makes a DRAFT release.
-# The owner publishes it. dry_run builds the assets and uploads them as a workflow artifact without creating anything.
+# Builds and tests everything (the ci workflow) with the release version baked in, then publishes a pre-release directly
+# (ADR 0002). dry_run builds the assets and uploads them as a workflow artifact without creating anything.
 name: release
 on:
   workflow_dispatch:
     inputs:
-      version: {description: 'release version, e.g. v0.1.0 (the tag created when the draft is published)', required: true}
+      version: {description: 'release version, e.g. v0.1.0 (the tag the release creates)', required: true}
       dry_run: {description: 'build and test, upload the assets as an artifact, do not run gh release create', type: boolean, default: false}
 concurrency:
   group: release
@@ -25,8 +25,15 @@ jobs:
         with: {name: launcher, path: assets}
       - uses: actions/download-artifact@v4
         with: {name: zip, path: assets}
+      - uses: actions/download-artifact@v4
+        with: {name: launcher-linux, path: linux}
       - name: Assets, checksums, notes
         run: |
+          chmod +x linux/podman-portable-linux-amd64
+          cp linux/podman-portable-linux-amd64 assets/
+          # The tarball unpacks to the command name, with license and notice (artifacts lose the mode, so it is set here).
+          mkdir tarball && cp linux/podman-portable-linux-amd64 tarball/podman-portable && cp LICENSE NOTICE tarball/
+          tar -C tarball --owner=0 --group=0 -czf "assets/podman-portable-${{ inputs.version }}-linux-amd64.tar.gz" podman-portable LICENSE NOTICE
           cp LICENSE NOTICE assets/
           (cd assets && sha256sum * > SHA256SUMS && cat SHA256SUMS && ls -l)
           {
@@ -34,6 +41,7 @@ jobs:
             echo
             echo "- \`podman-portable.exe\`: the single exe (runsc.exe and the engine image embedded). Run \`podman-portable.exe start\`."
             echo "- \`podman-portable-${{ inputs.version }}.zip\`: the same launcher with the payload beside it."
+            echo "- \`podman-portable-linux-amd64\`: the single binary for Linux (x86-64, rootless; needs unprivileged user namespaces, see README), and \`podman-portable-${{ inputs.version }}-linux-amd64.tar.gz\` with the same binary as \`podman-portable\`."
             echo "- Built from gvisor-windows \`$(cat GVISOR_WINDOWS_REF)\`; engine \`$(cat engine/IMAGE)\`."
             echo "- Not a security sandbox on Windows. See README and NOTICE."
           } > notes.md
@@ -41,9 +49,9 @@ jobs:
         if: ${{ inputs.dry_run }}
         uses: actions/upload-artifact@v4
         with: {name: release-assets, path: assets, compression-level: 0, retention-days: 7}
-      - name: Draft release
+      - name: Pre-release
         if: ${{ !inputs.dry_run }}
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release create "${{ inputs.version }}" --draft --target "${{ github.sha }}" --title "podman-portable ${{ inputs.version }}" \
+          gh release create "${{ inputs.version }}" --prerelease --target "${{ github.sha }}" --title "podman-portable ${{ inputs.version }}" \
             --notes-file notes.md assets/*

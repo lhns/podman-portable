@@ -1,5 +1,5 @@
-// Command podman-portable runs unmodified Podman on Windows as a standard user, inside runsc.exe (gVisor for Windows),
-// from one executable that carries runsc.exe and the engine image. Unofficial: not affiliated with Podman, Red Hat or Google.
+// Command podman-portable runs unmodified Podman as a standard user inside runsc (gVisor; runsc.exe on Windows, a rootless
+// runsc on Linux), from one executable that carries runsc and the engine image. Unofficial: not affiliated with Podman, Red Hat or Google.
 package main
 
 import (
@@ -9,23 +9,6 @@ import (
 	"path/filepath"
 	"time"
 )
-
-const usage = `podman-portable %s: Podman on Windows without admin rights, Hyper-V, WSL or a VM (unofficial)
-
-One engine per Windows user: all your containers run in one sandbox that behaves like Linux Podman.
-
-  podman-portable start     [options]   start the engine (first run unpacks about 1 GB) and wait until it answers;
-                                        if it already runs, say so and show how to connect
-  podman-portable stop                  stop the engine gracefully (SIGTERM, then wait)
-  podman-portable status                show the engine and how to connect to it
-  podman-portable logs      [-n N] [-f] show the engine's logs
-  podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while the engine runs
-
-start options:
-  --share DIR            Windows folder containers may bind-mount from (appears as /mnt/<drive>/<path>)
-  --storage-driver D     overlay (default) or vfs; the data folder keeps the driver it was made with
-  --timeout SECONDS      how long start waits for the engine (default 300)
-`
 
 // The one engine of a user. The name derives the pipe, the data folder, the sandbox id and the connection name;
 // a --name flag could come back later without changing any of them.
@@ -46,6 +29,9 @@ func main() {
 	if cmd == "version" {
 		fmt.Println(version)
 		return
+	}
+	if rc, ok := hiddenCommand(cmd, os.Args[2:]); ok {
+		os.Exit(rc)
 	}
 	var o options
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)

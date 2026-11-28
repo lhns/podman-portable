@@ -10,7 +10,12 @@ The download bundles the following third-party software, each under its own lice
   not a Google project; its NOTICE lists the code it borrows from other projects (among them a copy of golang.org/x/sys,
   BSD-3-Clause). runsc.exe also contains the Go standard library and Go modules under BSD-style and Apache-2.0 licenses.
 
-- The engine image (podman.erofs): the unmodified root file system of the container image named in engine/IMAGE,
+- The Linux download: runsc and gvisor_sentry, built from the same gvisor-windows commit (gVisor, Apache-2.0), and the
+  sidecars gvisor-sentry-prewarmer, gvisor-proc-umounter and runsc-fd-parking from the official gVisor release named in
+  GVISOR_SIDECARS_RELEASE (https://gvisor.dev, Apache-2.0 and GPL-2.0 for the parts of the sidecars that are C code,
+  sources in the gVisor repository).
+
+- The engine image (podman.erofs on Windows, the same tree as rootfs.tar on Linux): the unmodified root file system of the container image named in engine/IMAGE,
   quay.io/podman/stable v6.2.0, pinned by digest
       quay.io/podman/stable@sha256:6fc7e3c47e3f9f9552f8ae47467297f6e97b3cbb6149cea62b67a5dc65ca15da
   It contains Podman (Apache-2.0), crun, conmon, netavark, aardvark-dns, buildah, skopeo and the Fedora packages

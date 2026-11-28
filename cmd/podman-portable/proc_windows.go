@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -119,3 +120,19 @@ func pipeExists(name string) bool {
 	}
 	return err != windows.ERROR_FILE_NOT_FOUND && err != windows.ERROR_PATH_NOT_FOUND
 }
+
+// homeDir is %LOCALAPPDATA%\podman-portable: unpacked payloads (one folder per version) and the default data folder.
+func homeDir() (string, error) {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		d, err := os.UserCacheDir()
+		if err != nil {
+			return "", err
+		}
+		base = d
+	}
+	return filepath.Join(base, "podman-portable"), nil
+}
+
+// hiddenCommand: Windows has none.
+func hiddenCommand(string, []string) (int, bool) { return 0, false }

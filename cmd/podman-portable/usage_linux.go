@@ -1,0 +1,20 @@
+package main
+
+const usage = `podman-portable %s: Podman on Linux without root, a VM or a container daemon (unofficial)
+
+One engine per user: all your containers run in one rootless gVisor sandbox that behaves like Linux Podman.
+
+  podman-portable start     [options]   start the engine (first run unpacks about 1 GB) and wait until it answers;
+                                        if it already runs, say so and show how to connect
+  podman-portable stop                  stop the engine gracefully (SIGTERM, then wait)
+  podman-portable status                show the engine and how to connect to it
+  podman-portable logs      [-n N] [-f] show the engine's logs
+  podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while the engine runs
+
+start options:
+  --share DIR            folder containers may bind-mount from (visible in the engine at the same path)
+  --storage-driver D     overlay (default) or vfs; the data folder keeps the driver it was made with
+  --timeout SECONDS      how long start waits for the engine (default 300)
+
+Needs unprivileged user namespaces; see the README if start reports they are blocked.
+`

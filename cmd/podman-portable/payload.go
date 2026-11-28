@@ -26,10 +26,17 @@ var assets embed.FS
 // version is set by the release build (-ldflags "-X main.version=...").
 var version = "dev"
 
+// payloadFile is one unpacked file: Name is its path below the payload folder ("gvisor-bin/x" for a subfolder; its zstd asset
+// is assets/<Name with / as __>.zst). A file with Extract is a tar that is unpacked into that folder and then deleted.
 type payloadFile struct {
-	Name   string `json:"name"`
-	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
+	Extract string `json:"extract,omitempty"`
+}
+
+func (f payloadFile) asset() string {
+	return "assets/" + strings.ReplaceAll(f.Name, "/", "__") + ".zst"
 }
 
 type payloadInfo struct {
@@ -44,19 +51,6 @@ var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 // versionDir is the folder name of this build's unpacked payload.
 func versionDir() string { return unsafeName.ReplaceAllString(version, "_") }
 
-// homeDir is %LOCALAPPDATA%\podman-portable: unpacked payloads (one folder per version) and the default data folder.
-func homeDir() (string, error) {
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		d, err := os.UserCacheDir()
-		if err != nil {
-			return "", err
-		}
-		base = d
-	}
-	return filepath.Join(base, "podman-portable"), nil
-}
-
 func embeddedInfo() ([]byte, *payloadInfo, error) {
 	raw, err := assets.ReadFile("assets/payload.json")
 	if err != nil {
@@ -69,7 +63,7 @@ func embeddedInfo() ([]byte, *payloadInfo, error) {
 	return raw, &info, nil
 }
 
-// ensurePayload returns the folder holding runsc.exe, podman.erofs and payload.json. A launcher that carries the payload
+// ensurePayload returns the folder holding runsc, the engine image and payload.json. A launcher that carries the payload
 // unpacks it into <home>\<version> unless it is there already from this very payload; a launcher without one (the zip)
 // uses the files beside the exe.
 func ensurePayload(home string) (string, error) {
@@ -98,9 +92,20 @@ func ensurePayload(home string) (string, error) {
 	}
 	for _, f := range info.Files {
 		fmt.Fprintf(os.Stderr, "podman-portable: unpacking %s (%.0f MB) to %s\n", f.Name, float64(f.Size)/1e6, dir)
-		if err := unpack(f, filepath.Join(tmp, f.Name)); err != nil {
+		dst := filepath.Join(tmp, filepath.FromSlash(f.Name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return "", err
+		}
+		if err := unpack(f, dst); err != nil {
 			os.RemoveAll(tmp)
 			return "", fmt.Errorf("unpack %s: %w", f.Name, err)
+		}
+		if f.Extract != "" {
+			if err := extractTar(dst, filepath.Join(tmp, f.Extract)); err != nil {
+				os.RemoveAll(tmp)
+				return "", fmt.Errorf("extract %s: %w", f.Name, err)
+			}
+			os.Remove(dst)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "payload.json"), raw, 0o644); err != nil {
@@ -142,7 +147,13 @@ func payloadPresent(dir string, raw []byte, info *payloadInfo) bool {
 		return false
 	}
 	for _, f := range info.Files {
-		st, err := os.Stat(filepath.Join(dir, f.Name))
+		if f.Extract != "" {
+			if st, err := os.Stat(filepath.Join(dir, f.Extract)); err != nil || !st.IsDir() {
+				return false
+			}
+			continue
+		}
+		st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(f.Name)))
 		if err != nil || st.Size() != f.Size {
 			return false
 		}
@@ -152,7 +163,7 @@ func payloadPresent(dir string, raw []byte, info *payloadInfo) bool {
 
 // unpack decompresses assets/<name>.zst to dst and checks size and SHA-256 against payload.json.
 func unpack(f payloadFile, dst string) error {
-	in, err := assets.Open("assets/" + f.Name + ".zst")
+	in, err := assets.Open(f.asset())
 	if err != nil {
 		return err
 	}

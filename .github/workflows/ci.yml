@@ -44,16 +44,18 @@ jobs:
           go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
       - uses: actions/upload-artifact@v4
         with: {name: runsc, path: out, compression-level: 1, retention-days: 3}
-  # podman.erofs: the root of the engine, built from the digest in engine/IMAGE.
+  # podman.erofs (Windows) and rootfs.tar (Linux): the root of the engine, built from the digest in engine/IMAGE.
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
-          path: podman.erofs
-          key: podman-erofs-v1-${{ hashFiles('engine/**') }}
-      - run: '[ -f podman.erofs ] || bash engine/build-image.sh podman.erofs'
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v2-${{ hashFiles('engine/**') }}
+      - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
   # zstd of both files plus payload.json (for go:embed).
   pack:
     needs: [runsc, image]
@@ -62,8 +64,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: podman.erofs
-          key: podman-erofs-v1-${{ hashFiles('engine/**') }}
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v2-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
         with: {name: runsc, path: runsc}
@@ -122,8 +126,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: podman.erofs
-          key: podman-erofs-v1-${{ hashFiles('engine/**') }}
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v2-${{ hashFiles('engine/**') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
         with: {name: runsc, path: runsc}
@@ -229,3 +235,140 @@ jobs:
           path: |
             C:\ci\std\results
             C:\ci\std\engine
+  # Linux: runsc and gvisor_sentry from the pinned commit; the sidecars that are C code (prewarmer, proc-umounter, fd-parking)
+  # from the pinned official gVisor release (sha512 checked).
+  runsc-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        run: |
+          echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+          echo "sidecars=$(tr -d '[:space:]' < GVISOR_SIDECARS_RELEASE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc and gvisor_sentry, fetch the sidecars
+        env: {SIDECARS: "${{ steps.ref.outputs.sidecars }}"}
+        run: |
+          set -euo pipefail
+          mkdir -p out/gvisor-bin x
+          (cd gvisor-windows && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/runsc ./runsc && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/gvisor-bin/gvisor_sentry ./runsc/cmd/sentry)
+          url=https://storage.googleapis.com/gvisor/releases/release/$SIDECARS/x86_64
+          (cd x && curl -fsSLO "$url/gvisor.tar.bz2" -O "$url/gvisor.tar.bz2.sha512" && sha512sum -c gvisor.tar.bz2.sha512 && tar -xjf gvisor.tar.bz2)
+          find x -type f | sort
+          for f in gvisor-sentry-prewarmer gvisor-proc-umounter runsc-fd-parking; do
+            p=$(find x -type f -name "$f" | head -1)
+            if [ -n "$p" ]; then cp "$p" out/gvisor-bin/; else echo "sidecar $f is not in the release"; [ "$f" = runsc-fd-parking ] || exit 1; fi
+          done
+          chmod +x out/runsc out/gvisor-bin/*
+          ls -l out out/gvisor-bin
+      - uses: actions/upload-artifact@v4
+        with: {name: runsc-linux, path: out, compression-level: 1, retention-days: 3}
+  pack-linux:
+    needs: [runsc-linux, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v2-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: runsc-linux, path: runsc}
+      - name: Pack
+        run: |
+          bash ci/pack-linux.sh runsc rootfs.tar pack
+          echo "linux raw: $(stat -c %s runsc/runsc) runsc, $(du -sb runsc/gvisor-bin | cut -f1) gvisor-bin, $(stat -c %s rootfs.tar) rootfs.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: payload-linux, path: pack/payload, compression-level: 0, retention-days: 3}
+  launcher-linux:
+    needs: pack-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - id: v
+        run: |
+          v='${{ inputs.version }}'; v=${v:-dev-${GITHUB_SHA::8}}
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Vet and test
+        working-directory: cmd/podman-portable
+        run: |
+          go vet ./...
+          go test ./...
+      - uses: actions/download-artifact@v4
+        with: {name: payload-linux, path: cmd/podman-portable/assets}
+      - name: Build with the payload embedded
+        working-directory: cmd/podman-portable
+        env: {CGO_ENABLED: "0", GOOS: linux, GOARCH: amd64}
+        run: |
+          mkdir -p ../../out
+          go build -p 1 -ldflags "-X main.version=${{ steps.v.outputs.version }}" -o ../../out/podman-portable-linux-amd64 .
+          m="podman-portable-linux-amd64: $(stat -c %s ../../out/podman-portable-linux-amd64) bytes"; echo "$m"; echo "$m" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: launcher-linux, path: out, compression-level: 0, retention-days: 7}
+  # A fresh unprivileged user on a fresh runner: the launcher starts the engine, the stock podman remote client and the Docker
+  # CLI use it, then the 10-step acceptance of the pinned gvisor-windows checkout runs against it. Host prerequisite, set as
+  # root before switching user (documented in the README): AppArmor must allow unprivileged user namespaces.
+  linux:
+    needs: launcher-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
+      - uses: actions/download-artifact@v4
+        with: {name: launcher-linux, path: dl}
+      - name: Clients, harness and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools /opt/ci/tools/dockercfg/cli-plugins
+          sudo install -m755 dl/podman-portable-linux-amd64 /opt/ci/bin/podman-portable
+          # What a user brings: the stock podman remote client (it cannot run containers itself), the Docker CLI, compose.
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-$DOCKER_VERSION.tgz" | tar xz -C /tmp docker/docker
+          sudo install -m755 /tmp/docker/docker /opt/ci/tools/docker
+          sudo curl -fsSL -o /opt/ci/tools/dockercfg/cli-plugins/docker-compose "https://github.com/docker/compose/releases/download/v$COMPOSE_VERSION/docker-compose-linux-x86_64"
+          sudo chmod 755 /opt/ci/tools/dockercfg/cli-plugins/docker-compose
+          sudo cp -r gvisor-windows/test/e2e/podman-acceptance /opt/ci/acc
+          sudo cp ci/linux-test.sh ci/linux-engine-ctl.sh /opt/ci/
+          sudo install -d -m777 /opt/ci/out
+          sudo chmod -R a+rX /opt/ci
+          # Host prerequisite of rootless runsc on Ubuntu 24.04: AppArmor must allow unprivileged user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # The user: no sudo, no docker group; /run/user/<uid> is what a login session provides.
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo -u ci id
+      - name: Launcher and acceptance as the user
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" \
+            PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin DOCKER_CONFIG=/opt/ci/tools/dockercfg \
+            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker ACC=/opt/ci/acc \
+            CTL=/opt/ci/linux-engine-ctl.sh OUT=/opt/ci/out PODMAN_VERSION=$PODMAN_VERSION \
+            bash /opt/ci/linux-test.sh 2>&1 | tee /opt/ci/out/linux-test.log
+      - name: All 10 steps must pass
+        run: |
+          cat /opt/ci/out/steps.txt
+          grep -E 'MEMORY|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          bad=""; for n in 1 2 3 4 5 6 7 8 9 10; do grep -q "^STEP $n PASS" /opt/ci/out/steps.txt || bad="$bad $n"; done
+          [ -z "$bad" ] || { echo "required steps failed:$bad"; exit 1; }
+          grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }
+      - name: Engine logs
+        if: always()
+        run: sudo sh -c 'for f in /home/ci/.local/share/podman-portable/instances/default/logs/*; do echo "--- $f"; tail -n 40 "$f"; done' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: linux-logs, path: /opt/ci/out, retention-days: 7}

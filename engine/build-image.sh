@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds the erofs root image of the engine from the image pinned in engine/IMAGE (by digest).
-# Usage: build-image.sh <out.erofs>   (Ubuntu runner: needs sudo, podman, apt)
+# Builds the root image of the engine from the image pinned in engine/IMAGE (by digest): an erofs image for Windows and, with a
+# second argument, a tar of the same tree for Linux (unpacked by the launcher; runsc there runs on a folder).
+# Usage: build-image.sh <out.erofs> [out.tar]   (Ubuntu runner: needs sudo, podman, apt)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
@@ -21,3 +22,8 @@ echo "10.0.2.2 gateway.containers.internal host.containers.internal" | sudo tee 
 echo "nameserver 10.0.2.3" | sudo tee /tmp/root/etc/resolv.conf >/dev/null
 sudo mkfs.erofs -b 4096 -T 0 "$out" /tmp/root >/dev/null
 ls -l "$out"
+if [ -n "${2:-}" ]; then
+  sudo tar -c --numeric-owner --exclude=./dev/\* -C /tmp/root -f "$(realpath "$2")" .
+  sudo chown "$(id -u):$(id -g)" "$2"
+  ls -l "$2"
+fi
