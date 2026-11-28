@@ -39,7 +39,7 @@ All your containers run in one sandbox, which behaves like Linux Podman: they sh
 
 The zip asset is the same launcher with `runsc.exe`, `podman.erofs` and `payload.json` beside it instead of inside; it reaches the same engine.
 
-Idle memory of the engine (runsc.exe and its helper processes, measured in CI after the first container): about 1.4 GB working set (about 1.2 GB private) across the 9 processes of the sandbox, one idle engine after its first container on a CI runner. The first start takes about 10 s to unpack (exe 173 MB, zip 273 MB); the engine answers about a minute later.
+Memory (measured in CI on a runner, per-process counters of the engine's processes): the engine is almost entirely one process, `runsc.exe`, which holds the Sentry's Go heap and the sandbox's memory. Right after `start` it has about 1.4 GB working set (1.38 GB private); after the first container about 1.36 GB; once idle for 30 s the Go runtime gives memory back and it settles at about 0.86 GB working set (0.77 GB private), with a peak of about 1.46 GB while starting and pulling. The helper processes are negligible: the stub processes that run the Linux code take about 3 MB each (the first about 30-47 MB), plus a 7 MB `conhost`. The Sentry's own accounting is not exposed (the guest's `/proc/meminfo` shows a fixed 2 GB placeholder), so the split of runsc.exe between heap and memory file is not measured. Expect about 1 GB while idle and up to 1.5 GB at peak, more with large images or many running containers. The first start takes about 10 s to unpack (exe 173 MB, zip 273 MB); the engine answers about a minute later.
 
 ## Where data lives
 
