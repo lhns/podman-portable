@@ -26,7 +26,7 @@ Download `podman-portable.exe` from the [releases](../../releases) and run:
 
 `status` prints the connection for the podman client and for the Docker CLI, for example:
 
-    podman system connection add --default podman-portable-default <socket url>
+    podman system connection add --default podman-portable-default unix:////./C:/Users/you/AppData/Local/podman-portable/instances/default/sock/podman.sock
     podman version
     podman run --rm alpine echo ok
 

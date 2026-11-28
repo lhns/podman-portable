@@ -131,26 +131,6 @@ jobs:
       - run: ls -l zip | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: {name: zip, path: zip, compression-level: 0, retention-days: 7}
-  probe:
-    needs: zip
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: zip, path: 'C:\rt\zip'}
-      - name: Stock podman remote client
-        shell: pwsh
-        run: |
-          Invoke-WebRequest "https://github.com/containers/podman/releases/download/v$env:PODMAN_VERSION/podman-remote-release-windows_amd64.zip" -OutFile C:\rt\podman.zip
-          Expand-Archive C:\rt\podman.zip C:\rt\podman
-      - name: Probe
-        shell: pwsh
-        run: |
-          $zip = (Get-ChildItem C:\rt\zip -Filter '*.zip').FullName
-          $podman = (Get-ChildItem -Recurse C:\rt\podman -Filter podman.exe | Select-Object -First 1).FullName
-          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\probe-client.ps1",'-Zip',$zip,'-Podman',$podman -GrantPath C:\rt,$PWD -TimeoutSeconds 1500
   # A clean machine: a fresh runner, a fresh standard user, nothing but the downloaded exe and the stock clients.
   clean-machine:
     needs: [launcher, zip]

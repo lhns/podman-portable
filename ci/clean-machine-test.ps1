@@ -69,6 +69,13 @@ try {
   Write-Host "podman run output: $out"
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run --rm alpine echo ok' }
   Memory
+  # The socket URL works whatever the client's current drive is.
+  & subst X: "$env:USERPROFILE"
+  Push-Location 'X:\'
+  & $Podman version --format '{{.Server.Version}}'
+  if ($LASTEXITCODE -ne 0) { Fail 'podman version from another current drive' }
+  Pop-Location
+  & subst X: /D
 
   Step 'docker CLI over the pipe'
   if ($st -match 'DOCKER_HOST=(npipe:\S+)') { $env:DOCKER_HOST = $Matches[1] } else { Fail 'status prints no DOCKER_HOST' }
