@@ -105,6 +105,7 @@ flowchart TB
         ci_linux_distro_matrix["ci · ✔ Linux<br/>distributions tested"]
         launcher_first_run_unpack[/"launcher · ✔ Smaller<br/>first-run unpack"/]
         launcher_easy_upgrades["launcher · ✔ Easy<br/>upgrades"]
+        ci_app_check["ci · ✔ App check in CI"]
     end
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ engine_runsc_pinned
@@ -113,10 +114,11 @@ flowchart TB
     engine_runsc_pinned ~~~ launcher_first_run_unpack
     release_asset_names ~~~ launcher_first_run_unpack
     ci_linux_distro_matrix ~~~ launcher_easy_upgrades
-    launcher_first_run_unpack ~~~ launcher_easy_upgrades
+    launcher_first_run_unpack ~~~ ci_app_check
     launcher_single_exe --> launcher_linux
     launcher_linux --> ci_linux_distro_matrix
     launcher_first_run_unpack --> launcher_easy_upgrades
+    ci_linux_distro_matrix --> ci_app_check
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -131,7 +133,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix,launcher_first_run_unpack,launcher_easy_upgrades unrated
+    class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix,launcher_first_run_unpack,launcher_easy_upgrades,ci_app_check unrated
     class release_asset_names decided
 ```
 <!-- END GENERATED: overview -->
@@ -146,14 +148,20 @@ flowchart TB
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
+| Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
+| Container logs lost on Linux | ⚠ open | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
+| App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-_None._
+**linux-ci**
+
+- `engine-linux-postgres`: Postgres fails on the Linux engine
+- `engine-linux-container-logs`: Container logs lost on Linux
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -185,7 +193,7 @@ Generated on 2026-11-29.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Nov 2026</b>: 11 done</summary>
+<details><summary><b>Nov 2026</b>: 12 done</summary>
 
 - `ci-linux-distro-matrix`: Linux distributions tested (✔ done · unrated). CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency.
   - Fedora VM falls back to software emulation (2026-11-28)
@@ -209,6 +217,7 @@ Generated on 2026-11-29.
   - Clean-machine and acceptance jobs, release workflow (2026-11-28)
 - `release-asset-names`: Release files without versions (✔ done · n/a). A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release.
   - Stable release asset names beside the versioned ones (2026-11-28)
+- `ci-app-check`: App check in CI (✔ done · unrated). CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux.
 - `ci-own-tech-tree`: This repo keeps its own tree (✔ done · n/a). A node lives in the repo where its commits land; the check runs in this repo's CI.
 - `launcher-easy-upgrades`: Easy upgrades (✔ done · unrated). A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker.
 - `launcher-first-run-unpack`: Smaller first-run unpack (✔ done · unrated). The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed.
@@ -225,7 +234,7 @@ Generated on 2026-11-29.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
-- [engine - engine](roadmap/tracks/engine.md): 2 nodes (2 done)
+- [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 2 nodes (2 done)
+- [ci - ci](roadmap/tracks/ci.md): 3 nodes (3 done)
 <!-- END GENERATED: tracks -->

@@ -220,3 +220,60 @@
   - https://github.com/lhns/podman-portable/actions/runs/46203785393
   plain: A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker.
   notes: 'Built on branch upgrade: `podman-portable upgrade`; `start` from a strictly newer exe does it when no container runs and refuses otherwise; client calls only print a hint on a terminal; rollback starts the old engine again if the new one does not answer. Done when: the ci jobs upgrade and upgrade-linux (v0.4.0 to this build, with data and a share) are green and the branch is merged. Not built: downloading the release by itself.'
+- id: ci-app-check
+  title: App check in CI
+  track: ci
+  kind: feature
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: [ci-linux-distro-matrix]
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-11-29'
+  end: '2026-11-29'
+  folded: []
+  overview: true
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46278531616
+  plain: CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux.
+  notes: 'ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher''s podman and print a timing line per step; the Java script is gvisor-windows'' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched).'
+- id: engine-linux-postgres
+  title: Postgres fails on the Linux engine
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: [ci-app-check]
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-11-29'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46277519744
+  plain: On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume.
+  notes: 'Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes.'
+- id: engine-linux-container-logs
+  title: Container logs lost on Linux
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-11-29'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46277519744
+  plain: On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal.
+  notes: 'Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet.'

@@ -11,6 +11,11 @@ Scope: the Podman engine image and the runsc it runs on.
 flowchart TB
     engine_short_names_need_tty>"✔ Short image names<br/>need a prompt"]
     engine_runsc_pinned["✔ runsc pinned from<br/>gvisor-windows"]
+    engine_linux_postgres>"⚠ Postgres fails on<br/>the Linux engine"]
+    engine_linux_container_logs>"⚠ Container logs lost<br/>on Linux"]
+    engine_short_names_need_tty ~~~ engine_linux_container_logs
+    engine_runsc_pinned ~~~ engine_linux_container_logs
+    engine_linux_postgres ~~~ engine_linux_container_logs
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -27,6 +32,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty succ
     class engine_runsc_pinned unrated
+    class engine_linux_postgres,engine_linux_container_logs finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -37,6 +43,8 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `engine-short-names-need-tty` | Short image names need a prompt | defect | none | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | https://github.com/lhns/gvisor-windows/blob/windows/docs/adr/0002-what-done-means.md; docs/adr/0005-short-names-resolve-to-docker-io.md; https://github.com/lhns/podman-portable/actions/runs/46188006986 |
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows | feature | windows-ci | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | GVISOR_WINDOWS_REF; docs/adr/0001-single-exe-launcher-one-engine-per-user.md; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap.md |
+| `engine-linux-postgres` | Postgres fails on the Linux engine | defect | linux-ci | next | unrated | 2026-11-29 |  | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
+| `engine-linux-container-logs` | Container logs lost on Linux | defect | linux-ci | next | unrated | 2026-11-29 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
 
 ### Details per node
 
@@ -44,6 +52,8 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `engine-short-names-need-tty` | Short image names need a prompt |  |  | podman-portable docker run postgres fails with "short-name resolution enforced but cannot prompt without a TTY": the engine is a service, and only names in the image alias file resolve. | Fixed in podman-portable e844d7d: a registries.conf.d drop-in in the engine image; its CI runs postgres:16-alpine and redis by short name, with and without -t, on Windows and Linux (green). Fixed when: podman-portable sets unqualified-search-registries = docker.io with short-name-mode permissive, and CI runs names outside the alias file on Windows and Linux. |  |  |  |  |
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows |  |  | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. | The work on runsc itself is tracked in the gvisor-windows tree; a fix lands there first and is picked up here by changing the pin. |  |  |  |  |
+| `engine-linux-postgres` | Postgres fails on the Linux engine |  |  | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. | Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes. |  |  |  |  |
+| `engine-linux-container-logs` | Container logs lost on Linux |  |  | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. | Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet. |  |  |  |  |
 
 ### Folded items per node
 

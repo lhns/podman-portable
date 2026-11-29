@@ -55,6 +55,9 @@ $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir "$work\results"
 $rc = $LASTEXITCODE
 if ($rc -eq 0 -and ($nativeDiffFail -or -not $jsonOk)) { $rc = 1 }
+# App check (Java, postgres, nginx): its output goes to results\app.txt; the workflow requires its APP PASS line.
+$app = & "$PSScriptRoot\app-check.ps1" -Podman $podman 2>&1 | Tee-Object -FilePath "$work\results\app.txt"
+$app
 # Logs and bundle of the engine, for the artifact (the standard user's profile is not uploaded).
 $inst = Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default'
 New-Item -ItemType Directory -Force "$work\engine" | Out-Null

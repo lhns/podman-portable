@@ -129,6 +129,9 @@ mkdir -p "$SHARE_DIR"
 sock=$("$EXE" status | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1)
 unset DOCKER_CONFIG
 CONTAINER_HOST=unix://$sock PODMAN_BIN="$bin/podman" ENGINE_CTL="$CTL" RESULTS_DIR="$OUT" bash "$ACC/run.sh"
+step "app check: Java, postgres (restart, port from the host), nginx"
+PODMAN="$bin/podman" JAVA_DIR=/opt/ci/apps bash /opt/ci/app-check.sh 2>&1 | tee "$OUT/app.txt"
+[ "${PIPESTATUS[0]}" = 0 ] || bad "app check"
 "$EXE" logs -n 40 > "$OUT/engine-logs.txt" 2>&1
 "$EXE" stop || bad "final stop"
 step "uninstall after stop removes the unpacked files, keeps the data"
