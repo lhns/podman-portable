@@ -26,5 +26,6 @@ gantt
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
+    App check in CI :ci_app_check, 2026-11-29, 2026-11-29
 ```
 <!-- END GENERATED: timeline -->

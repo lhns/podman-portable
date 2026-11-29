@@ -11,6 +11,10 @@ Scope: test jobs, distributions, process decisions.
 flowchart TB
     ci_linux_distro_matrix["✔ Linux distributions<br/>tested"]
     ci_own_tech_tree{{"✔ This repo keeps its<br/>own tree"}}
+    ci_app_check["✔ App check in CI"]
+    ci_linux_distro_matrix ~~~ ci_app_check
+    ci_own_tech_tree ~~~ ci_app_check
+    ci_linux_distro_matrix --> ci_app_check
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -25,7 +29,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix unrated
+    class ci_linux_distro_matrix,ci_app_check unrated
     class ci_own_tech_tree decided
 ```
 <!-- END GENERATED: track-ci -->
@@ -37,6 +41,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `ci-linux-distro-matrix` | Linux distributions tested | feature | linux-ci | done | unrated | 2026-11-28 | 2026-11-28 | launcher-linux |  |  |  | docs/adr/0002-linux-launcher-and-direct-prereleases.md |
 | `ci-own-tech-tree` | This repo keeps its own tree | owner-decision | owner | done | n/a | 2026-11-29 | 2026-11-29 |  |  |  |  | docs/adr/0007-own-tech-tree.md |
+| `ci-app-check` | App check in CI | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | ci-linux-distro-matrix |  |  |  | RUNURL |
 
 ### Details per node
 
@@ -44,6 +49,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `ci-linux-distro-matrix` | Linux distributions tested |  |  | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. | Added in commit 680d314. |  |  |  |  |
 | `ci-own-tech-tree` | This repo keeps its own tree |  |  | A node lives in the repo where its commits land; the check runs in this repo's CI. |  |  |  |  |  |
+| `ci-app-check` | App check in CI |  |  | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. | ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher's podman and print a timing line per step; the Java script is gvisor-windows' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched). |  |  |  |  |
 
 ### Folded items per node
 

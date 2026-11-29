@@ -13,7 +13,19 @@ function Diag($c) {
   "APP diag ${c}: $(& $Podman inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} oom={{.State.OOMKilled}}' $c 2>&1)"
   & $Podman logs $c 2>&1 | Select-Object -Last 40
 }
-function Cleanup { & $Podman rm -f pg web *> $null; & $Podman volume rm -f pgvol *> $null }
+function Pg-Diag { # why postgres did not start: log config, then the same command in the foreground, with the volume and without
+  "APP diag logconfig: $(& $Podman inspect pg -f '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Path}} {{.State.Error}}' 2>&1)"
+  foreach ($v in @(@('with the volume', @('-e', 'PGDATA=/v/pg', '-v', 'pgvol:/v')), @('without the volume (default PGDATA)', @()))) {
+    "APP diag foreground $($v[0]):"
+    $j = Start-Job { param($p, $img, $a) & $p run --rm --name pgdiag -e POSTGRES_PASSWORD=pw @a $img 2>&1 } -ArgumentList $Podman, $PG, $v[1]
+    Start-Sleep 45
+    & $Podman rm -f pgdiag *> $null
+    Wait-Job $j -Timeout 20 | Out-Null
+    Receive-Job $j 2>&1 | Select-Object -First 60
+    Remove-Job $j -Force
+  }
+}
+function Cleanup { & $Podman rm -f pg web pgdiag *> $null; & $Podman volume rm -f pgvol *> $null }
 function Wait-Ready($c, $sec) { # pg_isready over TCP (the init server of the image listens on its socket only)
   $d = (Get-Date).AddSeconds($sec)
   while ((Get-Date) -lt $d) {

@@ -12,7 +12,16 @@ t0=0
 begin() { t0=$(date +%s); echo "APP BEGIN $1"; }
 end() { echo "APP TIME $1 $(( $(date +%s) - t0 )) s"; }
 diag() { echo "APP diag $1: $("$PODMAN" inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} oom={{.State.OOMKilled}}' "$1" 2>&1)"; "$PODMAN" logs "$1" 2>&1 | tail -40; }
-cleanup() { "$PODMAN" rm -f pg web >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
+pgdiag() { # why postgres did not start: log config, then the same command in the foreground, with the volume and without
+  echo "APP diag logconfig: $("$PODMAN" inspect pg -f '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Path}} {{.State.Error}}' 2>&1)"
+  echo "APP diag foreground with the volume:"
+  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v "$PG" 2>&1 | head -60 &
+  sleep 45; "$PODMAN" rm -f pgdiag >/dev/null 2>&1; wait
+  echo "APP diag foreground without the volume (default PGDATA):"
+  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw "$PG" 2>&1 | head -60 &
+  sleep 45; "$PODMAN" rm -f pgdiag >/dev/null 2>&1; wait
+}
+cleanup() { "$PODMAN" rm -f pg web pgdiag >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
 trap cleanup EXIT
 cleanup
 
@@ -57,7 +66,7 @@ PY
 begin pg-start
 "$PODMAN" volume create pgvol >/dev/null
 "$PODMAN" run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || fail "postgres: run"
-if ready pg 300; then end pg-ready; else fail "postgres: not ready in 300 s"; diag pg; fi
+if ready pg 300; then end pg-ready; else fail "postgres: not ready in 300 s"; diag pg; pgdiag; fi
 begin pgbench-init
 "$PODMAN" exec pg pgbench -U postgres -i -s 5 postgres 2>&1 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || fail "postgres: pgbench -i"
 end pgbench-init
