@@ -17,7 +17,7 @@ gantt
     Podman and docker clients inside :launcher_embedded_clients, 2026-11-28, 2026-11-28
     Engine pipe name per user :launcher_pipe_name_per_user, 2026-11-28, 2026-11-28
     Smaller first-run unpack :active, launcher_first_run_unpack, 2026-11-28, 2026-11-29
-    Easy upgrades :active, launcher_easy_upgrades, 2026-11-29, 2026-11-29
+    Easy upgrades :launcher_easy_upgrades, 2026-11-29, 2026-11-29
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28

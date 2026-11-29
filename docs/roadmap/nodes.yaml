@@ -188,7 +188,7 @@
   lane: windows-ci
   start: '2026-11-28'
   end: ''
-  waiting_on: the owner merging branch first-run-unpack
+  waiting_on: release v0.5.0
   folded:
   - Old version folders removed at every engine start (2026-11-29, session record)
   - Unpack notice only when unpacking, once per version, with the elapsed time (2026-11-29, session record)
@@ -204,7 +204,7 @@
   title: Easy upgrades
   track: launcher
   kind: feature
-  state: in-progress
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -212,8 +212,7 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-11-29'
-  end: ''
-  waiting_on: the owner merging branch upgrade
+  end: '2026-11-29'
   folded: []
   overview: true
   evidence:
