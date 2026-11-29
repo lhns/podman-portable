@@ -218,5 +218,6 @@
   overview: true
   evidence:
   - docs/adr/0009-upgrades.md
+  - https://github.com/lhns/podman-portable/actions/runs/46203785393
   plain: A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker.
   notes: 'Built on branch upgrade: `podman-portable upgrade`; `start` from a strictly newer exe does it when no container runs and refuses otherwise; client calls only print a hint on a terminal; rollback starts the old engine again if the new one does not answer. Done when: the ci jobs upgrade and upgrade-linux (v0.4.0 to this build, with data and a share) are green and the branch is merged. Not built: downloading the release by itself.'

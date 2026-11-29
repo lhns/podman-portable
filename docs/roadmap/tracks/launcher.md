@@ -55,7 +55,7 @@ flowchart TB
 | `launcher-embedded-clients` | Podman and docker clients inside | feature | none | done | unrated | 2026-11-28 | 2026-11-28 | launcher-single-exe |  |  |  | docs/adr/0003-embedded-clients-and-wrapper.md |
 | `launcher-pipe-name-per-user` | Engine pipe name per user | defect | windows-ci | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | docs/adr/0004-pipe-name-per-user.md |
 | `launcher-first-run-unpack` | Smaller first-run unpack | experiment | windows-ci | in-progress | unrated | 2026-11-28 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46190726236; https://github.com/lhns/podman-portable/actions/runs/46201908654; docs/adr/0008-minimal-engine-root.md |
-| `launcher-easy-upgrades` | Easy upgrades | feature | windows-ci | in-progress | unrated | 2026-11-29 |  | launcher-first-run-unpack |  |  |  | docs/adr/0009-upgrades.md |
+| `launcher-easy-upgrades` | Easy upgrades | feature | windows-ci | in-progress | unrated | 2026-11-29 |  | launcher-first-run-unpack |  |  |  | docs/adr/0009-upgrades.md; https://github.com/lhns/podman-portable/actions/runs/46203785393 |
 
 ### Details per node
 
