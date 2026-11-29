@@ -118,6 +118,7 @@ Things to know:
 - Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is on no host port: Podman listens on a unix socket inside the sandbox, and the launcher relays each connection of your socket (mode 0600, in a folder only you can enter) into it with `runsc exec`, so other users of the machine cannot reach it. Ports you publish with `-p` are opened on `127.0.0.1` as usual.
 - DNS uses the host's nameserver; for the systemd-resolved stub (`127.0.0.53`) the upstream servers from `/run/systemd/resolve/resolv.conf`.
 - Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); CI measured about 0.35 GB over all the engine's processes right after start and 0.5 GB after the first container (the binary is 145 MB; the first start unpacks 394 MB in about 1 s); plan for more with large images or many containers. A first image pull can take a while, and interrupting and retrying it makes it slower.
+- Code a program writes into memory that is writable and executable at once runs unpatched; raw system calls in such code are not supported (gvisor-windows ADR 0030). Java, Node, .NET and Python are not affected.
 - The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.
 
 ## Conditions
@@ -133,6 +134,14 @@ The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest 
 - graceful stop with SIGTERM before any kill.
 
 The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bind mounts of Windows folders, published ports, compose, persistence across restarts, isolation between containers) passing as a standard user; CI runs it against the exe built here. Details: the ADR 0002 "Conditions of the pass" in gvisor-windows.
+
+## What CI checks for apps
+
+On top of the acceptance test, CI runs real programs through the exe in every Windows mode and on Linux, and fails when one breaks (`ci/app-check.ps1`, `ci/app-check.sh`; it prints a timing line per step):
+
+- Java: `eclipse-temurin:21-jdk` runs `java -version`, `javac`, an 8-thread program, 30 s of GC pressure and `jshell` (`tests/apps`).
+- postgres 16 on a volume with a published port: `pgbench` read-write and select-only, then `podman restart`, the data still there (500000 rows) and the port still answering from the host.
+- nginx with a published port: HTTP 200 from the host, again after `podman restart`.
 
 ## Relation to gvisor-windows
 

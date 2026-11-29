@@ -318,6 +318,9 @@ jobs:
           foreach ($l in ($t -split "`n")) { if ($l -match '^STEP (\d+) (PASS|FAIL) (\S+) (.*)$') { "| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) | $(($Matches[4] -replace '\|', '/').Trim()) |" | Add-Content $env:GITHUB_STEP_SUMMARY } }
           $bad = 1..10 | Where-Object { $t -notmatch "(?m)^STEP $_ PASS" }
           if ($bad) { "required steps failed: $bad"; exit 1 }
+          $app = Get-Content -Raw C:\ci\stdesultspp.txt
+          "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+          if ($app -notmatch '(?m)^APP PASS' -or $app -match '(?m)^APP FAIL') { 'app check failed'; exit 1 }
       - name: Engine logs
         if: failure()
         shell: pwsh
@@ -445,7 +448,8 @@ jobs:
           sudo curl -fsSL -o /opt/ci/tools/dockercfg/cli-plugins/docker-compose "https://github.com/docker/compose/releases/download/v$COMPOSE_VERSION/docker-compose-linux-x86_64"
           sudo chmod 755 /opt/ci/tools/dockercfg/cli-plugins/docker-compose
           sudo cp -r gvisor-windows/test/e2e/podman-acceptance /opt/ci/acc
-          sudo cp ci/linux-test.sh ci/linux-engine-ctl.sh /opt/ci/
+          sudo cp ci/linux-test.sh ci/linux-engine-ctl.sh ci/app-check.sh /opt/ci/
+          sudo cp -r tests/apps /opt/ci/apps
           sudo install -d -m777 /opt/ci/out
           sudo chmod -R a+rX /opt/ci
           # Host prerequisite of rootless runsc on Ubuntu 24.04: AppArmor must allow unprivileged user namespaces.
