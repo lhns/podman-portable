@@ -21,6 +21,8 @@ gantt
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
+    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-11-29
+    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-11-29
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     section ci - ci

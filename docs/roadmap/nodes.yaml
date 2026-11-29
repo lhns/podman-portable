@@ -239,3 +239,41 @@
   - RUNURL
   plain: CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux.
   notes: 'ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher''s podman and print a timing line per step; the Java script is gvisor-windows'' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched).'
+- id: engine-linux-postgres
+  title: Postgres fails on the Linux engine
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: [ci-app-check]
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-11-29'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46277519744
+  plain: On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume.
+  notes: 'Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes.'
+- id: engine-linux-container-logs
+  title: Container logs lost on Linux
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-11-29'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46277519744
+  plain: On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal.
+  notes: 'Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet.'

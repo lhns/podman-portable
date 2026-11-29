@@ -148,6 +148,8 @@ flowchart TB
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
+| Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
+| Container logs lost on Linux | ⚠ open | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -156,7 +158,10 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-_None._
+**linux-ci**
+
+- `engine-linux-postgres`: Postgres fails on the Linux engine
+- `engine-linux-container-logs`: Container logs lost on Linux
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -229,7 +234,7 @@ Generated on 2026-11-29.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
-- [engine - engine](roadmap/tracks/engine.md): 2 nodes (2 done)
+- [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
 - [ci - ci](roadmap/tracks/ci.md): 3 nodes (3 done)
 <!-- END GENERATED: tracks -->

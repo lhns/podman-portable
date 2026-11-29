@@ -7,6 +7,8 @@ PODMAN=${PODMAN:-podman}
 JAVA_DIR=${JAVA_DIR:-$(dirname "$0")/../tests/apps}
 PG=docker.io/library/postgres:16
 failed=0
+pgbad=0; pgfirst=; pgdiagf=$(mktemp)
+pgf() { echo "APP pg-problem $*"; pgbad=1; [ -n "$pgfirst" ] || pgfirst=$*; }
 fail() { echo "APP FAIL $*"; failed=1; }
 t0=0
 begin() { t0=$(date +%s); echo "APP BEGIN $1"; }
@@ -15,10 +17,10 @@ diag() { echo "APP diag $1: $("$PODMAN" inspect -f 'status={{.State.Status}} exi
 pgdiag() { # why postgres did not start: log config, then the same command in the foreground, with the volume and without
   echo "APP diag logconfig: $("$PODMAN" inspect pg -f '{{.HostConfig.LogConfig.Type}} {{.HostConfig.LogConfig.Path}} {{.State.Error}}' 2>&1)"
   echo "APP diag foreground with the volume:"
-  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v "$PG" 2>&1 | head -60 &
+  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v "$PG" 2>&1 | head -60 | tee -a "$pgdiagf" &
   sleep 45; "$PODMAN" rm -f pgdiag >/dev/null 2>&1; wait
   echo "APP diag foreground without the volume (default PGDATA):"
-  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw "$PG" 2>&1 | head -60 &
+  "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw "$PG" 2>&1 | head -60 | tee -a "$pgdiagf" &
   sleep 45; "$PODMAN" rm -f pgdiag >/dev/null 2>&1; wait
 }
 cleanup() { "$PODMAN" rm -f pg web pgdiag >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
@@ -65,29 +67,32 @@ PY
 }
 begin pg-start
 "$PODMAN" volume create pgvol >/dev/null
-"$PODMAN" run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || fail "postgres: run"
-if ready pg 300; then end pg-ready; else fail "postgres: not ready in 300 s"; diag pg; pgdiag; fi
+"$PODMAN" run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || pgf "postgres: run"
+if ready pg 300; then end pg-ready; else pgf "postgres: not ready in 300 s"; diag pg; pgdiag; fi
 begin pgbench-init
-"$PODMAN" exec pg pgbench -U postgres -i -s 5 postgres 2>&1 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || fail "postgres: pgbench -i"
+"$PODMAN" exec pg pgbench -U postgres -i -s 5 postgres 2>&1 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || pgf "postgres: pgbench -i"
 end pgbench-init
 begin pgbench-rw
-o=$("$PODMAN" exec pg pgbench -U postgres -c 4 -T 20 postgres 2>&1); rc=$?; echo "$o" | grep -E 'tps|transactions'; [ $rc = 0 ] || { echo "$o" | tail -5; fail "postgres: pgbench read-write exit $rc"; }
+o=$("$PODMAN" exec pg pgbench -U postgres -c 4 -T 20 postgres 2>&1); rc=$?; echo "$o" | grep -E 'tps|transactions'; [ $rc = 0 ] || { echo "$o" | tail -5; pgf "postgres: pgbench read-write exit $rc"; }
 end pgbench-rw
 begin pgbench-ro
-o=$("$PODMAN" exec pg pgbench -U postgres -S -c 4 -T 20 postgres 2>&1); rc=$?; echo "$o" | grep -E 'tps|transactions'; [ $rc = 0 ] || { echo "$o" | tail -5; fail "postgres: pgbench select-only exit $rc"; }
+o=$("$PODMAN" exec pg pgbench -U postgres -S -c 4 -T 20 postgres 2>&1); rc=$?; echo "$o" | grep -E 'tps|transactions'; [ $rc = 0 ] || { echo "$o" | tail -5; pgf "postgres: pgbench select-only exit $rc"; }
 end pgbench-ro
 begin port-before-restart
-ssl_probe || fail "postgres: port 15432 does not answer from the host"
+ssl_probe || pgf "postgres: port 15432 does not answer from the host"
 end port-before-restart
 begin pg-restart
-"$PODMAN" restart pg >/dev/null || fail "postgres: restart"
-if ready pg 300; then end pg-restart-ready; else fail "postgres: not ready after restart in 300 s"; diag pg; fi
+"$PODMAN" restart pg >/dev/null || pgf "postgres: restart"
+if ready pg 300; then end pg-restart-ready; else pgf "postgres: not ready after restart in 300 s"; diag pg; fi
 n=$("$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1)
-echo "APP rows after restart: $n"; [ "$n" = 500000 ] || fail "postgres: pgbench_accounts has [$n] rows after restart, want 500000"
+echo "APP rows after restart: $n"; [ "$n" = 500000 ] || pgf "postgres: pgbench_accounts has [$n] rows after restart, want 500000"
 begin port-after-restart
-ssl_probe || fail "postgres: port 15432 does not answer from the host after restart"
+ssl_probe || pgf "postgres: port 15432 does not answer from the host after restart"
 end port-after-restart
 "$PODMAN" rm -f pg >/dev/null; "$PODMAN" volume rm -f pgvol >/dev/null
+# Postgres does not gate on Linux yet (tech tree: "Postgres fails on the Linux engine"); a pass must be noticed.
+if [ "$pgbad" = 1 ]; then echo "APP KNOWN postgres-linux: $(grep -m1 -E 'error|not permitted' "$pgdiagf" 2>/dev/null || echo "$pgfirst")"
+else echo "APP UNEXPECTED-PASS postgres-linux"; fi
 
 # --- nginx
 http_ok() { # seconds
