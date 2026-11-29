@@ -318,7 +318,7 @@ jobs:
           foreach ($l in ($t -split "`n")) { if ($l -match '^STEP (\d+) (PASS|FAIL) (\S+) (.*)$') { "| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) | $(($Matches[4] -replace '\|', '/').Trim()) |" | Add-Content $env:GITHUB_STEP_SUMMARY } }
           $bad = 1..10 | Where-Object { $t -notmatch "(?m)^STEP $_ PASS" }
           if ($bad) { "required steps failed: $bad"; exit 1 }
-          $app = Get-Content -Raw C:\ci\stdesultspp.txt
+          $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           if ($app -notmatch '(?m)^APP PASS' -or $app -match '(?m)^APP FAIL') { 'app check failed'; exit 1 }
       - name: Engine logs
