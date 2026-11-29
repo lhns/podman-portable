@@ -9,12 +9,17 @@ function Fail($m) { "APP FAIL $m"; $script:failed = $true }
 $script:t0 = Get-Date
 function Start-Phase($n) { "APP BEGIN $n"; $script:t0 = Get-Date }
 function Stop-Phase($n) { "APP TIME $n $([int]((Get-Date) - $script:t0).TotalSeconds) s" }
+function Diag($c) {
+  "APP diag ${c}: $(& $Podman inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} oom={{.State.OOMKilled}}' $c 2>&1)"
+  & $Podman logs $c 2>&1 | Select-Object -Last 40
+}
 function Cleanup { & $Podman rm -f pg web *> $null; & $Podman volume rm -f pgvol *> $null }
 function Wait-Ready($c, $sec) { # pg_isready over TCP (the init server of the image listens on its socket only)
   $d = (Get-Date).AddSeconds($sec)
   while ((Get-Date) -lt $d) {
     & $Podman exec $c pg_isready -U postgres -h 127.0.0.1 -q *> $null
     if ($LASTEXITCODE -eq 0) { return $true }
+    if ((& $Podman inspect -f '{{.State.Running}}' $c 2>$null) -ne 'true') { return $false }  # exited: no point waiting
     Start-Sleep 2
   }
   $false
@@ -69,7 +74,7 @@ try {
   & $Podman volume create pgvol | Out-Null
   & $Podman run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 $PG | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'postgres: run' }
-  if (Wait-Ready pg 300) { Stop-Phase pg-ready } else { Fail 'postgres: not ready in 300 s'; & $Podman logs pg 2>&1 | Select-Object -Last 40 }
+  if (Wait-Ready pg 300) { Stop-Phase pg-ready } else { Fail 'postgres: not ready in 300 s'; Diag pg }
   Bench pgbench-init @('-i', '-s', '5')
   Bench pgbench-rw @('-c', '4', '-T', '20')
   Bench pgbench-ro @('-S', '-c', '4', '-T', '20')
@@ -79,7 +84,7 @@ try {
   Start-Phase pg-restart
   & $Podman restart pg | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'postgres: restart' }
-  if (Wait-Ready pg 300) { Stop-Phase pg-restart-ready } else { Fail 'postgres: not ready after restart in 300 s'; & $Podman logs pg 2>&1 | Select-Object -Last 40 }
+  if (Wait-Ready pg 300) { Stop-Phase pg-restart-ready } else { Fail 'postgres: not ready after restart in 300 s'; Diag pg }
   $n = (& $Podman exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1 | Out-String).Trim()
   "APP rows after restart: $n"
   if ($n -ne '500000') { Fail "postgres: pgbench_accounts has [$n] rows after restart, want 500000" }
@@ -92,11 +97,11 @@ try {
   Start-Phase nginx-start
   & $Podman run -d --name web -p 127.0.0.1:18080:80 docker.io/library/nginx:alpine | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'nginx: run' }
-  if (Wait-Http 60) { Stop-Phase nginx-200 } else { Fail 'nginx: no 200 in 60 s'; & $Podman logs web 2>&1 | Select-Object -Last 20 }
+  if (Wait-Http 60) { Stop-Phase nginx-200 } else { Fail 'nginx: no 200 in 60 s'; Diag web }
   Start-Phase nginx-restart
   & $Podman restart web | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'nginx: restart' }
-  if (Wait-Http 60) { Stop-Phase nginx-restart-200 } else { Fail 'nginx: no 200 in 60 s after restart'; & $Podman logs web 2>&1 | Select-Object -Last 20 }
+  if (Wait-Http 60) { Stop-Phase nginx-restart-200 } else { Fail 'nginx: no 200 in 60 s after restart'; Diag web }
 } catch { Fail "script error: $_" } finally { Cleanup }
 if (-not $script:failed) { 'APP PASS' }
 exit ([int]$script:failed)

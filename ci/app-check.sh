@@ -11,6 +11,7 @@ fail() { echo "APP FAIL $*"; failed=1; }
 t0=0
 begin() { t0=$(date +%s); echo "APP BEGIN $1"; }
 end() { echo "APP TIME $1 $(( $(date +%s) - t0 )) s"; }
+diag() { echo "APP diag $1: $("$PODMAN" inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} oom={{.State.OOMKilled}}' "$1" 2>&1)"; "$PODMAN" logs "$1" 2>&1 | tail -40; }
 cleanup() { "$PODMAN" rm -f pg web >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
 trap cleanup EXIT
 cleanup
@@ -29,6 +30,7 @@ ready() { # container, seconds: pg_isready over TCP (the init server of the imag
   local d=$(( $(date +%s) + $2 ))
   while [ "$(date +%s)" -lt "$d" ]; do
     "$PODMAN" exec "$1" pg_isready -U postgres -h 127.0.0.1 -q 2>/dev/null && return 0
+    [ "$("$PODMAN" inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ] || return 1  # exited: no point waiting
     sleep 2
   done
   return 1
@@ -55,7 +57,7 @@ PY
 begin pg-start
 "$PODMAN" volume create pgvol >/dev/null
 "$PODMAN" run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || fail "postgres: run"
-if ready pg 300; then end pg-ready; else fail "postgres: not ready in 300 s"; "$PODMAN" logs pg 2>&1 | tail -40; fi
+if ready pg 300; then end pg-ready; else fail "postgres: not ready in 300 s"; diag pg; fi
 begin pgbench-init
 "$PODMAN" exec pg pgbench -U postgres -i -s 5 postgres 2>&1 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || fail "postgres: pgbench -i"
 end pgbench-init
@@ -70,7 +72,7 @@ ssl_probe || fail "postgres: port 15432 does not answer from the host"
 end port-before-restart
 begin pg-restart
 "$PODMAN" restart pg >/dev/null || fail "postgres: restart"
-if ready pg 300; then end pg-restart-ready; else fail "postgres: not ready after restart in 300 s"; "$PODMAN" logs pg 2>&1 | tail -40; fi
+if ready pg 300; then end pg-restart-ready; else fail "postgres: not ready after restart in 300 s"; diag pg; fi
 n=$("$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1)
 echo "APP rows after restart: $n"; [ "$n" = 500000 ] || fail "postgres: pgbench_accounts has [$n] rows after restart, want 500000"
 begin port-after-restart
@@ -89,9 +91,9 @@ http_ok() { # seconds
 }
 begin nginx-start
 "$PODMAN" run -d --name web -p 127.0.0.1:18080:80 docker.io/library/nginx:alpine >/dev/null || fail "nginx: run"
-if http_ok 60; then end nginx-200; else fail "nginx: no 200 in 60 s"; "$PODMAN" logs web 2>&1 | tail -20; fi
+if http_ok 60; then end nginx-200; else fail "nginx: no 200 in 60 s"; diag web; fi
 begin nginx-restart
 "$PODMAN" restart web >/dev/null || fail "nginx: restart"
-if http_ok 60; then end nginx-restart-200; else fail "nginx: no 200 in 60 s after restart"; "$PODMAN" logs web 2>&1 | tail -20; fi
+if http_ok 60; then end nginx-restart-200; else fail "nginx: no 200 in 60 s after restart"; diag web; fi
 [ "$failed" = 0 ] && echo "APP PASS"
 exit "$failed"
