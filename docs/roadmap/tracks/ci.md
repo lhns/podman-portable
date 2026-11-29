@@ -41,7 +41,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `ci-linux-distro-matrix` | Linux distributions tested | feature | linux-ci | done | unrated | 2026-11-28 | 2026-11-28 | launcher-linux |  |  |  | docs/adr/0002-linux-launcher-and-direct-prereleases.md |
 | `ci-own-tech-tree` | This repo keeps its own tree | owner-decision | owner | done | n/a | 2026-11-29 | 2026-11-29 |  |  |  |  | docs/adr/0007-own-tech-tree.md |
-| `ci-app-check` | App check in CI | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | ci-linux-distro-matrix |  |  |  | RUNURL |
+| `ci-app-check` | App check in CI | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | ci-linux-distro-matrix |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46278531616 |
 
 ### Details per node
 

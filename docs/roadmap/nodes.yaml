@@ -236,7 +236,7 @@
   folded: []
   overview: true
   evidence:
-  - RUNURL
+  - https://github.com/lhns/podman-portable/actions/runs/46278531616
   plain: CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux.
   notes: 'ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher''s podman and print a timing line per step; the Java script is gvisor-windows'' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched).'
 - id: engine-linux-postgres
