@@ -140,7 +140,7 @@ The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bi
 On top of the acceptance test, CI runs real programs through the exe in every Windows mode and on Linux, and fails when one breaks (`ci/app-check.ps1`, `ci/app-check.sh`; it prints a timing line per step):
 
 - Java: `eclipse-temurin:21-jdk` runs `java -version`, `javac`, an 8-thread program, 30 s of GC pressure and `jshell` (`tests/apps`).
-- postgres 16 on a volume with a published port: `pgbench` read-write and select-only, then `podman restart`, the data still there (500000 rows) and the port still answering from the host.
+- postgres 16 on a volume with a published port: `pgbench` read-write and select-only, then `podman restart`, the data still there (500000 rows) and the port still answering from the host. The port check is a real `SELECT 1` in the PostgreSQL wire protocol (trust auth, answer within 10 s). Then the engine is stopped and started, the container started again, and the written row, the 500000 rows and the `SELECT 1` must survive that restart too (on Linux this part runs once postgres starts there).
 - nginx with a published port: HTTP 200 from the host, again after `podman restart`.
 
 ## Relation to gvisor-windows
