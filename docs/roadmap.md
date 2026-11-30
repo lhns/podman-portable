@@ -187,13 +187,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-11-29.
+Generated on 2026-11-30.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Nov 2026</b>: 12 done</summary>
+<details><summary><b>Nov 2026</b>: 13 done</summary>
 
 - `ci-linux-distro-matrix`: Linux distributions tested (✔ done · unrated). CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency.
   - Fedora VM falls back to software emulation (2026-11-28)
@@ -224,6 +224,7 @@ Generated on 2026-11-29.
   - Old version folders removed at every engine start (2026-11-29)
   - Unpack notice only when unpacking, once per version, with the elapsed time (2026-11-29)
   - Cold pull guard, smoke tests (run --init, pod, save and load) and the arm64 probe in CI (2026-11-29)
+- `ci-gaps`: CI gaps closed (✔ done · unrated). Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart.
 
 </details>
 <!-- END GENERATED: done-by-month -->
@@ -236,5 +237,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
 - [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 3 nodes (3 done)
+- [ci - ci](roadmap/tracks/ci.md): 4 nodes (4 done)
 <!-- END GENERATED: tracks -->

@@ -239,6 +239,25 @@
   - https://github.com/lhns/podman-portable/actions/runs/46278531616
   plain: CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux.
   notes: 'ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher''s podman and print a timing line per step; the Java script is gvisor-windows'' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched).'
+- id: ci-gaps
+  title: CI gaps closed
+  track: ci
+  kind: feature
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: [ci-app-check]
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-11-30'
+  end: '2026-11-30'
+  folded: []
+  overview: false
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46489872014
+  plain: Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart.
+  notes: 'ci.yml modes default to all three (the dispatch input still narrows it); pin moved to gvisor-windows 672bf65 (ADR 0029/0030 fixes, nat Dump port fix, host-folder watch fix). app-check uses the postgres wire protocol from the existing socket code (PowerShell TcpClient, python3 on Linux), trust auth for the test container. The engine-restart part needs postgres to start, so it does not run on Linux until engine-linux-postgres is fixed.'
 - id: engine-linux-postgres
   title: Postgres fails on the Linux engine
   track: engine
