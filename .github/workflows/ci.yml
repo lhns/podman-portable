@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      modes: {description: 'acceptance modes (comma list: native, rewrite, rewrite-fxsave, default)', default: 'native'}
+      modes: {description: 'acceptance modes (comma list: native, rewrite, rewrite-fxsave, default)', default: 'native,rewrite,rewrite-fxsave'}
       runs: {description: 'runs of each mode (flakiness)', default: '1'}
       zip: {description: 'also run the full acceptance once with the zip launcher', type: boolean, default: false}
       version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       version: {type: string, default: ''}
-      modes: {type: string, default: 'native'}
+      modes: {type: string, default: 'native,rewrite,rewrite-fxsave'}
       runs: {type: string, default: '1'}
       zip: {type: boolean, default: false}
 concurrency:
@@ -260,7 +260,7 @@ jobs:
       linux: ${{ steps.p.outputs.linux }}
     steps:
       - id: p
-        env: {MODES: "${{ inputs.modes || 'native' }}", RUNS: "${{ inputs.runs || '1' }}", ZIP: "${{ inputs.zip }}"}
+        env: {MODES: "${{ inputs.modes || 'native,rewrite,rewrite-fxsave' }}", RUNS: "${{ inputs.runs || '1' }}", ZIP: "${{ inputs.zip }}"}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os

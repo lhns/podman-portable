@@ -1,7 +1,7 @@
-# App check on Windows: Java, postgres (restart, port from the host) and nginx through the launcher's podman. Prints a timing
+# App check on Windows: Java, postgres (restart, engine restart, SELECT 1 over the published port) and nginx through the launcher's podman. Prints a timing
 # line per step ("APP TIME <step> <s> s") and "APP FAIL <what>" per failure; the exit code is 1 on any failure.
 # Linux twin: ci/app-check.sh.
-param([Parameter(Mandatory)][string]$Podman, [string]$AppsDir = "$PSScriptRoot\..\tests\apps")
+param([Parameter(Mandatory)][string]$Podman, [string]$EngineCtl = '', [string]$AppsDir = "$PSScriptRoot\..\tests\apps")
 $ErrorActionPreference = 'Continue'
 $PG = 'docker.io/library/postgres:16'
 $script:failed = $false
@@ -36,7 +36,47 @@ function Wait-Ready($c, $sec) { # pg_isready over TCP (the init server of the im
   }
   $false
 }
-function Test-PgPort { # the SSLRequest of the PostgreSQL protocol to the published port: one byte, N or S, within 10 s
+function Read-Exact($s, [int]$n) {
+  $buf = [byte[]]::new($n); $off = 0
+  while ($off -lt $n) {
+    $r = $s.Read($buf, $off, $n - $off)
+    if ($r -le 0) { throw 'connection closed' }
+    $off += $r
+  }
+  return , $buf
+}
+function Read-PgMsg($s) { # one backend message: type byte, int32 length (counting itself), body
+  $h = Read-Exact $s 5
+  $len = ([int]$h[1] -shl 24) -bor ([int]$h[2] -shl 16) -bor ([int]$h[3] -shl 8) -bor [int]$h[4]
+  $body = if ($len -gt 4) { Read-Exact $s ($len - 4) } else { , [byte[]]@() }
+  [pscustomobject]@{ Type = [char]$h[0]; Body = $body }
+}
+function Invoke-PgSelect1($s) { # startup (user postgres, trust auth), then the simple query SELECT 1; $null when fine, else why not
+  $p = [Text.Encoding]::ASCII.GetBytes("user`0postgres`0database`0postgres`0`0")
+  $n = 8 + $p.Length
+  $s.Write([byte[]](($n -shr 24), (($n -shr 16) -band 255), (($n -shr 8) -band 255), ($n -band 255), 0, 3, 0, 0) + $p, 0, $n)
+  while ($true) {
+    $m = Read-PgMsg $s
+    if ($m.Type -ceq 'E') { return "startup error: $([Text.Encoding]::ASCII.GetString($m.Body))" }
+    if ($m.Type -ceq 'R' -and ($m.Body[0] -ne 0 -or $m.Body[1] -ne 0 -or $m.Body[2] -ne 0 -or $m.Body[3] -ne 0)) { return "server asks for authentication $($m.Body[3]), trust expected" }
+    if ($m.Type -ceq 'Z') { break }  # ReadyForQuery
+  }
+  $q = [byte[]](81, 0, 0, 0, 13) + [Text.Encoding]::ASCII.GetBytes("SELECT 1`0")
+  $s.Write($q, 0, $q.Length)
+  $got = $null
+  while ($true) {
+    $m = Read-PgMsg $s
+    if ($m.Type -ceq 'E') { return "query error: $([Text.Encoding]::ASCII.GetString($m.Body))" }
+    if ($m.Type -ceq 'D') {  # DataRow: int16 columns, then per column int32 length and the text
+      $got = if ($m.Body.Length -ge 6) { [Text.Encoding]::ASCII.GetString($m.Body, 6, $m.Body.Length - 6) } else { '' }
+    }
+    if ($m.Type -ceq 'Z') { break }
+  }
+  $s.Write([byte[]](88, 0, 0, 0, 4), 0, 5)  # Terminate
+  if ($got -ne '1') { return "DataRow carries [$got], want 1" }
+  $null
+}
+function Test-PgPort { # a real SELECT 1 in the PostgreSQL wire protocol over the published port, answered within 10 s
   $end = (Get-Date).AddSeconds(10)
   while ((Get-Date) -lt $end) {
     $c = [Net.Sockets.TcpClient]::new()
@@ -44,15 +84,19 @@ function Test-PgPort { # the SSLRequest of the PostgreSQL protocol to the publis
       $left = [Math]::Max(500, [int]($end - (Get-Date)).TotalMilliseconds)
       if ($c.ConnectAsync('127.0.0.1', 15432).Wait($left)) {
         $s = $c.GetStream(); $s.ReadTimeout = $left
-        $s.Write([byte[]](0, 0, 0, 8, 4, 0xD2, 0x16, 0x2F), 0, 8)
-        $b = $s.ReadByte()
-        if ($b -eq 78 -or $b -eq 83) { "APP port answers $([char]$b)"; return $true }
-        "APP port answered byte $b"
+        $why = Invoke-PgSelect1 $s
+        if (-not $why) { "APP port answers SELECT 1: DataRow 1, ReadyForQuery"; return $true }
+        "APP port: $why"
       }
     } catch { "APP port: $($_.Exception.Message)" } finally { $c.Dispose() }
     Start-Sleep 1
   }
   $false
+}
+function Check-PgPort($failMsg) { # Test-PgPort prints progress lines, its last output is the result
+  $r = @(Test-PgPort)
+  $r | Select-Object -SkipLast 1
+  if ($r[-1] -ne $true) { Fail $failMsg }
 }
 function Wait-Http($sec) {
   $d = (Get-Date).AddSeconds($sec)
@@ -84,14 +128,14 @@ try {
   # --- Postgres
   Start-Phase pg-start
   & $Podman volume create pgvol | Out-Null
-  & $Podman run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 $PG | Out-Null
+  & $Podman run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 $PG | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'postgres: run' }
   if (Wait-Ready pg 300) { Stop-Phase pg-ready } else { Fail 'postgres: not ready in 300 s'; Diag pg }
   Bench pgbench-init @('-i', '-s', '5')
   Bench pgbench-rw @('-c', '4', '-T', '20')
   Bench pgbench-ro @('-S', '-c', '4', '-T', '20')
   Start-Phase port-before-restart
-  if (-not (Test-PgPort)) { Fail 'postgres: port 15432 does not answer from the host' }
+  Check-PgPort 'postgres: SELECT 1 on port 15432 gets no answer from the host'
   Stop-Phase port-before-restart
   Start-Phase pg-restart
   & $Podman restart pg | Out-Null
@@ -101,8 +145,31 @@ try {
   "APP rows after restart: $n"
   if ($n -ne '500000') { Fail "postgres: pgbench_accounts has [$n] rows after restart, want 500000" }
   Start-Phase port-after-restart
-  if (-not (Test-PgPort)) { Fail 'postgres: port 15432 does not answer from the host after restart' }
+  Check-PgPort 'postgres: SELECT 1 on port 15432 gets no answer from the host after restart'
   Stop-Phase port-after-restart
+  # Engine restart: the volume outlives the engine, the published port comes back with the container.
+  & $Podman exec pg psql -U postgres -h 127.0.0.1 -qc "create table ck(v text); insert into ck values ('engine-restart')" 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) { Fail 'postgres: writing the check row' }
+  Start-Phase engine-restart
+  if (-not $EngineCtl) { Fail 'engine restart: no -EngineCtl given' }
+  else {
+    & $EngineCtl restart
+    $d = (Get-Date).AddSeconds(120)
+    do { & $Podman info *> $null; $up = ($LASTEXITCODE -eq 0); if (-not $up) { Start-Sleep 2 } } while (-not $up -and (Get-Date) -lt $d)
+    if (-not $up) { Fail 'engine restart: the engine does not answer in 120 s' }
+    Stop-Phase engine-restart
+    & $Podman start pg | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail 'postgres: start after the engine restart' }
+    if (Wait-Ready pg 300) { Stop-Phase pg-engine-restart-ready } else { Fail 'postgres: not ready after the engine restart in 300 s'; Diag pg }
+    $v = (& $Podman exec pg psql -U postgres -h 127.0.0.1 -tAc 'select v from ck' 2>&1 | Out-String).Trim()
+    "APP row after engine restart: $v"
+    if ($v -ne 'engine-restart') { Fail "postgres: row after the engine restart is [$v], want engine-restart" }
+    $n = (& $Podman exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1 | Out-String).Trim()
+    if ($n -ne '500000') { Fail "postgres: pgbench_accounts has [$n] rows after the engine restart, want 500000" }
+    Start-Phase port-after-engine-restart
+    Check-PgPort 'postgres: SELECT 1 on port 15432 gets no answer from the host after the engine restart'
+    Stop-Phase port-after-engine-restart
+  }
   & $Podman rm -f pg | Out-Null; & $Podman volume rm -f pgvol | Out-Null
 
   # --- nginx

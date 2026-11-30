@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# App check on Linux: Java, postgres (restart, port from the host) and nginx through the launcher's podman. Prints a timing line
+# App check on Linux: Java, postgres (restart, engine restart, SELECT 1 over the published port) and nginx through the launcher's podman. Prints a timing line
 # per step ("APP TIME <step> <s> s") and "APP FAIL <what>" per failure; exits 1 on any failure. Windows twin: ci/app-check.ps1.
-# Env: PODMAN (the client to use), JAVA_DIR (folder of tests/apps, default: ../tests/apps beside this script)
+# Env: PODMAN (the client to use), ENGINE_CTL (script that takes "restart"), JAVA_DIR (folder of tests/apps, default: ../tests/apps beside this script)
 set -u
 PODMAN=${PODMAN:-podman}
 JAVA_DIR=${JAVA_DIR:-$(dirname "$0")/../tests/apps}
@@ -46,19 +46,48 @@ ready() { # container, seconds: pg_isready over TCP (the init server of the imag
   done
   return 1
 }
-ssl_probe() { # the SSLRequest of the PostgreSQL protocol to the published port: one byte, N or S, within 10 s
+pg_probe() { # a real SELECT 1 in the PostgreSQL wire protocol over the published port, answered within 10 s
   python3 - <<'PY'
 import socket, sys, time
 end = time.time() + 10
+def rd(s, n):
+    b = b""
+    while len(b) < n:
+        c = s.recv(n - len(b))
+        if not c:
+            raise OSError("connection closed")
+        b += c
+    return b
+def msg(s):  # one backend message: type byte, int32 length (counting itself), body
+    h = rd(s, 5)
+    n = int.from_bytes(h[1:5], "big")
+    return h[0:1], (rd(s, n - 4) if n > 4 else b"")
+def select1(s):  # None when fine, else why not
+    p = b"user\x00postgres\x00database\x00postgres\x00\x00"
+    s.sendall((8 + len(p)).to_bytes(4, "big") + bytes([0, 3, 0, 0]) + p)  # startup, protocol 3.0, trust auth
+    while True:
+        t, b = msg(s)
+        if t == b"E": return "startup error: %r" % b
+        if t == b"R" and b[:4] != bytes(4): return "server asks for authentication, trust expected"
+        if t == b"Z": break
+    s.sendall(b"Q" + (13).to_bytes(4, "big") + b"SELECT 1\x00")
+    got = None
+    while True:
+        t, b = msg(s)
+        if t == b"E": return "query error: %r" % b
+        if t == b"D": got = b[6:]  # DataRow: int16 columns, int32 length, text
+        if t == b"Z": break
+    s.sendall(b"X" + (4).to_bytes(4, "big"))
+    return None if got == b"1" else "DataRow carries %r, want 1" % got
 while time.time() < end:
     try:
         s = socket.create_connection(("127.0.0.1", 15432), timeout=max(0.5, end - time.time()))
         s.settimeout(max(0.5, end - time.time()))
-        s.sendall(bytes([0, 0, 0, 8, 4, 0xD2, 0x16, 0x2F]))
-        b = s.recv(1)
-        if b in (b"N", b"S"):
-            print("APP port answers", b.decode()); sys.exit(0)
-        print("APP port answered", b)
+        why = select1(s)
+        s.close()
+        if why is None:
+            print("APP port answers SELECT 1: DataRow 1, ReadyForQuery"); sys.exit(0)
+        print("APP port:", why)
     except OSError as e:
         print("APP port:", e)
     time.sleep(1)
@@ -67,7 +96,7 @@ PY
 }
 begin pg-start
 "$PODMAN" volume create pgvol >/dev/null
-"$PODMAN" run -d --name pg -e POSTGRES_PASSWORD=pw -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || pgf "postgres: run"
+"$PODMAN" run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -e PGDATA=/v/pg -v pgvol:/v -p 127.0.0.1:15432:5432 "$PG" >/dev/null || pgf "postgres: run"
 if ready pg 300; then end pg-ready; else pgf "postgres: not ready in 300 s"; diag pg; pgdiag; fi
 begin pgbench-init
 "$PODMAN" exec pg pgbench -U postgres -i -s 5 postgres 2>&1 | tail -5; [ "${PIPESTATUS[0]}" = 0 ] || pgf "postgres: pgbench -i"
@@ -79,7 +108,7 @@ begin pgbench-ro
 o=$("$PODMAN" exec pg pgbench -U postgres -S -c 4 -T 20 postgres 2>&1); rc=$?; echo "$o" | grep -E 'tps|transactions'; [ $rc = 0 ] || { echo "$o" | tail -5; pgf "postgres: pgbench select-only exit $rc"; }
 end pgbench-ro
 begin port-before-restart
-ssl_probe || pgf "postgres: port 15432 does not answer from the host"
+pg_probe || pgf "postgres: SELECT 1 on port 15432 gets no answer from the host"
 end port-before-restart
 begin pg-restart
 "$PODMAN" restart pg >/dev/null || pgf "postgres: restart"
@@ -87,8 +116,28 @@ if ready pg 300; then end pg-restart-ready; else pgf "postgres: not ready after 
 n=$("$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1)
 echo "APP rows after restart: $n"; [ "$n" = 500000 ] || pgf "postgres: pgbench_accounts has [$n] rows after restart, want 500000"
 begin port-after-restart
-ssl_probe || pgf "postgres: port 15432 does not answer from the host after restart"
+pg_probe || pgf "postgres: SELECT 1 on port 15432 gets no answer from the host after restart"
 end port-after-restart
+# Engine restart: the volume outlives the engine, the published port comes back with the container. Only when postgres runs at all.
+if [ "$pgbad" = 0 ]; then
+  "$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -qc "create table ck(v text); insert into ck values ('engine-restart')" >/dev/null || pgf "postgres: writing the check row"
+  begin engine-restart
+  if [ -z "${ENGINE_CTL:-}" ]; then pgf "engine restart: no ENGINE_CTL given"; else
+    "$ENGINE_CTL" restart || pgf "engine restart failed"
+    up=0; for _ in $(seq 60); do "$PODMAN" info >/dev/null 2>&1 && { up=1; break; }; sleep 2; done
+    [ $up = 1 ] || pgf "engine restart: the engine does not answer in 120 s"
+    end engine-restart
+    "$PODMAN" start pg >/dev/null || pgf "postgres: start after the engine restart"
+    if ready pg 300; then end pg-engine-restart-ready; else pgf "postgres: not ready after the engine restart in 300 s"; diag pg; fi
+    v=$("$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -tAc 'select v from ck' 2>&1)
+    echo "APP row after engine restart: $v"; [ "$v" = engine-restart ] || pgf "postgres: row after the engine restart is [$v], want engine-restart"
+    n=$("$PODMAN" exec pg psql -U postgres -h 127.0.0.1 -tAc 'select count(*) from pgbench_accounts' 2>&1)
+    [ "$n" = 500000 ] || pgf "postgres: pgbench_accounts has [$n] rows after the engine restart, want 500000"
+    begin port-after-engine-restart
+    pg_probe || pgf "postgres: SELECT 1 on port 15432 gets no answer from the host after the engine restart"
+    end port-after-engine-restart
+  fi
+fi
 "$PODMAN" rm -f pg >/dev/null; "$PODMAN" volume rm -f pgvol >/dev/null
 # Postgres does not gate on Linux yet (tech tree: "Postgres fails on the Linux engine"); a pass must be noticed.
 if [ "$pgbad" = 1 ]; then echo "APP KNOWN postgres-linux: $(grep -m1 -E 'error|not permitted' "$pgdiagf" 2>/dev/null || echo "$pgfirst")"
