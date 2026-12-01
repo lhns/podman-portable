@@ -10,12 +10,12 @@
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Zip, [Parameter(Mandatory)][string]$Podman, [Parameter(Mandatory)][string]$Docker)
 $ErrorActionPreference = 'Continue'
 $img = 'mirror.gcr.io/library/alpine:3.20'
-$script:failed = $false
-function Fail([string]$m) { Write-Host "clean-machine: FAIL: $m"; $script:failed = $true }
-function Step([string]$m) { Write-Host "clean-machine: --- $m" }
-# Runs the launcher, echoes its output, returns the output as one string; $LASTEXITCODE is the exit code.
-function Pp([string]$exe, [string[]]$a) { $o = (& $exe @a 2>&1 | Out-String); Write-Host $o.TrimEnd(); $o }
-function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' }) }
+$script:Tag = 'clean-machine'
+. "$PSScriptRoot\common.ps1"
+# Evidence of a hang (tech tree: ci-clean-machine-hang-evidence): every engine this script starts writes the stacks of its
+# goroutines to its log folder once it has run for 300 s, longer than any engine here lives in a passing run (about 100 s).
+# The ci workflow uploads that folder when the job fails.
+$env:RUNSC_HANG_DUMP = (Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\logs\runsc-hang-dump.txt') + ':300'
 function Memory([string]$when) {
   $all = Get-CimInstance Win32_Process
   $root = Engines | Select-Object -First 1
@@ -62,7 +62,7 @@ try {
   Step 'stock podman client through the printed connection line'
   & $Podman --version
   $st = Pp $Exe @('status')
-  $line = ($st -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
+  $line = ConnectionArgs $st
   Write-Host "clean-machine: connection line: podman $line"
   Invoke-Expression "& '$Podman' $line"
   if ($LASTEXITCODE -ne 0) { Fail 'podman system connection add' }
@@ -127,8 +127,9 @@ try {
   Write-Host "podman run output: $out"
   if ($LASTEXITCODE -ne 0 -or ($out | Select-Object -Last 1) -ne 'ok') { Fail 'podman run through the zip-started engine' }
   $o = Pp $Exe @('start')
-  if ($o -notmatch 'already runs') { Fail 'exe start after zip start did not attach' }
+  if ($LASTEXITCODE -ne 0 -or $o -notmatch 'already runs') { Fail "exe start after zip start: exit $LASTEXITCODE, output lacks 'already runs'" }
   $o = Pp $Exe @('stop')
+  if ($LASTEXITCODE -ne 0) { Fail "second stop exit $LASTEXITCODE" }
   if ((Engines).Count -ne 0) { Fail 'engine still running after the second stop' }
 
   Step 'install: the launcher as podman and docker; the first client call starts the engine'
@@ -198,6 +199,7 @@ try {
   $o = Pp $Exe @('podman', '--version')
   if ($o -notmatch '6\.2\.0') { Fail 'podman-portable podman --version' }
   $o = Pp $Exe @('stop')
+  if ($LASTEXITCODE -ne 0) { Fail "final stop exit $LASTEXITCODE" }
 }
 finally {
   Pp $Exe @('stop') | Out-Null

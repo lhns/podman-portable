@@ -53,8 +53,8 @@ jobs:
         env: {CGO_ENABLED: "0", GOOS: windows}
         run: |
           New-Item -ItemType Directory -Force ..\out | Out-Null
-          go build -o ..\out\runsc.exe ./runsc
-          go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
+          # A pwsh step fails on the exit code of its last native command only, so the builds are chained.
+          go build -o ..\out\runsc.exe ./runsc && go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
       - uses: actions/upload-artifact@v4
         with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
   # podman.erofs (Windows) and rootfs.tar (Linux): the root of the engine, built from the digest in engine/IMAGE.
@@ -110,9 +110,7 @@ jobs:
       - name: Vet and test
         shell: pwsh
         working-directory: cmd/podman-portable
-        run: |
-          go vet ./...
-          go test ./...
+        run: go vet ./... && go test ./...
       - name: Build without payload (zip launcher)
         shell: pwsh
         working-directory: cmd/podman-portable
@@ -179,6 +177,14 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\clean-machine-test.ps1",'-Exe','C:\rt\exe\podman-portable.exe','-Zip',$zip,'-Podman',$podman,'-Docker',$docker `
             -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+      # The engine's logs and its RUNSC_HANG_DUMP (set by clean-machine-test.ps1), also when the test was killed at its timeout.
+      - name: Engine logs
+        if: failure() || cancelled()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\rt\logs
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with: {name: logs-clean-machine, path: 'C:\rt\logs', retention-days: 7}
   # Two fresh standard users on one machine: each runs its own engine on its own pipe; neither can reach the other's pipe, unix
   # socket or data folder, and no host TCP port answers the Podman API.
   isolation:
@@ -197,6 +203,13 @@ jobs:
         run: |
           $docker = (Get-ChildItem -Recurse C:\rt\tools\docker -Filter docker.exe | Select-Object -First 1).FullName
           & ci/isolation-run.ps1 -Exe C:\rt\exe\podman-portable.exe -Docker $docker
+      - name: Engine logs
+        if: failure() || cancelled()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\rt\logs -Users 'ci-?'
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with: {name: logs-isolation, path: 'C:\rt\logs', retention-days: 7}
   # The same on Linux: two unprivileged users, each with an engine and a socket (0600 in a 0700 folder), with and without
   # $XDG_RUNTIME_DIR.
   isolation-linux:
@@ -235,6 +248,13 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\upgrade-test.ps1",'-New','C:\rt\exe\podman-portable.exe','-Old',$old `
             -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+      - name: Engine logs
+        if: failure() || cancelled()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\rt\logs
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with: {name: logs-upgrade, path: 'C:\rt\logs', retention-days: 7}
   upgrade-linux:
     needs: [launcher-linux]
     runs-on: ubuntu-latest
@@ -313,18 +333,19 @@ jobs:
         shell: pwsh
         run: |
           Get-Content -Raw C:\ci\std\results\steps.txt
-          $t = Get-Content -Raw C:\ci\std\results\steps.txt
-          "### acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})", '', '| step | result | name | detail |', '|---|---|---|---|' | Add-Content $env:GITHUB_STEP_SUMMARY
-          foreach ($l in ($t -split "`n")) { if ($l -match '^STEP (\d+) (PASS|FAIL) (\S+) (.*)$') { "| $($Matches[1]) | $($Matches[2]) | $($Matches[3]) | $(($Matches[4] -replace '\|', '/').Trim()) |" | Add-Content $env:GITHUB_STEP_SUMMARY } }
-          $bad = 1..10 | Where-Object { $t -notmatch "(?m)^STEP $_ PASS" }
-          if ($bad) { "required steps failed: $bad"; exit 1 }
+          python ci/steps-table.py C:\ci\std\results\steps.txt "acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})" 10
+          if ($LASTEXITCODE) { exit 1 }
+          # The checks of acceptance.ps1 besides the 10 steps (EXTRA lines): all three must be there and pass.
+          $extra = Get-Content -Raw C:\ci\std\results\extra.txt; $extra
+          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
+          if ($missing) { "checks failed: $missing"; exit 1 }
           $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           if ($app -notmatch '(?m)^APP PASS' -or $app -match '(?m)^APP FAIL') { 'app check failed'; exit 1 }
       - name: Engine logs
         if: failure()
         shell: pwsh
-        run: Get-ChildItem C:\ci\std\engine -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+        run: ci/collect-engine-logs.ps1 -Out C:\ci\std\engine
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -471,10 +492,8 @@ jobs:
       - name: All 10 steps must pass
         run: |
           cat /opt/ci/out/steps.txt
-          python3 ci/steps-table.py /opt/ci/out/steps.txt linux >> "$GITHUB_STEP_SUMMARY"
           grep -E 'KERNEL|LATENCY|MEMORY|ARM64|start took|launcher [0-9]+ bytes' /opt/ci/out/linux-test.log | sed 's/^linux-test: //' | { echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          bad=""; for n in 1 2 3 4 5 6 7 8 9 10; do grep -q "^STEP $n PASS" /opt/ci/out/steps.txt || bad="$bad $n"; done
-          [ -z "$bad" ] || { echo "required steps failed:$bad"; exit 1; }
+          python3 ci/steps-table.py /opt/ci/out/steps.txt "linux (${{ matrix.os }}, run ${{ matrix.run }})" 10
           grep -q '^linux-test: OK' /opt/ci/out/linux-test.log || { grep 'linux-test: FAIL' /opt/ci/out/linux-test.log; exit 1; }
       - name: Engine logs
         if: failure()

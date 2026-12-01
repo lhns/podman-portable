@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   Runs a program as a freshly created standard (non-admin) local user on a
@@ -14,18 +15,18 @@
   finished program here: the standard user cannot see the runner's Go cache
   or toolchain.
 
+  The program gets the user's own environment (its profile, LOCALAPPDATA,
+  USERNAME); a script that needs more variables sets them itself.
+
 .EXAMPLE
-  go test -c -o C:\ci\bin\net.test.exe ./pkg/tcpip/winnat
-  pwsh tools/windows/ci/run-as-standard-user.ps1 -GrantPath C:\ci\bin `
-    -Environment @{ GVISOR_ADMIN_PROBE = 'denied' } `
-    -Program C:\ci\bin\net.test.exe -Arguments '-test.v','-test.count=1'
+  pwsh ci/run-as-standard-user.ps1 -GrantPath C:\ci\bin,$PWD -TimeoutSeconds 2100 `
+    -Program 'C:\Program Files\PowerShell\7\pwsh.exe' -Arguments '-NoProfile','-File',"$PWD\ci\upgrade-test.ps1",'-New','C:\ci\bin\new.exe','-Old','C:\ci\bin\old.exe'
 
 .PARAMETER Program      Executable to run (absolute path).
 .PARAMETER Arguments    Its arguments.
 .PARAMETER WorkingDirectory  Defaults to the program's folder.
 .PARAMETER GrantPath    Folders the user may read and execute.
 .PARAMETER WritablePath Folders the user may also write to.
-.PARAMETER Environment  Extra environment variables for the program.
 .PARAMETER TimeoutSeconds  The program is killed after this long (exit 124).
 .PARAMETER UserName     Name of the temporary user.
 #>
@@ -36,7 +37,6 @@ param(
   [string]$WorkingDirectory,
   [string[]]$GrantPath = @(),
   [string[]]$WritablePath = @(),
-  [hashtable]$Environment = @{},
   [int]$TimeoutSeconds = 600,
   [string]$UserName = 'ci-std'
 )
@@ -79,9 +79,8 @@ try {
 
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $Program
-  $psi.Arguments = ($Arguments | ForEach-Object {
-      if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-    }) -join ' '
+  # ArgumentList quotes each argument for the program's command line (backslashes before quotes and at the end included).
+  foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
   $psi.WorkingDirectory = $WorkingDirectory
   $psi.UseShellExecute = $false
   $psi.RedirectStandardOutput = $true
@@ -89,10 +88,10 @@ try {
   $psi.UserName = $UserName
   $psi.Domain = $env:COMPUTERNAME
   $psi.Password = $secure
+  # Leave $psi.Environment alone: reading it copies this (admin) process's environment into the user's process.
   $psi.LoadUserProfile = $true
-  foreach ($k in $Environment.Keys) { $psi.Environment[$k] = [string]$Environment[$k] }
 
-  Write-Host "run-as-standard-user: $UserName runs $Program $($psi.Arguments)"
+  Write-Host "run-as-standard-user: $UserName runs $Program $($Arguments -join ' ')"
   $proc = New-Object System.Diagnostics.Process
   $proc.StartInfo = $psi
   # Relay output as it arrives (queued: event handlers run on other threads).

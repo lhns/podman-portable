@@ -113,5 +113,9 @@ func copyFile(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	os.Remove(dst)
-	return os.Rename(tmp, dst)
+	if err := os.Rename(tmp, dst); err != nil {
+		os.Remove(tmp) // a full copy of the exe (about 400 MB) must not stay behind
+		return err
+	}
+	return nil
 }

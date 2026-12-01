@@ -153,18 +153,11 @@ flowchart TB
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
-| Keep evidence of CI hangs | ○ next | When the clean-machine job fails, it uploads the engine log folder, and the engine runs with a hang dump, so a hang like the docker run that once stuck for 35 minutes leaves something to read. |
-| Clean up the whole repo | ○ next | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-**windows-ci**
-
-- `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs
-- `ci-cleanup-repo`: Clean up the whole repo
-
 **linux-ci**
 
 - `engine-linux-postgres`: Postgres fails on the Linux engine
@@ -200,6 +193,13 @@ Generated on 2026-12-01.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
+<details><summary><b>Dec 2026</b>: 2 done</summary>
+
+- `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
+- `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
+
+</details>
+
 <details><summary><b>Nov 2026</b>: 13 done</summary>
 
 - `ci-linux-distro-matrix`: Linux distributions tested (✔ done · unrated). CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency.
@@ -244,5 +244,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
 - [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 6 nodes (4 done, 2 next)
+- [ci - ci](roadmap/tracks/ci.md): 6 nodes (6 done)
 <!-- END GENERATED: tracks -->

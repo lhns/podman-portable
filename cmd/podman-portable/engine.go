@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -126,4 +127,74 @@ func tailLines(path string, n int) []string {
 		}
 	}
 	return ring
+}
+
+func cmdStart(home string, o *options) (int, error) {
+	in := newInstance(home)
+	// One engine per user (see userLockFor).
+	release, err := userLockFor(in)
+	if err != nil {
+		return 1, err
+	}
+	defer release()
+	if s := in.running(); s != nil {
+		return startOrAttach(home, in, s, o)
+	}
+	return startEngine(home, in, o)
+}
+
+func cmdStop(home string) (int, error) {
+	in := newInstance(home)
+	s := in.running()
+	if s == nil {
+		fmt.Printf("podman-portable: %s not running\n", in.name)
+		os.Remove(in.path("engine.json"))
+		return 0, nil
+	}
+	stopEngine(in, s)
+	fmt.Printf("podman-portable: %s stopped\n", in.name)
+	return 0, nil
+}
+
+func cmdUninstall(home string, o *options) (int, error) {
+	if newInstance(home).running() != nil {
+		return 1, fmt.Errorf("the engine is running; stop it first (podman-portable stop)")
+	}
+	removeInstalled(home)
+	es, _ := os.ReadDir(home)
+	for _, e := range es {
+		if e.Name() == "bin" {
+			os.Remove(filepath.Join(home, "bin"))
+			continue
+		}
+		if e.Name() == "instances" || e.Name() == "unpack.lock" {
+			continue
+		}
+		fmt.Println("removing", filepath.Join(home, e.Name()))
+		if err := removeAll(filepath.Join(home, e.Name())); err != nil {
+			return 1, err
+		}
+	}
+	if o.purge {
+		fmt.Println("removing", filepath.Join(home, "instances"))
+		if err := removeAll(filepath.Join(home, "instances")); err != nil {
+			return 1, err
+		}
+		os.RemoveAll(home)
+	} else {
+		fmt.Println("kept the data folder (images, containers, volumes) in", filepath.Join(home, "instances"), "; --purge-data deletes it")
+	}
+	fmt.Println(selfHint)
+	return 0, nil
+}
+
+// runBounded runs a runsc control command (kill, delete) and kills it after 30 s: such a call talks to the sandbox over its
+// control channel, and a stalled channel must not hang stop for good.
+func runBounded(c *exec.Cmd) error {
+	if err := c.Start(); err != nil {
+		return err
+	}
+	t := time.AfterFunc(30*time.Second, func() { c.Process.Kill() })
+	defer t.Stop()
+	return c.Wait()
 }

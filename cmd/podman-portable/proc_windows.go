@@ -54,9 +54,23 @@ func killTree(pid int) {
 	exec.Command("taskkill", "/PID", strconv.Itoa(pid), "/T", "/F").Run()
 }
 
-// restrictToUser makes dir accessible to the current user only (the engine's unix socket lives there).
-func restrictToUser(dir, user string) error {
-	return exec.Command("icacls", dir, "/inheritance:r", "/grant:r", user+":(OI)(CI)F", "/Q").Run()
+// restrictToUser makes dir accessible to the current user only (the engine's unix socket lives there). The user is named by
+// the SID of this process's token: %USERNAME% can be changed, and on a domain machine it can name a local account instead.
+func restrictToUser(dir string) error {
+	sid, err := currentSID()
+	if err != nil {
+		return err
+	}
+	return exec.Command("icacls", dir, "/inheritance:r", "/grant:r", "*"+sid+":(OI)(CI)F", "/Q").Run()
+}
+
+// currentSID is the SID of the user this process runs as.
+func currentSID() (string, error) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String(), nil
 }
 
 // lockFile takes an exclusive lock on path (created if missing), waiting up to wait; the lock ends with release or the process.
@@ -86,12 +100,11 @@ func lockFile(path string, wait time.Duration) (release func(), err error) {
 
 // userLock takes the per-user named mutex of the engine (any copy of the exe, any session of the user) and waits up to wait.
 func userLock(wait time.Duration) (release func(), err error) {
-	tok := windows.GetCurrentProcessToken()
-	u, err := tok.GetTokenUser()
+	sid, err := currentSID()
 	if err != nil {
 		return nil, err
 	}
-	name, err := windows.UTF16PtrFromString(`Global\podman-portable-` + u.User.Sid.String())
+	name, err := windows.UTF16PtrFromString(`Global\podman-portable-` + sid)
 	if err != nil {
 		return nil, err
 	}
@@ -107,9 +120,9 @@ func userLock(wait time.Duration) (release func(), err error) {
 	return func() { windows.ReleaseMutex(h); windows.CloseHandle(h) }, nil
 }
 
-// pipeExists reports whether the named pipe \.\pipe\name exists.
+// pipeExists reports whether the named pipe \\.\pipe\name exists.
 func pipeExists(name string) bool {
-	p, err := windows.UTF16PtrFromString(`\.\pipe\` + name)
+	p, err := windows.UTF16PtrFromString(`\\.\pipe\` + name)
 	if err != nil {
 		return false
 	}
@@ -133,6 +146,12 @@ func homeDir() (string, error) {
 	}
 	return filepath.Join(base, "podman-portable"), nil
 }
+
+// removeAll deletes a tree (Linux needs more for trees the sandbox made read-only).
+func removeAll(path string) error { return os.RemoveAll(path) }
+
+// selfHint ends uninstall: what is left for the user to delete.
+const selfHint = "delete podman-portable.exe (or the folder of the zip) yourself; it cannot remove what it runs from"
 
 // hiddenCommand: Windows has none.
 func hiddenCommand(string, []string) (int, bool) { return 0, false }

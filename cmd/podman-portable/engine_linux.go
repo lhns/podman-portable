@@ -116,25 +116,8 @@ func natDNS() string {
 	return pickNameserver(readNameservers("/etc/resolv.conf"), readNameservers("/run/systemd/resolve/resolv.conf"))
 }
 
-func cmdStart(home string, o *options) (int, error) {
-	in := newInstance(home)
-	if err := os.MkdirAll(in.data, 0o700); err != nil {
-		return 1, err
-	}
-	// One engine per user: a flock serializes starts from any copy of the launcher; the supervisor holds engine.lock while
-	// the engine lives, which is the real guard (a pid file alone can be stale).
-	release, err := userLock(in.data, 15*time.Minute)
-	if err != nil {
-		return 1, err
-	}
-	defer release()
-	if s := in.running(); s != nil {
-		return startOrAttach(home, in, s, o)
-	}
-	return startEngine(home, in, o)
-}
-
-// userLockFor takes the per-user lock (the upgrade command holds it for the whole stop and start).
+// userLockFor takes the per-user lock: a flock serializes starts from any copy of the launcher; the supervisor holds
+// engine.lock while the engine lives, which is the real guard (a pid file alone can be stale).
 func userLockFor(in *instance) (func(), error) {
 	if err := os.MkdirAll(in.data, 0o700); err != nil {
 		return nil, err
@@ -279,26 +262,13 @@ func runscCmd(s *engineState, args ...string) *exec.Cmd {
 }
 
 func hardKill(s *engineState) {
-	runscCmd(s, "kill", s.ID, "KILL").Run()
+	runBounded(runscCmd(s, "kill", s.ID, "KILL"))
 	time.Sleep(2 * time.Second)
-	runscCmd(s, "delete", "--force", s.ID).Run()
+	runBounded(runscCmd(s, "delete", "--force", s.ID))
 }
 
 // stopEngine ends the engine with the runsc and flags recorded in its state (whatever version this launcher is).
 func stopEngine(in *instance, s *engineState) { terminate(in, s) }
-
-func cmdStop(home string) (int, error) {
-	in := newInstance(home)
-	s := in.running()
-	if s == nil {
-		fmt.Printf("podman-portable: %s not running\n", in.name)
-		os.Remove(in.path("engine.json"))
-		return 0, nil
-	}
-	stopEngine(in, s)
-	fmt.Printf("podman-portable: %s stopped\n", in.name)
-	return 0, nil
-}
 
 func cmdStatus(home string) (int, error) {
 	in := newInstance(home)
@@ -315,37 +285,8 @@ func cmdStatus(home string) (int, error) {
 	return 0, nil
 }
 
-func cmdUninstall(home string, o *options) (int, error) {
-	if newInstance(home).running() != nil {
-		return 1, fmt.Errorf("the engine is running; stop it first (podman-portable stop)")
-	}
-	removeInstalled(home)
-	es, _ := os.ReadDir(home)
-	for _, e := range es {
-		if e.Name() == "bin" {
-			os.Remove(filepath.Join(home, "bin"))
-			continue
-		}
-		if e.Name() == "instances" || e.Name() == "unpack.lock" {
-			continue
-		}
-		fmt.Println("removing", filepath.Join(home, e.Name()))
-		if err := removeAll(filepath.Join(home, e.Name())); err != nil {
-			return 1, err
-		}
-	}
-	if o.purge {
-		fmt.Println("removing", filepath.Join(home, "instances"))
-		if err := removeAll(filepath.Join(home, "instances")); err != nil {
-			return 1, err
-		}
-		os.RemoveAll(home)
-	} else {
-		fmt.Println("kept the data folder (images, containers, volumes) in", filepath.Join(home, "instances"), "; --purge-data deletes it")
-	}
-	fmt.Println("delete the podman-portable binary yourself; it cannot remove what it runs from")
-	return 0, nil
-}
+// selfHint ends uninstall: what is left for the user to delete.
+const selfHint = "delete the podman-portable binary yourself; it cannot remove what it runs from"
 
 func hiddenCommand(cmd string, args []string) (int, bool) {
 	if cmd != "__serve" || len(args) != 1 {
@@ -382,7 +323,7 @@ func serve(cfgPath string) int {
 	}
 	defer os.Remove(filepath.Join(data, "engine.json"))
 	// Leftovers of a sandbox that was killed hard would make `run` fail on the same id.
-	runscCmd(&s, "delete", "--force", s.ID).Run()
+	runBounded(runscCmd(&s, "delete", "--force", s.ID))
 
 	if err := os.MkdirAll(filepath.Dir(s.Sock), 0o700); err != nil {
 		logf("%v", err)
@@ -425,7 +366,7 @@ func serve(cfgPath string) int {
 	case <-sig:
 		// SIGTERM reaches Podman through the sandbox's control channel, so it closes its store before the sandbox ends.
 		logf("stopping: SIGTERM to the engine")
-		runscCmd(&s, "kill", s.ID, "TERM").Run()
+		runBounded(runscCmd(&s, "kill", s.ID, "TERM"))
 		select {
 		case err := <-done:
 			logf("runsc exited: %v", err)
@@ -437,7 +378,7 @@ func serve(cfgPath string) int {
 		}
 	}
 	l.Close()
-	runscCmd(&s, "delete", "--force", s.ID).Run()
+	runBounded(runscCmd(&s, "delete", "--force", s.ID))
 	return 0
 }
 
