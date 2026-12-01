@@ -13,8 +13,8 @@ flowchart TB
     ci_own_tech_tree{{"✔ This repo keeps its<br/>own tree"}}
     ci_app_check["✔ App check in CI"]
     ci_gaps["✔ CI gaps closed"]
-    ci_clean_machine_hang_evidence["○ Keep evidence of CI<br/>hangs"]
-    ci_cleanup_repo["○ Clean up the whole<br/>repo"]
+    ci_clean_machine_hang_evidence["✔ Keep evidence of CI<br/>hangs"]
+    ci_cleanup_repo["✔ Clean up the whole<br/>repo"]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
@@ -36,9 +36,8 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix,ci_app_check,ci_gaps unrated
+    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo unrated
     class ci_own_tech_tree decided
-    class ci_clean_machine_hang_evidence,ci_cleanup_repo next
 ```
 <!-- END GENERATED: track-ci -->
 
@@ -51,8 +50,8 @@ flowchart TB
 | `ci-own-tech-tree` | This repo keeps its own tree | owner-decision | owner | done | n/a | 2026-11-29 | 2026-11-29 |  |  |  |  | docs/adr/0007-own-tech-tree.md |
 | `ci-app-check` | App check in CI | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | ci-linux-distro-matrix |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46278531616 |
 | `ci-gaps` | CI gaps closed | feature | windows-ci | done | unrated | 2026-11-30 | 2026-11-30 | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46489872014 |
-| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs | tooling | windows-ci | next | unrated | 2026-12-01 |  |  |  |  |  |  |
-| `ci-cleanup-repo` | Clean up the whole repo | tooling | windows-ci | next | unrated | 2026-12-01 |  |  |  |  |  |  |
+| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46664594797; https://github.com/lhns/podman-portable/actions/runs/46668482610 |
+| `ci-cleanup-repo` | Clean up the whole repo | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46668482610; https://github.com/lhns/podman-portable/actions/runs/46668509636; https://github.com/lhns/podman-portable/actions/runs/46663067704 |
 
 ### Details per node
 
@@ -62,8 +61,8 @@ flowchart TB
 | `ci-own-tech-tree` | This repo keeps its own tree |  |  | A node lives in the repo where its commits land; the check runs in this repo's CI. |  |  |  |  |  |
 | `ci-app-check` | App check in CI |  |  | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. | ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher's podman and print a timing line per step; the Java script is gvisor-windows' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched). |  |  |  |  |
 | `ci-gaps` | CI gaps closed |  |  | Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart. | ci.yml modes default to all three (the dispatch input still narrows it); pin moved to gvisor-windows 672bf65 (ADR 0029/0030 fixes, nat Dump port fix, host-folder watch fix). app-check uses the postgres wire protocol from the existing socket code (PowerShell TcpClient, python3 on Linux), trust auth for the test container. The engine-restart part needs postgres to start, so it does not run on Linux until engine-linux-postgres is fixed. |  |  |  |  |
-| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs |  |  | When the clean-machine job fails, it uploads the engine log folder, and the engine runs with a hang dump, so a hang like the docker run that once stuck for 35 minutes leaves something to read. | Run 46514590915 attempt 1: docker run --rm alpine echo ok (clean-machine-test.ps1 line 155) did not return, no engine log was kept. Tracked as platform-docker-run-hang-clean-machine in the gvisor-windows tree; not the control-pipe hang fixed there (results 3e). |  |  |  |  |
-| `ci-cleanup-repo` | Clean up the whole repo |  |  | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. | Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. |  |  |  |  |
+| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs |  |  | When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s. | ci/collect-engine-logs.ps1 runs as the admin after the test and copies from the left-over profile (C:\Users\ci-std*), so it works when run-as-standard-user killed the script. clean-machine-test.ps1 sets RUNSC_HANG_DUMP=<logs>\runsc-hang-dump.txt:300 (a one-shot timer from runsc start, not hang detection; a passing engine there lives about 100 s). Run 46664594797 was a probe that failed on purpose: artifact logs-clean-machine held the engine logs and an 87 KB runsc-hang-dump.txt. Correction to gvisor-windows results 3e: line 155 (docker.exe run) is the launcher as docker shim, which runs the embedded podman.exe over the unix socket (runsc --unix-forward), not docker.exe over the named pipe; the launcher creates no pipe of its own. Cause of run 46514590915 still open (platform-docker-run-hang-clean-machine in gvisor-windows). |  |  |  |  |
+| `ci-cleanup-repo` | Clean up the whole repo |  |  | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. | Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. Done on branch cleanup: pipeExists looked at \.\pipe\ (a path on the current drive), so the second-engine guard never fired (TestPipeExists red on the old path in 46663067704); the EXTRA checks of acceptance.ps1, go vet and the runsc.exe build could not fail a job; the socket folder ACL now names the token SID instead of %USERNAME%; runsc kill and delete are bounded to 30 s; run-as-standard-user quotes with ArgumentList and lost -Environment; start, stop, uninstall and the test helpers are no longer duplicated. Gates: ci 46668482610 (three modes, Linux matrix, clean-machine) and release dry run 46668509636 (v0.4.1-ci) green. |  |  |  |  |
 
 ### Folded items per node
 
