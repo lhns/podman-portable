@@ -10,11 +10,8 @@
 param([Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Old, [string]$OldVersion = 'v0.4.0')
 $ErrorActionPreference = 'Continue'
 $img = 'mirror.gcr.io/library/alpine:3.20'
-$script:failed = $false
-function Fail([string]$m) { Write-Host "upgrade: FAIL: $m"; $script:failed = $true }
-function Step([string]$m) { Write-Host "upgrade: --- $m" }
-function Pp([string]$exe, [string[]]$a) { $o = (& $exe @a 2>&1 | Out-String); Write-Host $o.TrimEnd(); $o }
-function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' }) }
+$script:Tag = 'upgrade'
+. "$PSScriptRoot\common.ps1"
 
 # v0.4.0 has no --version; the old version is named by the caller.
 $oldv = $OldVersion; $newv = (& $New --version | Out-String).Trim()

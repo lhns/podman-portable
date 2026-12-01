@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   One side of the two-user isolation test (ci/isolation-run.ps1), run as a fresh standard user.
@@ -11,10 +12,9 @@
 param([Parameter(Mandatory)][ValidateSet('A', 'B')][string]$Role, [Parameter(Mandatory)][string]$Exe,
       [Parameter(Mandatory)][string]$Docker, [Parameter(Mandatory)][string]$Dir)
 $ErrorActionPreference = 'Continue'
-$script:failed = $false
-function Fail([string]$m) { Write-Host "isolation[$Role]: FAIL: $m"; $script:failed = $true }
-function Ok([string]$m) { Write-Host "isolation[$Role]: ok: $m" }
-function Step([string]$m) { Write-Host "isolation[$Role]: --- $m" }
+$script:Tag = "isolation[$Role]"
+. "$PSScriptRoot\common.ps1"
+function Ok([string]$m) { Write-Host "${script:Tag}: ok: $m" }
 function Wait-For([string]$path, [int]$sec) {
   $end = [DateTime]::UtcNow.AddSeconds($sec)
   while (-not (Test-Path $path)) { if ([DateTime]::UtcNow -gt $end) { return $false }; Start-Sleep 2 }
@@ -60,7 +60,7 @@ try {
     Write-Host "isolation[B]: A is $($a.user): pipe $($a.pipe), socket $($a.sock), data $($a.data)"
     if ($a.pipe -eq $me.pipe) { Fail "A and B share the pipe name $($me.pipe)" } else { Ok "separate pipes: $($a.pipe) and $($me.pipe)" }
     if ($a.data -eq $me.data) { Fail 'A and B share the data folder' } else { Ok 'separate data folders' }
-    $engines = @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | Where-Object { $_.CommandLine -match 'podman-portable-default' -and $_.CommandLine -match ' run ' })
+    $engines = Engines
     if ($engines.Count -ne 2) { Fail "$($engines.Count) engines on the machine, want 2 (one per user)" } else { Ok 'two engines run side by side' }
 
     Step "B's pipe client cannot open A's pipe"
