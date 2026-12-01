@@ -16,25 +16,8 @@ func printConnect(i *instance, s *engineState) {
 	fmt.Printf("  data:    %s\n", i.data)
 }
 
-func cmdStart(home string, o *options) (int, error) {
-	in := newInstance(home)
-	if err := os.MkdirAll(in.data, 0o755); err != nil {
-		return 1, err
-	}
-	// One engine per user: a per-user mutex serializes starts from any copy of the exe; a second start waits, then finds the
-	// engine running and only reports it. The pipe is the last guard (an engine whose state file is gone).
-	release, err := userLock(15 * time.Minute)
-	if err != nil {
-		return 1, err
-	}
-	defer release()
-	if s := in.running(); s != nil {
-		return startOrAttach(home, in, s, o)
-	}
-	return startEngine(home, in, o)
-}
-
-// userLockFor takes the per-user lock (the upgrade command holds it for the whole stop and start).
+// userLockFor takes the per-user lock: a per-user mutex serializes starts from any copy of the exe; a second start waits, then
+// finds the engine running and only reports it. The pipe is the last guard (an engine whose state file is gone).
 func userLockFor(in *instance) (func(), error) {
 	if err := os.MkdirAll(in.data, 0o755); err != nil {
 		return nil, err
@@ -47,7 +30,7 @@ func userLockFor(in *instance) (func(), error) {
 func startEngine(home string, in *instance, o *options) (int, error) {
 	var err error
 	if pipeExists(in.pipe) {
-		return 1, fmt.Errorf(`the pipe \.\pipe\%s exists but no engine is recorded in %s; end the runsc.exe process of this user, then start again`, in.pipe, in.data)
+		return 1, fmt.Errorf(`the pipe \\.\pipe\%s exists but no engine is recorded in %s; end the runsc.exe process of this user, then start again`, in.pipe, in.data)
 	}
 	driverFile := in.path("driver")
 	if b, err := os.ReadFile(driverFile); err == nil && strings.TrimSpace(string(b)) != o.driver {
@@ -89,7 +72,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	}
 	// The socket for the podman client lives in a folder only this user can enter.
 	os.Remove(in.sock)
-	if err := restrictToUser(sockDir, os.Getenv("USERNAME")); err != nil {
+	if err := restrictToUser(sockDir); err != nil {
 		return 1, fmt.Errorf("restrict %s to the current user: %w", sockDir, err)
 	}
 	var extra []string
@@ -137,26 +120,14 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 		}
 	}
 	killTree(st.PID)
+	waitExit(st.PID, 30*time.Second) // an upgrade starts the old engine next, which needs the pipe gone
 	return 1, fmt.Errorf("the engine did not answer within %d s; see %s", o.timeout, logs)
-}
-
-func cmdStop(home string) (int, error) {
-	in := newInstance(home)
-	s := in.running()
-	if s == nil {
-		fmt.Printf("podman-portable: %s not running\n", in.name)
-		os.Remove(in.path("engine.json"))
-		return 0, nil
-	}
-	stopEngine(in, s)
-	fmt.Printf("podman-portable: %s stopped\n", in.name)
-	return 0, nil
 }
 
 // stopEngine ends the engine with the runsc recorded in its state (the one that started it, whatever version this exe is).
 func stopEngine(in *instance, s *engineState) {
 	// SIGTERM first (runsc kill reaches init through the sandbox's control pipe), so podman closes its store; a hard kill is the fallback.
-	exec.Command(s.Runsc, "kill", s.ID, "TERM").Run()
+	runBounded(exec.Command(s.Runsc, "kill", s.ID, "TERM"))
 	if !waitExit(s.PID, 60*time.Second) {
 		fmt.Println("podman-portable: no exit 60 s after SIGTERM, killing")
 		killTree(s.PID)
@@ -177,37 +148,5 @@ func cmdStatus(home string) (int, error) {
 		fmt.Printf("  note: this exe is version %s; to upgrade: podman-portable upgrade\n", version)
 	}
 	printConnect(in, s)
-	return 0, nil
-}
-
-func cmdUninstall(home string, o *options) (int, error) {
-	if newInstance(home).running() != nil {
-		return 1, fmt.Errorf("the engine is running; stop it first (podman-portable stop)")
-	}
-	removeInstalled(home)
-	es, _ := os.ReadDir(home)
-	for _, e := range es {
-		if e.Name() == "bin" {
-			os.Remove(filepath.Join(home, "bin"))
-			continue
-		}
-		if e.Name() == "instances" || e.Name() == "unpack.lock" {
-			continue
-		}
-		fmt.Println("removing", filepath.Join(home, e.Name()))
-		if err := os.RemoveAll(filepath.Join(home, e.Name())); err != nil {
-			return 1, err
-		}
-	}
-	if o.purge {
-		fmt.Println("removing", filepath.Join(home, "instances"))
-		if err := os.RemoveAll(filepath.Join(home, "instances")); err != nil {
-			return 1, err
-		}
-		os.RemoveAll(home)
-	} else {
-		fmt.Println("kept the data folder (images, containers, volumes) in", filepath.Join(home, "instances"), "; --purge-data deletes it")
-	}
-	fmt.Println("delete podman-portable.exe (or the folder of the zip) yourself; it cannot remove what it runs from")
 	return 0, nil
 }
