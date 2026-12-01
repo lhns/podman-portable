@@ -34,7 +34,7 @@ Download `podman-portable-windows-amd64.exe` from the [releases](../../releases)
     $env:DOCKER_HOST = 'npipe:////./pipe/podman-<user>-default'
     docker run --rm alpine echo ok
 
-Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.
+Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`, and `C:...` paths from `docker compose` reach it too; a `podman` or `docker` call that starts the engine uses the share of the last `start`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.
 
 All your containers run in one sandbox, which behaves like Linux Podman: they share networks, pods, volumes and the image store. `podman system connection list` shows it. There is one engine per Windows user; a second `start`, from this exe or any other copy, attaches to the running engine and says so. A newer exe meeting an older running engine upgrades it when no container runs (see [Upgrading](#upgrading)).
 
@@ -126,7 +126,7 @@ Things to know:
 The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest (`engine/IMAGE`); the root keeps only the files Podman needs from that image, about 215 MB instead of 656 MB, and Podman's own files are the image's ([ADR 0008](docs/adr/0008-minimal-engine-root.md)). It differs from a `podman system service` run as root on Linux in these settings, each a property of the missing Linux host and not a change to Podman:
 
 - storage driver `overlay` on the Sentry's overlay (`vfs` selectable), storage on a Windows folder so images and volumes survive restarts;
-- published ports through the windows-nat gateway (a `podman-machine` marker file and `gateway.containers.internal` in the image);
+- published ports through the windows-nat gateway, and Windows bind paths from `docker compose` translated by the API server (a `podman-machine` marker file of type `hyperv` and `gateway.containers.internal` in the image, [ADR 0010](docs/adr/0010-engine-translates-windows-bind-paths.md));
 - the engine listens on TCP 8888 inside the sandbox and runsc relays it to the pipe and a unix socket, both for the current user only;
 - `containers.conf` and `storage.conf` for a sandbox without systemd or cgroup controllers (cgroupfs manager, cgroups disabled, file events, k8s-file logs, crun);
 - the mounts of a container runtime in the spec (proc, sysfs, cgroup2, devpts, tmpfs for `/dev`, `/dev/shm`, `/run`, `/tmp`, `/var/tmp`, device nodes), `/etc/resolv.conf` with the virtual DNS of the NAT, all capabilities;

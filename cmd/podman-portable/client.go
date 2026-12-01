@@ -50,15 +50,12 @@ func runClient(tool string, args []string) int {
 	}
 	if s == nil {
 		fmt.Fprintln(os.Stderr, "podman-portable: starting the engine")
-		driver := "overlay"
-		if b, err := os.ReadFile(in.path("driver")); err == nil && strings.TrimSpace(string(b)) != "" {
-			driver = strings.TrimSpace(string(b))
-		}
+		o := autoStartOptions(in)
 		saved := os.Stdout
 		if null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 			os.Stdout = null
 		}
-		rc, err := cmdStart(home, &options{driver: driver, timeout: 300})
+		rc, err := cmdStart(home, o)
 		os.Stdout = saved
 		if err != nil {
 			return fail(err)
@@ -90,6 +87,30 @@ func runClient(tool string, args []string) int {
 	env = setenv(env, "PODMAN_COMPOSE_PROVIDER", provider)
 	env = setenv(env, "PODMAN_COMPOSE_WARNING_LOGS", "false")
 	return execClient(path, "podman", args, env)
+}
+
+// autoStartOptions are those of the engine's last start: its storage driver and its share, so that a client call after a stop
+// or a reboot starts the engine the user started (a compose file's bind mounts need the share). A share folder that is gone
+// is left out with a note.
+func autoStartOptions(in *instance) *options {
+	o := &options{driver: "overlay", timeout: 300}
+	if d := in.setting("driver"); d != "" {
+		o.driver = d
+	}
+	if sh := in.setting("share"); sh != "" {
+		if st, err := os.Stat(sh); err == nil && st.IsDir() {
+			o.share = sh
+		} else {
+			fmt.Fprintf(os.Stderr, "podman-portable: %s, the share of the last start, is not a folder any more; starting without a share\n", sh)
+		}
+	}
+	return o
+}
+
+// setting is the trimmed content of a one-line file in the data folder that start records (driver, share); "" when absent.
+func (i *instance) setting(name string) string {
+	b, _ := os.ReadFile(i.path(name))
+	return strings.TrimSpace(string(b))
 }
 
 // copyFile copies src to dst through a temporary file, so a running dst is replaced or the copy fails as a whole.

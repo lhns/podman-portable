@@ -61,6 +61,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 			return 1, fmt.Errorf("--share %s is not a folder", share)
 		}
 	}
+	os.WriteFile(in.path("share"), []byte(share), 0o644) // for the next auto-start (autoStartOptions)
 	spec := o.spec
 	if spec == nil {
 		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.driver), "", " "); err != nil {
