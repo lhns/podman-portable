@@ -296,3 +296,39 @@
   - https://github.com/lhns/podman-portable/actions/runs/46277519744
   plain: On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal.
   notes: 'Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet.'
+- id: ci-clean-machine-hang-evidence
+  title: Keep evidence of CI hangs
+  track: ci
+  kind: tooling
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: ''
+  folded: []
+  overview: false
+  evidence: []
+  plain: When the clean-machine job fails, it uploads the engine log folder, and the engine runs with a hang dump, so a hang like the docker run that once stuck for 35 minutes leaves something to read.
+  notes: 'Run 46514590915 attempt 1: docker run --rm alpine echo ok (clean-machine-test.ps1 line 155) did not return, no engine log was kept. Tracked as platform-docker-run-hang-clean-machine in the gvisor-windows tree; not the control-pipe hang fixed there (results 3e).'
+- id: ci-cleanup-repo
+  title: Clean up the whole repo
+  track: ci
+  kind: tooling
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: ''
+  folded: []
+  overview: false
+  evidence: []
+  plain: 'A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.'
+  notes: 'Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release.'
