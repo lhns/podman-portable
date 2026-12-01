@@ -122,7 +122,7 @@ func userLock(wait time.Duration) (release func(), err error) {
 
 // pipeExists reports whether the named pipe \\.\pipe\name exists.
 func pipeExists(name string) bool {
-	p, err := windows.UTF16PtrFromString(`\.\pipe\` + name)
+	p, err := windows.UTF16PtrFromString(`\\.\pipe\` + name)
 	if err != nil {
 		return false
 	}
