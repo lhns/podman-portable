@@ -17,19 +17,23 @@ if (Pull $img) {
       $o = & $podman run --rm @base $img python /tools/sqlw.py init $db $mode 2>&1 | Out-String
       if ($LASTEXITCODE -ne 0) { Check $cn $false "init exit ${LASTEXITCODE}: $($o.Trim())"; return }
       $t = Get-Date
-      foreach ($w in 'A', 'B') {
-        & $podman run -d --name "wl-sqlw-$($w.ToLower())" @base $img python /tools/sqlw.py write $db $mode $n $w *> $null
+      # Foreground runs in jobs: the output comes back through the client, not through podman logs.
+      $jobs = foreach ($w in 'A', 'B') {
+        Start-Job { param($p, $a) & $p @a 2>&1; "EXIT $LASTEXITCODE" } -ArgumentList $podman, (@('run', '--rm', '--name', "wl-sqlw-$($w.ToLower())") + $base + @($img, 'python', '/tools/sqlw.py', 'write', $db, $mode, "$n", $w))
       }
-      $rc = foreach ($c in $names) { (& $podman wait $c 2>&1 | Out-String).Trim() }
+      $null = Wait-Job $jobs -Timeout 600
+      $outs = foreach ($j in $jobs) { @(Receive-Job $j -Keep) -join ' ' }
+      $rc = foreach ($o in $outs) { if ($o -match 'EXIT (\d+)') { $Matches[1] } else { 'timeout' } }
+      $jobs | Stop-Job; $jobs | Remove-Job -Force
       $secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
-      $logs = @(foreach ($c in $names) { (& $podman logs $c 2>&1 | Out-String).Trim() }) -join ' / '
+      $logs = $outs -join ' / '
       Log "sqlite $name writers: $logs"
       $chk = & $podman run --rm @base $img python /tools/sqlw.py check $db $mode 2>&1 | Out-String
       $count = if ($chk -match 'COUNT (\d+)') { [int]$Matches[1] } else { -1 }
       $integ = if ($chk -match 'INTEGRITY (\S+)') { $Matches[1] } else { '?' }
       $ok = (($rc -join '') -eq '00') -and $count -eq (2 * $n) -and $integ -eq 'ok'
       $err = if ($logs -match 'first_error (\S[^/]*)') { $Matches[1].Trim() } else { '-' }
-      Check $cn $ok "exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; first error: $err"
+      Check $cn $ok "exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; first error: $err; writers: $($logs.Substring(0, [math]::Min(300, $logs.Length)))"
     } finally { & $podman rm -f @names *> $null }
   }
   Test-TwoWriters 'sqlite-delete-two-writers' 'delete' 'DELETE' "$ShareGuest/sqlite"

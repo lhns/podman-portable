@@ -37,13 +37,30 @@ if (Pull $img) {
     Skip 'windows-view-of-bin-tsc' "LinkType=[$($i.LinkType)] Target=[$($i.Target)] Length=$($i.Length) Attributes=$($i.Attributes)"
   } catch { Skip 'windows-view-of-bin-tsc' "Get-Item failed: $_" }
 
+  # --- do the logs of a detached container work? (the watchers read the log of a running container)
+  $lc = 'wl-logprobe'
+  try {
+    & $podman rm -f $lc *> $null
+    & $podman run -d --name $lc $img sh -c 'echo hello-from-detached; sleep 30' *> $null
+    Start-Sleep 5
+    $l1 = (& $podman logs $lc 2>&1 | Out-String).Trim()
+    & $podman rm -f $lc *> $null
+    & $podman run -d --name $lc --log-driver=json-file $img sh -c 'echo hello-from-detached; sleep 30' *> $null
+    Start-Sleep 5
+    $l2 = (& $podman logs $lc 2>&1 | Out-String).Trim()
+    Check 'detached-container-logs' ($l1 -match 'hello-from-detached') "podman logs of a running detached container (default k8s-file driver): [$l1]; with --log-driver=json-file: [$l2]"
+  } finally { & $podman rm -f $lc *> $null }
+
   # --- watchers
   $w = 'wl-watch'
+  $wj = $null
   try {
     & $podman rm -f $w *> $null
-    & $podman run -d --name $w @mount -w /app $img sh /app/watchers/start.sh *> $null
-    $ready = Wait-Until 90 { $l = & $podman logs $w 2>&1 | Out-String; ($l -match 'READY native') -and ($l -match 'READY poll') -and ($l -match 'RUN marker=initial') }
-    $log0 = & $podman logs $w 2>&1 | Out-String
+    # Foreground in a job: the client's attach delivers the output (see the logs probe above).
+    $wj = Start-Job { param($p, $a) & $p @a 2>&1 } -ArgumentList $podman, (@('run', '--name', $w) + $mount + @('-w', '/app', $img, 'sh', '/app/watchers/start.sh'))
+    function Get-WLog { @(Receive-Job $wj -Keep) -join "`n" }
+    $ready = Wait-Until 90 { $l = Get-WLog; ($l -match 'READY native') -and ($l -match 'READY poll') -and ($l -match 'RUN marker=initial') }
+    $log0 = Get-WLog
     Log "watchers ready=$ready"
     if (-not $ready) { Check 'watchers-start' $false (($log0 -split "`n" | Select-Object -Last 6) -join ' / ') }
     else {
@@ -51,13 +68,13 @@ if (Pull $img) {
       $src = if ($true) { "$app\src\index.js" }
       # One edit round: $edit does the write, then each watcher gets up to 15 s; returns latency in s per watcher or $null.
       function Test-Watchers([string]$marker, [scriptblock]$edit) {
-        $before = & $podman logs $w 2>&1 | Out-String
+        $before = Get-WLog
         $cn = [regex]::Matches($before, 'EVT native').Count; $cp = [regex]::Matches($before, 'EVT poll').Count
         $t0 = Get-Date
         & $edit
         $lat = @{ node = $null; native = $null; poll = $null }
         while (((Get-Date) - $t0).TotalSeconds -lt 15 -and ($lat.Values | Where-Object { $null -eq $_ }).Count -gt 0) {
-          $l = & $podman logs $w 2>&1 | Out-String
+          $l = Get-WLog
           $s = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
           if ($null -eq $lat.node -and $l -match "RUN marker=$marker") { $lat.node = $s }
           if ($null -eq $lat.native -and [regex]::Matches($l, 'EVT native').Count -gt $cn) { $lat.native = $s }
@@ -81,7 +98,7 @@ if (Pull $img) {
       Check 'watch-native-sees-container-edit' (($null -ne $lat2.node) -and ($null -ne $lat2.native)) "node --watch $(Fmt $lat2.node); chokidar native $(Fmt $lat2.native); polling $(Fmt $lat2.poll)"
     }
   } finally {
-    & $podman logs $w 2>&1 | Set-Content "$Out\node-watchers.log"
+    if ($wj) { @(Receive-Job $wj -Keep) | Set-Content "$Out\node-watchers.log"; Stop-Job $wj; Remove-Job $wj -Force }
     & $podman rm -f $w *> $null
   }
 }
