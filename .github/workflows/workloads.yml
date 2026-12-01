@@ -1,0 +1,189 @@
+# Real workloads against the engine (not a release gate): one job per workload and mode, scripts in ci/workloads/<name>/.
+# Each job starts the single exe as a fresh standard user, like ci.yml's acceptance job, and writes WL result lines.
+name: workloads
+on:
+  workflow_dispatch:
+    inputs:
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu (or all)', default: 'all'}
+      modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
+      exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
+      soak_minutes: {description: 'length of the soak workload', default: '90'}
+  # Until this file is on main, a push to the workloads branch runs the selection in ci/workloads/select.json.
+  push:
+    branches: [workloads]
+    paths: [ci/workloads/select.json]
+env:
+  PODMAN_VERSION: "6.2.0"
+  DOCKER_VERSION: "27.3.1"
+  COMPOSE_VERSION: "2.29.7"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      exe_run: ${{ steps.p.outputs.exe_run }}
+      soak_minutes: ${{ steps.p.outputs.soak_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          WORKLOADS: ${{ inputs.workloads }}
+          MODES: ${{ inputs.modes }}
+          EXE_RUN: ${{ inputs.exe_run }}
+          SOAK: ${{ inputs.soak_minutes }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
+          if os.environ['EVENT'] == 'push':
+              sel = json.load(open('ci/workloads/select.json'))
+          allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu']
+          w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
+          bad = [x for x in w if x not in allw]
+          if bad: raise SystemExit(f'unknown workloads {bad}')
+          modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
+          # Per-mode overrides from select.json: {"soak_minutes_by_mode": {"rewrite": 20}}.
+          by = sel.get('soak_minutes_by_mode', {})
+          m = [{'workload': x, 'mode': y, 'soak': str(by.get(y, sel.get('soak_minutes') or '90'))} for x in w for y in modes]
+          print('matrix=' + json.dumps(m))
+          print('exe_run=' + str(sel.get('exe_run') or ''))
+          print('soak_minutes=' + str(sel.get('soak_minutes') or '90'))
+          PY
+          cat "$GITHUB_OUTPUT"
+  # The build, as in ci.yml (runsc, image, pack, launcher; the single exe only). Skipped when exe_run names an earlier run.
+  runsc:
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        shell: bash
+        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc.exe
+        shell: pwsh
+        working-directory: gvisor-windows
+        env: {CGO_ENABLED: "0", GOOS: windows}
+        run: |
+          New-Item -ItemType Directory -Force ..\out | Out-Null
+          go build -o ..\out\runsc.exe ./runsc
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
+  image:
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+      - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
+  pack:
+    needs: [runsc, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc, path: runsc}
+      - run: |
+          bash ci/fetch-clients.sh windows clients
+          bash ci/pack.sh runsc/runsc.exe podman.erofs pack clients
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-payload, path: pack/payload, compression-level: 0, retention-days: 1}
+  launcher:
+    needs: pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-payload, path: cmd/podman-portable/assets}
+      - name: Build with the payload embedded (single exe)
+        shell: pwsh
+        working-directory: cmd/podman-portable
+        run: |
+          $v = "dev-$("$env:GITHUB_SHA".Substring(0, 8))"
+          New-Item -ItemType Directory -Force ..\..\out | Out-Null
+          go build -ldflags "-X main.version=$v" -o "..\..\out\podman-portable-$v-windows-amd64.exe" .
+      - uses: actions/upload-artifact@v4
+        with: {name: "podman-portable-windows-amd64.exe", path: out, compression-level: 0, retention-days: 7}
+  workload:
+    name: ${{ matrix.workload }} (${{ matrix.mode }})
+    needs: [plan, launcher]
+    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      # The exe of this run, or of the run named by exe_run (ci's artifact carries the version in its name, ours does not).
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wl\dl'
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Exe and host facts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\wl\bin, C:\wl\out, C:\wl\share | Out-Null
+          Copy-Item (Get-ChildItem C:\wl\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wl\bin\podman-portable.exe
+          & ci/workloads/host-facts.ps1 | Tee-Object C:\wl\out\host.txt
+      # Workload-specific preparation as the runner's admin (toolchains the standard user may only read).
+      - name: Prepare
+        shell: pwsh
+        run: |
+          $p = "ci/workloads/${{ matrix.workload }}/prepare.ps1"
+          if (Test-Path $p) { & $p -Out C:\wl\out -Tools C:\wl\tools; if ($LASTEXITCODE) { exit $LASTEXITCODE } } else { 'nothing to prepare' }
+      - name: Workload as a standard user
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force C:\wl\tools | Out-Null
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-SoakMinutes','${{ matrix.soak }}' `
+            -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share -TimeoutSeconds 9900
+      - name: Verdict
+        shell: pwsh
+        run: python ci/workloads/verdict.py C:\wl\out\results.txt '${{ matrix.workload }}' '${{ matrix.mode }}'
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\wl\out\engine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "wl-${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
+  # The workload x mode table of this run, from every job's results.txt.
+  table:
+    needs: workload
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'wl-*', path: wl}
+      - run: python3 ci/workloads/table.py wl | tee -a "$GITHUB_STEP_SUMMARY"
