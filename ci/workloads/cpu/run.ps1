@@ -5,6 +5,9 @@ if (Pull 'docker.io/library/gcc:14') {
   $o
   $flags = ($o -split "`n" | Where-Object { $_ -match '^GUEST ' }) -join ', '
   Check 'guest-cpuinfo' ($o -match 'GUEST cpus \d+') $flags
+  $guestAvx2 = $o -match 'GUEST avx2 yes'
+  $sigs = ([regex]::Matches($o, 'signals (\d+)') | ForEach-Object { $_.Groups[1].Value }) -join ' '
+  Log "SIGPROF signals handled per binary: $sigs"
   foreach ($b in 'v2', 'v512') {
     if ($o -match "RUN $b exit (\d+)") {
       $rc = [int]$Matches[1]
@@ -34,5 +37,7 @@ if (Pull 'docker.io/library/python:3.12-slim') {
     }
     $d = if ($o -match 'NUMPY dispatch (.*)') { $Matches[1].Trim() } else { '?' }
     Log "numpy dispatch: $d"
+    # CPUID runs natively (not virtualized), so a program can see features /proc/cpuinfo hides; a note, not a failure.
+    if (-not $guestAvx2 -and $d -match 'AVX2') { Skip 'cpuid-vs-cpuinfo' "/proc/cpuinfo hides avx2, CPUID (numpy dispatch: $d) shows it" }
   }
 }

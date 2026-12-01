@@ -1,6 +1,6 @@
 # In gcc:14: what the guest advertises, then binaries built for AVX2 and AVX-512 (a correct sum, or SIGILL = exit 132 when
-# the CPU feature is missing, are both clean; anything else is not). Each runs 16 threads to force context switches, so lost
-# upper register state shows up as a wrong sum.
+# the CPU feature is missing, are both clean; anything else is not). Each runs 16 threads (context switches) under a
+# 0.5 ms SIGPROF timer whose handler clobbers vector registers, so lost upper register state shows up as a wrong sum.
 set -u
 f=$(grep -m1 '^flags' /proc/cpuinfo)
 for x in sse4_2 avx avx2 fma avx512f xsave xsaveopt; do case " $f " in *" $x "*) echo "GUEST $x yes";; *) echo "GUEST $x no";; esac; done
@@ -10,7 +10,20 @@ cat >/tmp/v.c <<'EOF'
 #include <pthread.h>
 #include <stdio.h>
 #include <sched.h>
+#include <signal.h>
+#include <sys/time.h>
 #define N 4096
+static volatile long nsig;
+/* A SIGPROF handler that clobbers vector registers: the signal frame must restore the interrupted thread's full state. */
+static void onprof(int s) {
+  (void)s;
+#ifdef W512
+  volatile __m512d x = _mm512_set1_pd((double)nsig); x = _mm512_mul_pd(x, x);
+#else
+  volatile __m256d x = _mm256_set1_pd((double)nsig); x = _mm256_mul_pd(x, x);
+#endif
+  nsig++;
+}
 static double sums[16];
 static void *work(void *p) {
   long id = (long)p; double acc = 0;
@@ -29,6 +42,9 @@ static void *work(void *p) {
 }
 int main(void) {
   pthread_t t[16];
+  signal(SIGPROF, onprof);
+  struct itimerval it = {{0, 500}, {0, 500}};
+  setitimer(ITIMER_PROF, &it, 0);
   for (long i = 0; i < 16; i++) pthread_create(&t[i], 0, work, (void *)i);
   int bad = 0;
   for (long i = 0; i < 16; i++) {
@@ -41,6 +57,7 @@ int main(void) {
     double want = 0; for (int j = 0; j < N; j += L) want += (double)L * (j + i); want *= 2000;
     if (sums[i] != want) { printf("thread %ld: %.0f want %.0f\n", i, sums[i], want); bad = 1; }
   }
+  printf("signals %ld\n", nsig);
   puts(bad ? "VEC WRONG" : "VEC OK");
   return bad;
 }
