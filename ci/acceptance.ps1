@@ -53,6 +53,13 @@ $j = (& $podman ps -a --format json | Out-String)
 try { $ps = $j | ConvertFrom-Json; $jsonOk = [bool](@($ps) | Where-Object { "$($_.Names)" -match 'jsoncheck' }) } catch { $jsonOk = $false }
 Extra 'ps-format-json' $jsonOk
 & $podman rm -f jsoncheck | Out-Null
+# docker compose hands Windows paths to the engine's Docker API untranslated (the podman client translates its own -v): a
+# long-syntax bind of a folder under the share must reach the container.
+$cb = "$work\share\composebind"; New-Item -ItemType Directory -Force $cb | Out-Null
+[IO.File]::WriteAllText("$cb\x.txt", "bind-ok`n")
+"services:`n  c:`n    image: $pre`n    command: [cat, /m/x.txt]`n    volumes:`n      - {type: bind, source: '$cb', target: /m}`n" | Set-Content "$work\composebind.yaml" -Encoding ascii
+$o = & $docker compose -p accbind -f "$work\composebind.yaml" run --rm -T c 2>&1 | Out-String; $o
+Extra 'compose-bind-windows-path' ($LASTEXITCODE -eq 0 -and $o -match 'bind-ok')
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
 & "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe $pipe -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir $results
@@ -60,6 +67,10 @@ $rc = $LASTEXITCODE
 # App check (Java, postgres, nginx): its output goes to results\app.txt; the workflow requires its APP PASS line.
 $app = & "$PSScriptRoot\app-check.ps1" -Podman $podman -EngineCtl $ctl 2>&1 | Tee-Object -FilePath "$results\app.txt"
 $app
+# A client call starts a stopped engine by itself; it must come up with the share of the last start.
+& $Exe stop
+$o = & $docker run --rm -v "${cb}:/m" $pre cat /m/x.txt 2>&1 | Out-String; $o
+Extra 'autostart-keeps-share' ($LASTEXITCODE -eq 0 -and $o -match 'bind-ok')
 # The engine's logs are collected by the workflow (ci/collect-engine-logs.ps1), also when this script is killed.
 & $Exe stop
 exit $rc

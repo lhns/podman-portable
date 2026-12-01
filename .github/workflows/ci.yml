@@ -335,9 +335,9 @@ jobs:
           Get-Content -Raw C:\ci\std\results\steps.txt
           python ci/steps-table.py C:\ci\std\results\steps.txt "acceptance (${{ matrix.mode }}, ${{ matrix.variant }}, run ${{ matrix.run }})" 10
           if ($LASTEXITCODE) { exit 1 }
-          # The checks of acceptance.ps1 besides the 10 steps (EXTRA lines): all three must be there and pass.
+          # The checks of acceptance.ps1 besides the 10 steps (EXTRA lines): all must be there and pass.
           $extra = Get-Content -Raw C:\ci\std\results\extra.txt; $extra
-          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
+          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json', 'compose-bind-windows-path', 'autostart-keeps-share' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
           if ($missing) { "checks failed: $missing"; exit 1 }
           $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
