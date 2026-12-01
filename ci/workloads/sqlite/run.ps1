@@ -33,7 +33,9 @@ if (Pull $img) {
       $integ = if ($chk -match 'INTEGRITY (\S+)') { $Matches[1] } else { '?' }
       $ok = (($rc -join '') -eq '00') -and $count -eq (2 * $n) -and $integ -eq 'ok'
       $err = if ($logs -match 'first_error (\S[^/]*)') { $Matches[1].Trim() } else { '-' }
-      Check $cn $ok "exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; first error: $err; writers: $($logs.Substring(0, [math]::Min(300, $logs.Length)))"
+      $failed = ([regex]::Matches($logs, 'errors (\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Sum).Sum
+      $lost = (2 * $n) - $failed - $count
+      Check $cn $ok "failed inserts $failed, committed rows missing $lost (a failed insert is a counted BUSY, not data loss); exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; first error: $err; writers: $($logs.Substring(0, [math]::Min(300, $logs.Length)))"
     } finally { & $podman rm -f @names *> $null }
   }
   Test-TwoWriters 'sqlite-delete-two-writers' 'delete' 'DELETE' "$ShareGuest/sqlite"
@@ -42,6 +44,7 @@ if (Pull $img) {
   try {
     & $podman volume create $vol *> $null
     Test-TwoWriters 'sqlite-wal-control-volume' 'wal-control-volume' 'WAL' $vol
+    Test-TwoWriters 'sqlite-delete-control-volume' 'delete-control-volume' 'DELETE' $vol
   } finally { & $podman volume rm -f $vol *> $null }
   # What Windows sees of the files afterwards (the WAL one has been closed by the last connection, so -wal and -shm are usually gone).
   $files = @(Get-ChildItem $dir -Filter 'delete.db*' -ErrorAction SilentlyContinue) + @(Get-ChildItem $dir -Filter 'wal.db*' -ErrorAction SilentlyContinue)

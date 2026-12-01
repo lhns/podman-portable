@@ -37,19 +37,25 @@ if (Pull $img) {
     Skip 'windows-view-of-bin-tsc' "LinkType=[$($i.LinkType)] Target=[$($i.Target)] Length=$($i.Length) Attributes=$($i.Attributes)"
   } catch { Skip 'windows-view-of-bin-tsc' "Get-Item failed: $_" }
 
-  # --- do the logs of a detached container work? (the watchers read the log of a running container)
-  $lc = 'wl-logprobe'
-  try {
-    & $podman rm -f $lc *> $null
-    & $podman run -d --name $lc $img sh -c 'echo hello-from-detached; sleep 30' *> $null
-    Start-Sleep 5
-    $l1 = (& $podman logs $lc 2>&1 | Out-String).Trim()
-    & $podman rm -f $lc *> $null
-    & $podman run -d --name $lc --log-driver=json-file $img sh -c 'echo hello-from-detached; sleep 30' *> $null
-    Start-Sleep 5
-    $l2 = (& $podman logs $lc 2>&1 | Out-String).Trim()
-    Check 'detached-container-logs' ($l1 -match 'hello-from-detached') "podman logs of a running detached container (default k8s-file driver): [$l1]; with --log-driver=json-file: [$l2]"
-  } finally { & $podman rm -f $lc *> $null }
+  # --- do the logs of a detached container work? (podman logs reads the log file of the container's driver)
+  function Test-Logs([string]$driver) {
+    $c = 'wl-logprobe'
+    try {
+      & $podman rm -f $c *> $null
+      $da = if ($driver) { @('--log-driver', $driver) } else { @() }
+      & $podman run -d --name $c @da $img sh -c 'echo hello-from-detached; sleep 4' *> $null
+      $box = @{ l = '' }
+      $live = Wait-Until 10 { $box.l = (& $podman logs $c 2>&1 | Out-String).Trim(); $box.l -match 'hello-from-detached' }
+      $cfg = (& $podman inspect --format '{{.HostConfig.LogConfig.Type}} {{.LogPath}}' $c 2>&1 | Out-String).Trim()
+      & $podman wait $c *> $null
+      $after = (& $podman logs $c 2>&1 | Out-String).Trim()
+      "$(if ($driver) { $driver } else { 'default' }): running=$(if ($live) { 'line seen' } else { "empty [$($box.l)]" }), after exit=[$after], config [$cfg]"
+    } finally { & $podman rm -f $c *> $null }
+  }
+  $r = @(); foreach ($d in '', 'json-file', 'k8s-file', 'json-file', '') { $r += Test-Logs $d }
+  $drv = (& $podman info --format '{{.Host.LogDriver}}' 2>&1 | Out-String).Trim()
+  Log "logs probe: $($r -join ' | ')"
+  Check 'detached-container-logs' (-not ($r | Where-Object { $_ -notmatch 'running=line seen' })) "host log driver [$drv]; $($r -join ' | ')"
 
   # --- watchers
   $w = 'wl-watch'

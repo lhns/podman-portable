@@ -1,9 +1,15 @@
 # MariaDB 11.4 on a named volume with O_DIRECT and native AIO: start, which I/O path it takes, mariadb-slap, durability over restarts.
 $img = 'docker.io/library/mariadb:11.4'
 $srv = $null; $ctr = 'wl-maria'; $vol = 'wl-maria-data'; $pw = 'wlpass'
-function Maria([string]$sql) { & $podman exec $ctr mariadb -h127.0.0.1 -uroot "-p$pw" -N -B -e $sql 2>&1 | Out-String }
-# Ready = the real server (the init phase's temporary server has no TCP) answers a ping over TCP.
-function Wait-Maria([int]$sec) { Wait-Until $sec { & $podman exec $ctr mariadb-admin -h127.0.0.1 -uroot "-p$pw" ping *> $null; $LASTEXITCODE -eq 0 } }
+# Clients in the container over the unix socket (a TCP connect to 127.0.0.1 hangs for ~128 s here, see the tcp probe below).
+function Maria([string]$sql) { & $podman exec $ctr timeout 60 mariadb -uroot "-p$pw" -N -B -e $sql 2>&1 | Out-String }
+# Ready = the real server answers: the init phase's temporary server runs with skip_networking=1.
+function Wait-Maria([int]$sec) { Wait-Until $sec { (& $podman exec $ctr timeout 20 mariadb -uroot "-p$pw" -N -B -e 'select @@skip_networking' 2>$null | Out-String).Trim() -eq '0' } }
+# One timed command in the container (or any podman args): "exit N in S s".
+function Time-Podman([string[]]$a) {
+  $t = Get-Date; $o = & $podman @a 2>&1 | Out-String; $rc = $LASTEXITCODE
+  [pscustomobject]@{ Rc = $rc; Secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1); Out = ($o.Trim() -replace '\s+', ' ') }
+}
 function Start-Maria([string[]]$serverArgs) {
   & $podman rm -f $ctr *> $null
   if ($script:srv) { Stop-Job $script:srv; Remove-Job $script:srv -Force }
@@ -39,8 +45,27 @@ if (Pull $img) {
       Check 'io-path' ($vars -match 'O_DIRECT') "vars: $vars; log: $aio"
       if ($aio -match 'simulated|fall|disabled|not supported|without|Failed|failed' -or $aio -notmatch 'uring|native') { Skip 'io-path-note' "AIO fell back or is unreported: $aio" }
 
+      # Why does a TCP ping to 127.0.0.1 take ~128 s? Each variant timed, 30 s limit inside the container.
+      $v1 = Time-Podman @('exec', $ctr, 'timeout', '30', 'mariadb-admin', '--protocol=socket', '-uroot', "-p$pw", 'ping')
+      $v2 = Time-Podman @('exec', $ctr, 'timeout', '30', 'mariadb-admin', '-h127.0.0.1', '--protocol=tcp', '--connect-timeout=5', '-uroot', "-p$pw", 'ping')
+      $v3 = Time-Podman @('exec', $ctr, 'timeout', '30', 'mariadb', '-h127.0.0.1', '--connect-timeout=5', '-uroot', "-p$pw", '-e', 'select 1')
+      $ip = (& $podman inspect --format '{{.NetworkSettings.IPAddress}}' $ctr 2>&1 | Out-String).Trim()
+      $v4 = Time-Podman @('run', '--rm', $img, 'timeout', '30', 'mariadb-admin', "-h$ip", '--connect-timeout=5', '-uroot', "-p$pw", 'ping')
+      Check 'mariadb-socket-ping' ($v1.Rc -eq 0 -and $v1.Secs -lt 10) "exit $($v1.Rc) in $($v1.Secs) s: $($v1.Out)"
+      Check 'mariadb-tcp-loopback-ping' ($v2.Rc -eq 0 -and $v2.Secs -lt 10) "mariadb-admin -h127.0.0.1: exit $($v2.Rc) in $($v2.Secs) s: $($v2.Out); mariadb select 1: exit $($v3.Rc) in $($v3.Secs) s: $($v3.Out)"
+      Check 'mariadb-tcp-from-second-container' ($v4.Rc -eq 0 -and $v4.Secs -lt 10) "to $ip : exit $($v4.Rc) in $($v4.Secs) s: $($v4.Out)"
+      if ($v2.Secs -ge 10 -or $v2.Rc -ne 0) {
+        # Is it a reverse-DNS lookup in the server? A throwaway server with --skip-name-resolve, same loopback ping.
+        try {
+          & $podman rm -f wl-maria2 *> $null
+          & $podman run -d --name wl-maria2 -e "MARIADB_ROOT_PASSWORD=$pw" $img --skip-name-resolve *> $null
+          Wait-Until 120 { (& $podman exec wl-maria2 timeout 20 mariadb -uroot "-p$pw" -N -B -e 'select @@skip_networking' 2>$null | Out-String).Trim() -eq '0' } | Out-Null
+          $v5 = Time-Podman @('exec', 'wl-maria2', 'timeout', '30', 'mariadb-admin', '-h127.0.0.1', '--protocol=tcp', '--connect-timeout=5', '-uroot', "-p$pw", 'ping')
+          Skip 'mariadb-tcp-with-skip-name-resolve' "exit $($v5.Rc) in $($v5.Secs) s: $($v5.Out)"
+        } finally { & $podman rm -f wl-maria2 *> $null }
+      }
       $t = Get-Date
-      $o = & $podman exec $ctr mariadb-slap -h127.0.0.1 -uroot "-p$pw" --concurrency=8 --iterations=3 --number-of-queries=2000 --auto-generate-sql --auto-generate-sql-load-type=mixed 2>&1 | Out-String
+      $o = & $podman exec $ctr mariadb-slap -uroot "-p$pw" --concurrency=8 --iterations=3 --number-of-queries=2000 --auto-generate-sql --auto-generate-sql-load-type=mixed 2>&1 | Out-String
       $rc = $LASTEXITCODE
       $secs = [int]((Get-Date) - $t).TotalSeconds
       $o | Set-Content "$Out\mariadb-slap.txt"
