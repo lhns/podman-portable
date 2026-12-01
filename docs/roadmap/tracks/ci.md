@@ -13,9 +13,13 @@ flowchart TB
     ci_own_tech_tree{{"✔ This repo keeps its<br/>own tree"}}
     ci_app_check["✔ App check in CI"]
     ci_gaps["✔ CI gaps closed"]
+    ci_clean_machine_hang_evidence["○ Keep evidence of CI<br/>hangs"]
+    ci_cleanup_repo["○ Clean up the whole<br/>repo"]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
+    ci_app_check ~~~ ci_clean_machine_hang_evidence
+    ci_app_check ~~~ ci_cleanup_repo
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -34,6 +38,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class ci_linux_distro_matrix,ci_app_check,ci_gaps unrated
     class ci_own_tech_tree decided
+    class ci_clean_machine_hang_evidence,ci_cleanup_repo next
 ```
 <!-- END GENERATED: track-ci -->
 
@@ -46,6 +51,8 @@ flowchart TB
 | `ci-own-tech-tree` | This repo keeps its own tree | owner-decision | owner | done | n/a | 2026-11-29 | 2026-11-29 |  |  |  |  | docs/adr/0007-own-tech-tree.md |
 | `ci-app-check` | App check in CI | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | ci-linux-distro-matrix |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46278531616 |
 | `ci-gaps` | CI gaps closed | feature | windows-ci | done | unrated | 2026-11-30 | 2026-11-30 | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46489872014 |
+| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs | tooling | windows-ci | next | unrated | 2026-12-01 |  |  |  |  |  |  |
+| `ci-cleanup-repo` | Clean up the whole repo | tooling | windows-ci | next | unrated | 2026-12-01 |  |  |  |  |  |  |
 
 ### Details per node
 
@@ -55,6 +62,8 @@ flowchart TB
 | `ci-own-tech-tree` | This repo keeps its own tree |  |  | A node lives in the repo where its commits land; the check runs in this repo's CI. |  |  |  |  |  |
 | `ci-app-check` | App check in CI |  |  | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. | ci/app-check.ps1 and ci/app-check.sh run after the acceptance steps through the launcher's podman and print a timing line per step; the Java script is gvisor-windows' java-check (tests/apps). The pin moved to gvisor-windows 38e5ab5 (port forwarding survives restart, libjli data and JIT memory unpatched). |  |  |  |  |
 | `ci-gaps` | CI gaps closed |  |  | Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart. | ci.yml modes default to all three (the dispatch input still narrows it); pin moved to gvisor-windows 672bf65 (ADR 0029/0030 fixes, nat Dump port fix, host-folder watch fix). app-check uses the postgres wire protocol from the existing socket code (PowerShell TcpClient, python3 on Linux), trust auth for the test container. The engine-restart part needs postgres to start, so it does not run on Linux until engine-linux-postgres is fixed. |  |  |  |  |
+| `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs |  |  | When the clean-machine job fails, it uploads the engine log folder, and the engine runs with a hang dump, so a hang like the docker run that once stuck for 35 minutes leaves something to read. | Run 46514590915 attempt 1: docker run --rm alpine echo ok (clean-machine-test.ps1 line 155) did not return, no engine log was kept. Tracked as platform-docker-run-hang-clean-machine in the gvisor-windows tree; not the control-pipe hang fixed there (results 3e). |  |  |  |  |
+| `ci-cleanup-repo` | Clean up the whole repo |  |  | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. | Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. |  |  |  |  |
 
 ### Folded items per node
 

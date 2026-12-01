@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-11-30. Open bars end on that date.
+Generated on 2026-12-01. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -21,8 +21,8 @@ gantt
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
-    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-11-30
-    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-11-30
+    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-01
+    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-01
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     section ci - ci
@@ -30,5 +30,7 @@ gantt
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
     App check in CI :ci_app_check, 2026-11-29, 2026-11-29
     CI gaps closed :ci_gaps, 2026-11-30, 2026-11-30
+    Keep evidence of CI hangs :ci_clean_machine_hang_evidence, 2026-12-01, 2026-12-01
+    Clean up the whole repo :ci_cleanup_repo, 2026-12-01, 2026-12-01
 ```
 <!-- END GENERATED: timeline -->
