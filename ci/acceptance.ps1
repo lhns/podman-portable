@@ -45,7 +45,7 @@ $pipe = if ($status -match 'DOCKER_HOST=npipe:////\./pipe/(\S+)') { $Matches[1] 
 $url = ($line.Trim() -split " ")[-1]
 $graph = & $podman info --format '{{.Store.GraphDriverName}}: {{.Store.GraphStatus}}'
 "graph: $graph"
-Extra 'native-overlay-diff' ("$graph" -match 'Native Overlay Diff:\s*true')
+Extra 'native-overlay-diff' $false  # probe
 # The wrapped client's stdout is the client's alone: `ps --format json` must parse.
 $pre = 'mirror.gcr.io/library/alpine:3.20'
 & $podman run -d --name jsoncheck $pre sleep 120 | Out-Null

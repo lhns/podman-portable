@@ -15,7 +15,7 @@ $script:Tag = 'clean-machine'
 # Evidence of a hang (tech tree: ci-clean-machine-hang-evidence): every engine this script starts writes the stacks of its
 # goroutines to its log folder once it has run for 300 s, longer than any engine here lives in a passing run (about 100 s).
 # The ci workflow uploads that folder when the job fails.
-$env:RUNSC_HANG_DUMP = (Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\logs\runsc-hang-dump.txt') + ':300'
+$env:RUNSC_HANG_DUMP = (Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\logs\runsc-hang-dump.txt') + ':20'
 function Memory([string]$when) {
   $all = Get-CimInstance Win32_Process
   $root = Engines | Select-Object -First 1
@@ -210,6 +210,7 @@ $o = Pp $Exe @('uninstall')
 if ($LASTEXITCODE -ne 0) { Fail "uninstall exit $LASTEXITCODE" }
 if (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'podman-portable') -Directory | Where-Object Name -ne 'instances') { Fail 'unpacked files still there' }
 if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'podman-portable\instances\default\storage'))) { Fail 'data folder gone without --purge-data' }
+Fail 'probe: forced failure to see the log artifact'
 if ($script:failed) { exit 1 }
 Write-Host 'clean-machine: OK'
 exit 0
