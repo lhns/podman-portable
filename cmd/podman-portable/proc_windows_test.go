@@ -14,7 +14,7 @@ func TestPipeExists(t *testing.T) {
 	if pipeExists(name) {
 		t.Fatalf("pipe %s exists before it was created", name)
 	}
-	p, err := windows.UTF16PtrFromString(`\.\pipe\` + name)
+	p, err := windows.UTF16PtrFromString(`\\.\pipe\` + name)
 	if err != nil {
 		t.Fatal(err)
 	}
