@@ -150,7 +150,7 @@ jobs:
       - name: Exe and host facts
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force C:\wl\bin, C:\wl\out, C:\wl\share | Out-Null
+          New-Item -ItemType Directory -Force C:\wl\bin, C:\wl\out, C:\wl\share, C:\wl\work, C:\wl\tools | Out-Null
           Copy-Item (Get-ChildItem C:\wl\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wl\bin\podman-portable.exe
           & ci/workloads/host-facts.ps1 | Tee-Object C:\wl\out\host.txt
       # Workload-specific preparation as the runner's admin (toolchains the standard user may only read).
@@ -158,15 +158,14 @@ jobs:
         shell: pwsh
         run: |
           $p = "ci/workloads/${{ matrix.workload }}/prepare.ps1"
-          if (Test-Path $p) { & $p -Out C:\wl\out -Tools C:\wl\tools; if ($LASTEXITCODE) { exit $LASTEXITCODE } } else { 'nothing to prepare' }
+          if (Test-Path $p) { & $p -Out C:\wl\out -Tools C:\wl\tools -Work C:\wl\work; if ($LASTEXITCODE) { exit $LASTEXITCODE } } else { 'nothing to prepare' }
       - name: Workload as a standard user
         shell: pwsh
         continue-on-error: true
         run: |
-          New-Item -ItemType Directory -Force C:\wl\tools | Out-Null
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-SoakMinutes','${{ matrix.soak }}' `
-            -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share -TimeoutSeconds 9900
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}' `
+            -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
       - name: Verdict
         shell: pwsh
         run: python ci/workloads/verdict.py C:\wl\out\results.txt '${{ matrix.workload }}' '${{ matrix.mode }}'

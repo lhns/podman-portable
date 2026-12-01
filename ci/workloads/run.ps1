@@ -3,7 +3,9 @@
 # Results: one line per check in <Out>\results.txt, "WL <workload> <check> PASS|FAIL|INFRA|SKIP <detail>", and a final
 # "WL <workload> done" when the workload script returned. INFRA is a failure outside the engine (a registry refused a pull).
 param([Parameter(Mandatory)][string]$Workload, [Parameter(Mandatory)][string]$Mode, [Parameter(Mandatory)][string]$Exe,
-  [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Share, [string]$Tools = '', [int]$SoakMinutes = 90)
+  [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Share, [string]$Tools = '', [string]$Work = '', [int]$SoakMinutes = 90)
+# Share: the --share folder (writable; guest path $ShareGuest). Tools: read-only things prepare.ps1 put there as the admin.
+# Work: writable scratch outside the uploaded results. Out: results.txt and anything worth uploading (keep it small).
 $ErrorActionPreference = 'Continue'
 $results = "$Out\results.txt"
 # The engine settings of each mode, as in ci/acceptance.ps1; the launcher passes its environment on to runsc.exe.
