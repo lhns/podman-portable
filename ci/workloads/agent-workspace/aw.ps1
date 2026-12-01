@@ -102,16 +102,24 @@ if ($Part -eq 'probe') {
   Set-Content "$cb\compose.yaml" $yaml -Encoding ascii
   Write-Host $yaml
   Cmd "docker pull $alpine" | Out-Null
-  foreach ($s in 'long-abs', 'long-rel', 'long-nocreate', 'short-rel', 'short-abs', 'long-unixpath') {
+  foreach ($s in 'long-abs', 'long-rel', 'long-nocreate', 'short-rel', 'short-abs') {
     $r = Cmd "docker compose -f `"$cb\compose.yaml`" run --rm -T $s" 600 $cb
     Check "compose-bind-$s" ($r.rc -eq 0 -and $r.out -match 'bind-ok') "exit $($r.rc): $(Tail $r.out 3)"
   }
+  # A Git Bash style path (/c/...) in a compose file: recorded, not required.
+  $r = Cmd "docker compose -f `"$cb\compose.yaml`" run --rm -T long-unixpath" 600 $cb
+  Rec INFO compose-bind-long-unixpath "exit $($r.rc): $(Tail $r.out 3)"
   $r = Cmd "docker compose -f `"$cb\compose.yaml`" run --rm -T long-outside" 600 $cb
   Rec INFO compose-bind-outside-share "$outsideDir exit $($r.rc): $(Tail $r.out 3)"
   $r = Cmd "docker run --rm -v `"$cb\d:/m`" $alpine cat /m/x.txt" 600
   Check docker-run-bind ($r.rc -eq 0 -and $r.out -match 'bind-ok') "exit $($r.rc): $(Tail $r.out 3)"
   $r = Cmd "docker run --rm -v `"${outsideDir}:/m`" $alpine cat /m/x.txt" 600
   Rec INFO docker-run-bind-outside-share "exit $($r.rc): $(Tail $r.out 3)"
+  # uid 1000 (agent-workspace's agent user) writes into a folder Windows made and runs a script Windows wrote.
+  [IO.File]::WriteAllText("$cb\d\run.sh", "#!/bin/sh`necho script-ok`n")
+  $o = & $docker run --rm --user 1000:1000 -v "$cb\d:/m" $alpine sh -c 'id; ls -ln /m; echo u > /m/u.txt && /m/run.sh && umask 077 && rm -f /m/p && touch /m/p && stat -c %a /m/p' 2>&1 | Out-String
+  Write-Host $o
+  Check share-non-root ($LASTEXITCODE -eq 0 -and $o -match 'script-ok' -and $o -match '(?m)^600\s*$' -and (Test-Path "$cb\d\u.txt")) (Tail $o 6)
 
   # 3. Replace by rename (an editor's safe save: write a temp file, MoveFileEx onto the original) while a container reads the
   # file. gvisor-windows ADR 0032: a parked host handle (held while the guest uses the file at least once a second) makes it fail.

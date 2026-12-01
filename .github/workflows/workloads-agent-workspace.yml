@@ -146,3 +146,80 @@ jobs:
           path: |
             C:\aw\results
             C:\aw\engine
+  # The Linux leg, claude only and allowed to fail: the Linux binary built as ci.yml builds it, run-agent.sh as a fresh user.
+  runsc-linux:
+    if: ${{ !inputs.exe_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        run: |
+          echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+          echo "sidecars=$(tr -d '[:space:]' < GVISOR_SIDECARS_RELEASE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - env: {SIDECARS: "${{ steps.ref.outputs.sidecars }}"}
+        run: |
+          set -euo pipefail
+          mkdir -p out/gvisor-bin x
+          (cd gvisor-windows && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/runsc ./runsc && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/gvisor-bin/gvisor_sentry ./runsc/cmd/sentry)
+          url=https://storage.googleapis.com/gvisor/releases/release/$SIDECARS/x86_64
+          (cd x && curl -fsSLO "$url/gvisor.tar.bz2" -O "$url/gvisor.tar.bz2.sha512" && sha512sum -c gvisor.tar.bz2.sha512 && tar -xjf gvisor.tar.bz2)
+          for f in gvisor-sentry-prewarmer gvisor-proc-umounter runsc-fd-parking; do
+            p=$(find x -type f -name "$f" | head -1)
+            if [ -n "$p" ]; then cp "$p" out/gvisor-bin/; else [ "$f" = runsc-fd-parking ] || exit 1; fi
+          done
+          chmod +x out/runsc out/gvisor-bin/*
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc-linux, path: out, compression-level: 1, retention-days: 1}
+  launcher-linux:
+    needs: [runsc-linux, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc-linux, path: runsc}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - run: |
+          bash ci/fetch-clients.sh linux clients
+          bash ci/pack-linux.sh runsc rootfs.tar pack clients
+          mkdir -p cmd/podman-portable/assets out && cp -r pack/payload/. cmd/podman-portable/assets/
+          cd cmd/podman-portable && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -p 1 -ldflags "-X main.version=dev-${GITHUB_SHA::8}" -o ../../out/podman-portable .
+      - uses: actions/upload-artifact@v4
+        with: {name: aw-podman-portable-linux, path: out, compression-level: 0, retention-days: 7}
+  linux:
+    needs: [launcher-linux]
+    if: ${{ always() && (needs.launcher-linux.result == 'success' || needs.launcher-linux.result == 'skipped') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: aw-podman-portable-linux, path: dl, run-id: "${{ inputs.exe_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - name: aw-linux.sh as a fresh user
+        continue-on-error: true
+        run: |
+          sudo install -d -m755 /opt/aw && sudo install -m755 dl/podman-portable /opt/aw/podman-portable
+          sudo install -m755 ci/workloads/agent-workspace/aw-linux.sh /opt/aw/aw-linux.sh
+          sudo install -d -m777 /opt/aw/out
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
+            EXE=/opt/aw/podman-portable OUT=/opt/aw/out AW_REF=$AW_REF bash /opt/aw/aw-linux.sh
+      - name: Results (a FAIL line fails the job)
+        run: |
+          cat /opt/aw/out/aw.txt
+          { echo '### linux (claude)'; echo; echo '```'; cat /opt/aw/out/aw.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '^AW PASS' /opt/aw/out/aw.txt && ! grep -q '^AW FAIL' /opt/aw/out/aw.txt

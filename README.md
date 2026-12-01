@@ -34,7 +34,7 @@ Download `podman-portable-windows-amd64.exe` from the [releases](../../releases)
     $env:DOCKER_HOST = 'npipe:////./pipe/podman-<user>-default'
     docker run --rm alpine echo ok
 
-Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`, and `C:...` paths from `docker compose` reach it too; a `podman` or `docker` call that starts the engine uses the share of the last `start`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.
+Options of `start`: `--share DIR` (a Windows folder containers may bind-mount from; it appears as `/mnt/<drive>/<path>`, and `C:\...` paths from `docker compose` reach it too; what Windows made there is rwx for every container user, as with Docker Desktop; a `podman` or `docker` call that starts the engine uses the share of the last `start`), `--storage-driver overlay|vfs` (overlay is the default; a data folder keeps the driver it was made with), `--timeout SECONDS`.
 
 All your containers run in one sandbox, which behaves like Linux Podman: they share networks, pods, volumes and the image store. `podman system connection list` shows it. There is one engine per Windows user; a second `start`, from this exe or any other copy, attaches to the running engine and says so. A newer exe meeting an older running engine upgrades it when no container runs (see [Upgrading](#upgrading)).
 

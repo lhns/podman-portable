@@ -37,7 +37,9 @@ func engineSpec(id, root, storage, share, driver string) m {
 		bind("/var/lib/containers", storage, "cache=watched"),
 	}
 	if share != "" {
-		mounts = append(mounts, bind(guestPath(share), share))
+		// Files and folders Windows made (no stored mode) are rwx for everyone, as Docker Desktop shows its Windows binds:
+		// a container's non-root user can write the share and run its scripts. Modes the guest sets are kept (ADR 0010).
+		mounts = append(mounts, bind(guestPath(share), share, "dir-mode=0777", "file-mode=0777"))
 	}
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox,
 	// so it is removed from the engine's writable root (the image keeps it).

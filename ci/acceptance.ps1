@@ -60,6 +60,10 @@ $cb = "$work\share\composebind"; New-Item -ItemType Directory -Force $cb | Out-N
 "services:`n  c:`n    image: $pre`n    command: [cat, /m/x.txt]`n    volumes:`n      - {type: bind, source: '$cb', target: /m}`n" | Set-Content "$work\composebind.yaml" -Encoding ascii
 $o = & $docker compose -p accbind -f "$work\composebind.yaml" run --rm -T c 2>&1 | Out-String; $o
 Extra 'compose-bind-windows-path' ($LASTEXITCODE -eq 0 -and $o -match 'bind-ok')
+# A non-root container user writes into a folder Windows made and runs a script Windows wrote; a mode it sets itself is kept.
+[IO.File]::WriteAllText("$cb\run.sh", "#!/bin/sh`necho script-ok`n")
+$o = & $docker run --rm --user 1000:1000 -v "${cb}:/m" $pre sh -c 'echo u > /m/u.txt && /m/run.sh && umask 077 && rm -f /m/p && touch /m/p && stat -c %a /m/p' 2>&1 | Out-String; $o
+Extra 'share-non-root' ($LASTEXITCODE -eq 0 -and $o -match 'script-ok' -and $o -match '(?m)^600\s*$' -and (Test-Path "$cb\u.txt"))
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
 & "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe $pipe -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir $results
