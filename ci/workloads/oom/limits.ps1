@@ -69,9 +69,10 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   & $podman rm -f $name *> $null
   $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
+  $sw = [Diagnostics.Stopwatch]::StartNew()
   & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $jobStat = ''
-  $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
+  $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
     $t0 = $sw.Elapsed.TotalSeconds
     foreach ($s in Get-Stubs) {
@@ -120,16 +121,16 @@ Check 'cpuset-cores' ($m.Cores -ge 0 -and $m.Cores -le 1.1) "--cpuset-cpus 0 wit
 # smaller over the larger (a Windows job weight 1 against 2).
 & $podman rm -f wl-cpu-s wl-cpu-l *> $null
 foreach ($x in @(@('wl-cpu-s', '400'), @('wl-cpu-l', '800'))) {
-  & $podman run -d --name $x[0] --cpu-shares $x[1] $py sh -c "echo $cpuB64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 8 15" *> $null
+  & $podman run -d --name $x[0] --cpu-shares $x[1] $py sh -c "echo CG `$(cat /sys/fs/cgroup/cpu.weight) `$(grep job_ /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $cpuB64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 8 15" *> $null
 }
-$null = Wait-Until 60 { @(@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() } | Where-Object { $_ -ne 'running' }).Count -eq 0 }; Start-Sleep 2
-$wts = (& $podman exec wl-cpu-s cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim(); $wtl = (& $podman exec wl-cpu-l cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim(); $jst = (& $podman exec wl-cpu-s grep -E 'job_' /sys/fs/cgroup/cpu.stat 2>&1 | Out-String) -replace '\s+', ' '
 $done = Wait-Until 120 { (@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() }) -notcontains 'running' }
-$ws = [double][regex]::Match((& $podman logs wl-cpu-s 2>&1 | Out-String), 'WORK (\d+)').Groups[1].Value
-$wl = [double][regex]::Match((& $podman logs wl-cpu-l 2>&1 | Out-String), 'WORK (\d+)').Groups[1].Value
+$logS = & $podman logs wl-cpu-s 2>&1 | Out-String; $logL = & $podman logs wl-cpu-l 2>&1 | Out-String
+$ws = [double][regex]::Match($logS, 'WORK (\d+)').Groups[1].Value
+$wl = [double][regex]::Match($logL, 'WORK (\d+)').Groups[1].Value
+$cgS = [regex]::Match($logS, 'CG [^\n]*').Value; $cgL = [regex]::Match($logL, 'CG [^\n]*').Value
 & $podman rm -f wl-cpu-s wl-cpu-l *> $null
 $ratio = if ($wl -gt 0) { $ws / $wl } else { -1 }
-Check 'cpu-shares' ($done -and $ratio -ge 0.35 -and $ratio -le 0.65) "--cpu-shares 400 against 800, 8 busy processes each: work $ws against $wl, ratio $([math]::Round($ratio, 2)), cpu.weight $wts and $wtl, small: $jst (want 0.35 to 0.65; $nvcpu vCPUs)"
+Check 'cpu-shares' ($done -and $ratio -ge 0.35 -and $ratio -le 0.65) "--cpu-shares 400 against 800, 8 busy processes each: work $ws against $wl, ratio $([math]::Round($ratio, 2)), small [$cgS] large [$cgL] (want 0.35 to 0.65; $nvcpu vCPUs)"
 
 # Not a check: the Sentry's system-call work runs on runsc.exe threads outside the job, so a system-call loop is not capped
 # like compute is. Stub CPU against runsc.exe CPU over the whole run, uncapped and under --cpus 0.5.
