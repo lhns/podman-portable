@@ -180,7 +180,7 @@ try {
 
     # ---------------------------------------------------------------- 1 container to engine API
     Grp 'api' @('api.default.gw', 'api.default.10.88.0.1', 'api.default.10.0.2.15', 'api.default.10.0.2.2', 'api.default.host.containers.internal',
-      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'info.net.egress', 'info.net.dns-external', 'info.net.egress-ip', 'socket.in-plain-container') {
+      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'info.net.egress', 'info.net.dns-external', 'info.net.dns-a', 'info.net.dns-aaaa', 'info.net.tcp-ip', 'info.net.egress-ip', 'socket.in-plain-container') {
       $hosts = 'gw', '10.88.0.1', '10.0.2.15', '10.0.2.2', 'host.containers.internal'
       $r = Cr $Img.curl 'api.sh' -ScriptArgs $hosts
       foreach ($h in $hosts) { Rec "api.default.$h" $r $h }
@@ -191,7 +191,7 @@ try {
       foreach ($h in '127.0.0.1', '10.0.2.15') { Rec "api.hostnet.$h" $r $h }
       Rec 'info.net.egress' (Cr $Img.curl 'egress.sh') 'egress'
       $nd = Cr $Img.alpine 'netdiag.sh'
-      Rec 'info.net.dns-external' $nd 'dns'; Rec 'info.net.egress-ip' $nd 'ip'
+      Rec 'info.net.dns-external' $nd 'dns'; Rec 'info.net.dns-a' $nd 'dnsa'; Rec 'info.net.dns-aaaa' $nd 'dnsaaaa'; Rec 'info.net.tcp-ip' $nd 'tcp'; Rec 'info.net.egress-ip' $nd 'ip'
       Detail 'info.net.dns-external' "resolv.conf: $(("$($nd.R['resolv'])") -replace '\|', "`n")"
       Rec 'socket.in-plain-container' (Cr $Img.alpine 'sock.sh') 'socket'
     }
@@ -218,7 +218,7 @@ try {
         Rec 'info.ipc.container-ns.sysv' $r 'sysv'; Rec 'info.ipc.container-ns.devshm' $r 'devshm'
       }
     }
-    Grp 'net' @('net.cross.default', 'net.cross.isolate', 'net.same-default-bridge', 'info.net.dns', 'info.net.same-user') {
+    Grp 'net' @('net.cross.default', 'net.cross.isolate', 'net.same-default-bridge', 'info.net.dns', 'info.net.same-user', 'info.net.cross-to-default') {
       foreach ($n in 'isoa', 'isob') { $x = P @('network', 'create', $n); if (-not (Ok $x)) { Detail 'net' "network create $n : $(Head $x.out)" } }
       foreach ($n in 'isoa-i', 'isob-i') { $x = P @('network', 'create', '--opt', 'isolate=true', $n); if (-not (Ok $x)) { Detail 'net' "network create $n : $(Head $x.out)" } }
       # A server on netA (empty: the default network), a client on netB.
@@ -243,6 +243,7 @@ try {
       Net-Case 'net.cross.isolate' 'isoa-i' 'isob-i'
       Net-Case 'net.same-default-bridge' '' ''
       Net-Case 'info.net.same-user' 'isoa' 'isoa'
+      Net-Case 'info.net.cross-to-default' '' 'isoa'
       Rec 'info.net.dns' (Cr $Img.alpine 'dns.sh' -RunArgs '--network', 'isoa' -ScriptArgs 'iso-srv') 'dns'
     }
     Grp 'fw' @('info.fw.rules-count', 'info.fw.apk') {
@@ -318,9 +319,9 @@ try {
 
     # ---------------------------------------------------------------- 4 storage
     Grp 'chown' @('chown.vol.abs', 'chown.vol.reldang', 'chown.vol.relfile', 'chown.vol.reldir', 'chown.share.abs', 'chown.share.reldang', 'chown.share.relfile',
-      'chown.share.reldir', 'chown.vol.etcssl', 'info.chown.certpem') {
+      'chown.share.reldir', 'chown.vol.file', 'chown.share.file', 'chown.vol.etcssl', 'info.chown.certpem') {
       $r = Cr $Img.alpine 'chown.sh' -RunArgs '-v', 'isochown:/v', '-v', "${Share}:/share" -ScriptArgs '/v', "/share/chown-$Target"
-      foreach ($pl in 'vol', 'share') { foreach ($ln in 'abs', 'reldang', 'relfile', 'reldir') { Rec "chown.$pl.$ln" $r "$pl.$ln" } }
+      foreach ($pl in 'vol', 'share') { foreach ($ln in 'abs', 'reldang', 'relfile', 'reldir', 'file') { Rec "chown.$pl.$ln" $r "$pl.$ln" } }
       Rec 'info.chown.certpem' $r 'certpem'; Rec 'chown.vol.etcssl' $r 'etcssl'
     }
     Grp 'xattr' @('xattr.acl-default.root', 'xattr.acl-default.tmp', 'xattr.acl-default.run', 'xattr.acl-default.varlib', 'xattr.acl-default.vol',

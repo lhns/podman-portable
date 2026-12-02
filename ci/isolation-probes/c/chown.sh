@@ -4,7 +4,8 @@ t() {
   if ! mkdir -p "$d/sub"; then for n in abs reldang relfile reldir; do R $1.$n mkdir-failed; done; return; fi
   echo x > "$d/target.txt"
   ln -s /etc/hostname "$d/abs"; ln -s ../nonexistent "$d/reldang"; ln -s target.txt "$d/relfile"; ln -s sub "$d/reldir"
-  for n in abs reldang relfile reldir; do
+  echo y > "$d/file"
+  for n in abs reldang relfile reldir file; do
     o=$(chown -h 1234:1234 "$d/$n" 2>&1); rc=$?
     s=$(stat -c %u:%g "$d/$n" 2>&1)
     if [ $rc = 0 ]; then if [ "$s" = 1234:1234 ]; then tok=ok; else tok=ok-not-kept; fi
