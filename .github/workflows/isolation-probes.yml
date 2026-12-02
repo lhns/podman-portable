@@ -250,6 +250,28 @@ jobs:
         if: always()
         with: {name: iso-linux-podman, path: /tmp/isores, retention-days: 14}
 
+  # The engine's own Podman + netavark (engine/IMAGE) on real Linux: is the cross-network behavior the engine's, or ours? Not a table column.
+  linux-podman-engine-version:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nested podman from the engine image, host network, rootful
+        continue-on-error: true
+        run: |
+          sudo install -d -m777 /tmp/isores
+          img=$(cat engine/IMAGE)
+          sudo install -d /var/lib/containers-iso
+          { echo 'TARGET linux-podman-engine-version'
+            sudo podman run --rm --privileged --network host --security-opt label=disable \
+              -v /var/lib/containers-iso:/var/lib/containers -v "$PWD/ci/isolation-probes:/iso:ro" \
+              "$img" sh /iso/c/engine-version.sh; } | tee /tmp/isores/results.txt
+          sudo nft list ruleset 2>&1 | sed 's/^/DETAIL info.runner.nft /' >> /tmp/isores/results.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-engine-version-linux, path: /tmp/isores, retention-days: 14}
+
   # ---- disk fill, separate jobs on a 4 GB volume so a full disk cannot mask other rows
   fill-linux-podman:
     needs: plan
@@ -358,7 +380,7 @@ jobs:
         with: {name: iso-fill-windows-native, path: 'C:\isores', retention-days: 14}
 
   table:
-    needs: [windows, linux-engine, linux-podman, fill-linux-podman, fill-linux-engine, fill-windows]
+    needs: [windows, linux-engine, linux-podman, linux-podman-engine-version, fill-linux-podman, fill-linux-engine, fill-windows]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -9,7 +9,6 @@ FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill 
 # Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
 ACCEPTED = {
     'net.cross.default': 'ours blocks traffic between two default networks; Linux Podman\'s netavark forwards it - ours is stricter',
-    'sys.keyctl': 'gVisor does not implement keyctl: ENOSYS before seccomp matters',
 }
 
 data, details = {}, {}

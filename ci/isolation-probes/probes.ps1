@@ -255,9 +255,12 @@ try {
       $c = P @('commit', 'iso-fwi', 'iso-fw') 300
       if (-not (Ok $c)) { Probe 'info.fw.rules-count' 'n/a'; Detail 'info.fw.rules-count' "commit: $(Head $c.out)"; return }
       $r = Cr 'localhost/iso-fw:latest' 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300
-      $lines = @($r.out -split "`r?`n" | Where-Object { $_ -match '^R (nft|ipt) ' })
+      $all = @($r.out -split "`r?`n" | ForEach-Object { $_.TrimEnd("`r") })
+      $lines = @($all | Where-Object { $_ -match '^R (nft|ipt) ' })
       Probe 'info.fw.rules-count' $lines.Count
-      Detail 'info.fw' ($lines -join "`n") 150
+      Detail 'info.fw.nft' (($all | Where-Object { $_ -match '^R nft ' }) -join "`n") 400
+      Detail 'info.fw.ipt' (($all | Where-Object { $_ -match '^R ipt ' }) -join "`n") 400
+      Detail 'info.fw.net' (($all | Where-Object { $_ -match '^R net ' }) -join "`n") 100
     }
 
     # ---------------------------------------------------------------- 3 hardening
@@ -266,6 +269,12 @@ try {
       Rec 'sys.keyctl' $r 'keyctl'; Rec 'sys.add_key' $r 'add_key'; Rec 'sys.unshare-userns' $r 'unshare'
       $r = Cr $Img.py 'sys.py' -Interp python -RunArgs '--security-opt', 'seccomp=unconfined'
       Rec 'info.sys.unconfined.keyctl' $r 'keyctl'; Rec 'info.sys.unconfined.add_key' $r 'add_key'; Rec 'info.sys.unconfined.unshare-userns' $r 'unshare'
+    }
+    Grp 'keyctl' @(@('default', 'unconf') | ForEach-Object { $v = $_; foreach ($o in 'get', 'describe', 'read', 'op999') { foreach ($k in 'z', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'n12345') { "sys.keyctl.$v.$o.$k" } }; "sys.keyctl.$v.join.z" }) {
+      foreach ($v in @(@('default', @()), @('unconf', @('--security-opt', 'seccomp=unconfined')))) {
+        $r = Cr $Img.py 'keyctl.py' -Interp python -RunArgs $v[1]
+        foreach ($key in $r.R.Keys) { Rec "sys.keyctl.$($v[0]).$key" $r $key }
+      }
     }
     Grp 'hardening' @('seccomp.default', 'info.seccomp.filters', 'caps.default.eff', 'caps.default.bnd', 'nnp.default', 'caps.default.chown',
       'caps.dropall.eff', 'caps.dropall.chown', 'readonly.root', 'readonly.tmp', 'nnp.flag', 'priv.caps.eff', 'priv.seccomp', 'priv.mount',
