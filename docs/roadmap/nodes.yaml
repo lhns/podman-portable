@@ -343,7 +343,7 @@
   kind: experiment
   state: done
   outcome: mixed
-  verdict_quote: "With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline and opencode do not start, because of two gvisor-windows gaps."
+  verdict_quote: "With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps."
   headline: ''
   depends_on: [engine-compose-windows-bind-paths, engine-share-non-root, launcher-autostart-keeps-share]
   replaced_by: []
@@ -477,9 +477,9 @@
   overview: false
   evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
   plain: 'Pulling agent-workspace''s harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share).'
-  notes: Owner gvisor-windows (host-folder lchown follows the link). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images.
-- id: engine-large-exec-enomem
-  title: Large executables fail to start
+  notes: Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images.
+- id: engine-native-exec-enomem
+  title: Native binaries fail with ENOMEM
   track: engine
   kind: defect
   state: next
@@ -494,7 +494,7 @@
   folded: []
   overview: false
   evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
-  plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the size is a suspected cause, not isolated.
+  plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated.
   notes: Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image.
 - id: engine-compose-stdin-eof
   title: Compose run ignores stdin EOF

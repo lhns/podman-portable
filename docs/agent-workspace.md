@@ -1,8 +1,8 @@
 # Workload: agent-workspace on the docker shim
 
-**Verdict:** With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline and opencode do not start, because of two gvisor-windows gaps.
+**Verdict:** With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps.
 
-In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and the locally built native harness binaries of claude and cline fail with ENOMEM (cause not isolated).
+In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and in the locally built images native binaries fail to execute with ENOMEM (claude, cline, hermes' Python; cause not isolated).
 
 CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `ci/workloads/agent-workspace/`. agent-workspace at 7d66d0b, as a fresh standard user, `C:\aw` as the share, the checkout at `C:\aw\agent-workspace` and also the workspace (as in agent-workspace's own Windows CI). No API keys.
 
@@ -15,7 +15,7 @@ CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `
 | [46771464990](https://github.com/lhns/podman-portable/actions/runs/46771464990) | ec4bd05 (share modes) | the harness results below; hermes cancelled by the next push after about 45 min |
 | [46771662469](https://github.com/lhns/podman-portable/actions/runs/46771662469) | ec4bd05 | ci.yml, three modes, with `share-non-root`: green |
 | [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
-| [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes |
+| [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes to the end (79 min, every step fails building the image) |
 
 ## Fixes on this branch (ADR 0010)
 
@@ -36,8 +36,8 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 
 | finding | evidence | owner |
 |---|---|---|
-| **Every published harness image fails to unpack**: `lchown /home/agent/.npm-global/bin/<harness>: no such file or directory` (claude, cline, opencode, pi; the base image unpacks). The launcher then builds the image locally. Probe: `chown -h` of a dangling symlink fails with ENOENT on a volume (the storage folder) and is silently dropped on the share. | probe `lchown-symlink-*`, harness logs | gvisor-windows (host-folder lchown follows the link) |
-| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container. The same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows; suspected: exec of large executables (a size correlation over two binaries, not isolated) |
+| **Every published harness image fails to unpack**: `lchown /home/agent/.npm-global/bin/<harness>: no such file or directory` (claude, cline, opencode, pi), for hermes `lchown .../uv/sdists-v10/.../hermes_agent-0.0.0-0.editable-py3-none-any`; the base image unpacks. The launcher then builds the image locally. Probe: `chown -h` of a dangling symlink fails with ENOENT on a volume (the storage folder) and is silently dropped on the share. | probe `lchown-symlink-*`, harness logs | gvisor-windows (host-folder lchown follows the link) |
+| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container; hermes' build fails when uv runs the Python it downloaded (`Failed to query Python interpreter ... python3.14: Cannot allocate memory (os error 12)`), so every hermes step fails after a 5-minute build. claude fails the same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows; the common factor is not isolated (two of the binaries are large, 377 and 161 MB) |
 | **Piped stdin does not end a `docker compose run`**: `echo hello \| docker compose run -T` prints `hello` and keeps running; `echo hello \| docker run -i` (podman client, unix socket) ends. agent-workspace's "piped stdin reaches the harness" hangs the same way. | probe `stdin-eof-*` | suspected: half-close not relayed by runsc's `--pipe-forward` (compose uses the named pipe); not isolated |
 | **A bind outside the share** fails with `statfs /mnt/c/Users/.../aw-outside: no such file or directory` (compose and docker run): the engine sees only the share. | probe | by design (gvisor-windows ADR 0018); the error does not name the share |
 | **run.bat prints "Access is denied." on most launches, and `shared\.last-harness` stays at an earlier run's** (its timestamp lags the last launch; the launch dir is still removed). Inferred: its `move` onto `.last-harness` fails because the launcher core read that file less than a second before (gvisor-windows ADR 0032, parked handles). | harness and time `leftovers-*` | ADR 0032's accepted cost; agent-workspace can retry |

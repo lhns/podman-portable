@@ -29,7 +29,7 @@ gantt
     Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-02
     Safe saves while a container reads :engine_replace_by_rename_cost, 2026-12-02, 2026-12-02
     Images with dangling symlinks fail :engine_harness_image_unpack, 2026-12-02, 2026-12-02
-    Large executables fail to start :engine_large_exec_enomem, 2026-12-02, 2026-12-02
+    Native binaries fail with ENOMEM :engine_native_exec_enomem, 2026-12-02, 2026-12-02
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     section release - release

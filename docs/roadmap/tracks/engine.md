@@ -18,7 +18,7 @@ flowchart TB
     engine_bind_outside_share>"⚠ Binds outside the<br/>share fail"]
     engine_replace_by_rename_cost[/"✔ Safe saves while a<br/>container reads"/]
     engine_harness_image_unpack>"⚠ Images with dangling<br/>symlinks fail"]
-    engine_large_exec_enomem>"⚠ Large executables<br/>fail to start"]
+    engine_native_exec_enomem>"⚠ Native binaries fail<br/>with ENOMEM"]
     engine_compose_stdin_eof>"⚠ Compose run ignores<br/>stdin EOF"]
     engine_linux_bind_non_root>"⚠ Linux non-root users<br/>cannot write binds"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
@@ -27,7 +27,7 @@ flowchart TB
     engine_linux_container_logs ~~~ engine_bind_outside_share
     engine_compose_windows_bind_paths ~~~ engine_replace_by_rename_cost
     engine_share_non_root ~~~ engine_harness_image_unpack
-    engine_bind_outside_share ~~~ engine_large_exec_enomem
+    engine_bind_outside_share ~~~ engine_native_exec_enomem
     engine_replace_by_rename_cost ~~~ engine_compose_stdin_eof
     engine_harness_image_unpack ~~~ engine_linux_bind_non_root
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -46,7 +46,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root succ
     class engine_runsc_pinned,engine_replace_by_rename_cost unrated
-    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_large_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root finding
+    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -64,7 +64,7 @@ flowchart TB
 | `engine-bind-outside-share` | Binds outside the share fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
 | `engine-replace-by-rename-cost` | Safe saves while a container reads | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-harness-image-unpack` | Images with dangling symlinks fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
-| `engine-large-exec-enomem` | Large executables fail to start | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-native-exec-enomem` | Native binaries fail with ENOMEM | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-compose-stdin-eof` | Compose run ignores stdin EOF | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds | defect | linux-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 
@@ -80,8 +80,8 @@ flowchart TB
 | `engine-share-non-root` | Share writable for non-root users |  |  | Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does. | Red in workload run 46768117044 (Permission denied on shared/.launch for agent-workspace's uid 1000); acceptance EXTRA share-non-root green in ci 46771662469. |  |  |  |  |
 | `engine-bind-outside-share` | Binds outside the share fail |  |  | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. | By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays. |  |  |  |  |
 | `engine-replace-by-rename-cost` | Safe saves while a container reads |  |  | A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s. | The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace's run.bat likely hits it too: "Access is denied." on most launches and a stale shared\.last-harness (inferred: its move onto that file). |  |  |  |  |
-| `engine-harness-image-unpack` | Images with dangling symlinks fail |  |  | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). | Owner gvisor-windows (host-folder lchown follows the link). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. |  |  |  |  |
-| `engine-large-exec-enomem` | Large executables fail to start |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the size is a suspected cause, not isolated. | Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. |  |  |  |  |
+| `engine-harness-image-unpack` | Images with dangling symlinks fail |  |  | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). | Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. |  |  |  |  |
+| `engine-native-exec-enomem` | Native binaries fail with ENOMEM |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. | Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. |  |  |  |  |
 | `engine-compose-stdin-eof` | Compose run ignores stdin EOF |  |  | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. | Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. |  |  |  |  |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds |  |  | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. | Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified. |  |  |  |  |
 
