@@ -2,7 +2,7 @@
 # $py, $alp, Run-Sh, Get-Runsc and Get-FreeMb). Records facts as SKIP lines "mp-*" and the full outputs in memprobe.txt.
 # 1. Does `podman run --cgroups=enabled` start containers in this engine, with and without --memory / --memory-swap?
 # 2. What do memory.max / memory.current / memory.events read inside, and how close is memory.current to what was allocated?
-# 3. podman stats with and without cgroups. 4. Does a Windows Job object memory limit on runsc.exe cap container memory?
+# 3. podman stats with and without cgroups; the cpu, cpuset, pids and io limits (accepted? in effect?). 4. Does a Windows Job object memory limit on runsc.exe cap container memory?
 $mp = "$Out\memprobe.txt"
 function Note([string]$name, [string]$text) { "== $name`n$text" | Add-Content $mp; Skip "mp-$name" $text }
 function Get-CommitMb { $o = Get-CimInstance Win32_OperatingSystem; [math]::Round(([double]$o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1024, 0) }
@@ -27,6 +27,21 @@ $variants = [ordered]@{
 foreach ($k in $variants.Keys) {
   $o = Run-Sh $alp "$WorkloadDir\cgdump.sh" $variants[$k]
   Note "view-$k" "exit $LASTEXITCODE; $($o.Trim())"
+}
+
+# --- 1c: the other limits cgroups = "disabled" turns off (cpu, cpuset, pids, io)
+$lim = @('--pids-limit', '20', '--cpus', '0.5', '--cpu-shares', '512', '--cpuset-cpus', '0')
+$limits = [ordered]@{
+  'limits-none'          = @('--cgroups=enabled')
+  'limits-default'       = $lim
+  'limits-enabled'       = @('--cgroups=enabled') + $lim
+  'blkio-default'        = @('--blkio-weight', '300', '--device-write-bps', '/dev/null:1mb')
+  'blkio-enabled'        = @('--cgroups=enabled', '--blkio-weight', '300')
+  'blkio-enabled-device' = @('--cgroups=enabled', '--device-write-bps', '/dev/null:1mb')
+}
+foreach ($k in $limits.Keys) {
+  $o = Run-Sh $alp "$WorkloadDir\cglimits.sh" $limits[$k]
+  Note $k "exit $LASTEXITCODE; $($o.Trim())"
 }
 
 # --- 1b: the engine's tree while a limited container runs; podman stats with and without cgroups
