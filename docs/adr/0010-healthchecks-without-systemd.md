@@ -13,4 +13,5 @@ The engine's start command (Windows and Linux) also starts `podman-healthcheck-l
 - Healthchecks behave as on a systemd host: compose's `service_healthy` and `--wait` work, and so do `podman ps` health columns.
 - Idle cost is one `podman events` process. Each running container with a healthcheck adds one podman call per interval.
 - Interval timing is approximate: sleeps in whole seconds, plus the time a check takes. Startup healthchecks (`--health-startup-cmd`) are left to `podman healthcheck run`'s handling.
+- CI shows it on Windows (workloads run 46794922755, all modes); the Linux engine gets the same command but has no healthcheck check in CI yet.
 - The engine image changes (cache key), and the loop has to keep up with Podman's inspect format when `engine/IMAGE` is bumped.

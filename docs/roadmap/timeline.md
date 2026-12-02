@@ -22,7 +22,7 @@ gantt
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
     Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-02
-    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-02
+    Container logs lost on Linux :active, engine_linux_container_logs, 2026-11-29, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Memory limits not enforced :engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
     No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02

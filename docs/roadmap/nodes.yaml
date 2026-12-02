@@ -281,7 +281,7 @@
   title: Container logs lost on Linux
   track: engine
   kind: defect
-  state: done
+  state: in-progress
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -289,7 +289,7 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-11-29'
-  end: '2026-12-02'
+  end: ''
   folded: []
   overview: false
   evidence:
@@ -297,7 +297,7 @@
   - https://github.com/lhns/podman-portable/actions/runs/46779341886
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
   plain: '`podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.'
-  notes: 'Cause found by the workloads probe: the image''s /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet.'
+  notes: 'Cause found by the workloads probe: the image''s /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet, so the node stays open until a Linux check shows it.'
 - id: ci-clean-machine-hang-evidence
   title: Keep evidence of CI hangs
   track: ci
@@ -439,8 +439,8 @@
   evidence:
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
-  plain: WAL mode with two writers in separate containers works on the share; rollback-journal mode gets busy timeouts on any host-backed storage because a commit costs 15-19 ms, not because locks fail.
-  notes: 'Not a lock bug: integrity ok, only counted failed inserts missing, and the same happens with two processes in one container on a volume; tmpfs is clean. Faster fsync on host-backed files would help (gvisor-windows).'
+  plain: WAL mode with two writers in separate containers works on the share; rollback-journal mode gets busy timeouts on host-backed storage, likely because a commit costs 15-19 ms there.
+  notes: 'No data loss: integrity ok, only counted failed inserts missing; the same happens with two processes in one container on a volume; tmpfs is clean. Cause inferred, not proven: a stock-Linux control is open. Faster sync on host-backed files would help (gvisor-windows).'
 - id: ci-wl-chromium
   title: Headless Chromium
   track: ci
@@ -482,7 +482,7 @@
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46782600538
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
-  plain: A Maven test with Testcontainers starts postgres over the named pipe and runs SELECT 1, with Ryuk disabled; with Ryuk it fails because the engine has no Docker socket to mount.
+  plain: A Maven test with Testcontainers starts postgres over the named pipe and runs SELECT 1, with Ryuk disabled; with Ryuk it fails, likely because the engine has no Docker socket for Ryuk to use.
 - id: ci-wl-soak
   title: Engine up for 90 minutes
   track: ci
@@ -503,7 +503,7 @@
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46779756414
   - https://github.com/lhns/podman-portable/actions/runs/46782600538
-  plain: A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and flat engine memory (about 0.5 GB); 20 minutes in the rewrite modes.
+  plain: A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and no memory climb (runsc.exe 0.3-0.5 GB); 20 minutes in the rewrite modes, where memory moved between 0.4 and 0.65 GB.
   notes: Sleep and resume and a network change are owner checks on a real PC.
 - id: ci-wl-oom
   title: Containers out of memory
