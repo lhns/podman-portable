@@ -34,9 +34,14 @@ gantt
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Resource limits not enforced :active, engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
-    No Docker socket inside the engine :active, engine_no_docker_socket, 2026-12-02, 2026-12-02
+    No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
     Containers reached the engine API :engine_api_reachable_from_containers, 2026-12-02, 2026-12-02
     SQLite rollback journal locks out write… :engine_sqlite_rollback_lock, 2026-12-02, 2026-12-02
+    Containers cannot see each other :engine_container_process_isolation, 2026-12-02, 2026-12-02
+    Separate container networks :engine_network_separation, 2026-12-02, 2026-12-02
+    Seccomp and capabilities as on Linux :engine_seccomp_and_capabilities, 2026-12-02, 2026-12-02
+    No escape out of the shared folder :engine_share_escape, 2026-12-02, 2026-12-02
+    ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Next podman-portable release :release_next, 2026-12-02, 2026-12-02

@@ -3,10 +3,13 @@
 # Results: one line per check in <Out>\results.txt, "WL <workload> <check> PASS|FAIL|INFRA|SKIP <detail>", and a final
 # "WL <workload> done" when the workload script returned. INFRA is a failure outside the engine (a registry refused a pull).
 param([Parameter(Mandatory)][string]$Workload, [Parameter(Mandatory)][string]$Mode, [Parameter(Mandatory)][string]$Exe,
-  [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Share, [string]$Tools = '', [string]$Work = '', [int]$SoakMinutes = 90)
+  [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Share, [string]$Tools = '', [string]$Work = '', [int]$SoakMinutes = 90,
+  [string]$ShareHandles = '')
 # Share: the --share folder (writable; guest path $ShareGuest). Tools: read-only things prepare.ps1 put there as the admin.
 # Work: writable scratch outside the uploaded results. Out: results.txt and anything worth uploading (keep it small).
 $ErrorActionPreference = 'Continue'
+# ShareHandles: --share-handles of every start (gvisor-windows ADR 0036); '' leaves the default.
+$shareHandles = @(if ($ShareHandles) { '--share-handles', $ShareHandles })
 $results = "$Out\results.txt"
 # The engine settings of each mode, as in ci/acceptance.ps1; the launcher passes its environment on to runsc.exe.
 switch ($Mode) {
@@ -43,7 +46,7 @@ function Pull([string]$image) {
 # The engine restarted with the same share (what a user does with stop and start); waits until it answers.
 function Restart-Engine {
   & $Exe stop
-  & $Exe start --share $Share
+  & $Exe start --share $Share @shareHandles
   $d = (Get-Date).AddSeconds(120)
   do { & $podman info *> $null; $up = ($LASTEXITCODE -eq 0); if (-not $up) { Start-Sleep 2 } } while (-not $up -and (Get-Date) -lt $d)
   $up
@@ -69,7 +72,7 @@ $ShareGuest = '/mnt/' + $Share.Substring(0, 1).ToLower() + ($Share.Substring(2) 
 if ($LASTEXITCODE -ne 0) { Check 'launcher-install' $false "exit $LASTEXITCODE"; exit 1 }
 $podman = "$env:LOCALAPPDATA\podman-portable\bin\podman.exe"; $docker = "$env:LOCALAPPDATA\podman-portable\bin\docker.exe"
 $t = Get-Date
-& $Exe start --share $Share
+& $Exe start --share $Share @shareHandles
 $rc = $LASTEXITCODE
 Log "start took $([int]((Get-Date) - $t).TotalSeconds) s (exit $rc)"
 if ($rc -ne 0) { Check 'engine-start' $false "exit $rc"; exit 1 }

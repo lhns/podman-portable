@@ -9,7 +9,7 @@
 #                  hermes: state tests
 #   -Part time     run-agent --exec true: first (with pulls), warm, after an engine stop (auto-start)
 param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Part,
-  [string]$Harness = 'claude', [string]$Mode = 'native', [string]$AwRef = 'main')
+  [string]$Harness = 'claude', [string]$Mode = 'native', [string]$AwRef = 'main', [string]$ShareHandles = '')
 $ErrorActionPreference = 'Continue'
 $results = "$Root\results"; New-Item -ItemType Directory -Force $results | Out-Null
 $out = "$results\aw.txt"
@@ -26,14 +26,15 @@ switch ($Mode) {
   'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
   default { throw "unknown mode $Mode" }
 }
-Rec INFO mode "$Mode part=$Part harness=$Harness user=$env:USERNAME"
+Rec INFO mode "$Mode part=$Part harness=$Harness share-handles=$(if ($ShareHandles) { $ShareHandles } else { 'default' }) user=$env:USERNAME"
 & $Exe install | Out-Null
 $bin = "$env:LOCALAPPDATA\podman-portable\bin"
 $env:PATH = "$bin;$env:PATH"  # what a new terminal gets after `install` (it edits the user PATH in the registry)
 $docker = "$bin\docker.exe"
 $alpine = 'mirror.gcr.io/library/alpine:3.20'
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& $Exe start --share $Root
+# ShareHandles: --share-handles of the start (gvisor-windows ADR 0036); auto-starts keep it.
+& $Exe start --share $Root @(if ($ShareHandles) { '--share-handles', $ShareHandles })
 Check engine-start ($LASTEXITCODE -eq 0) "start --share $Root took $([int]$sw.Elapsed.TotalSeconds) s"
 
 # Runs a command line through cmd.exe (as a user's terminal would), stdin closed (the launchers then pass -T), output and
