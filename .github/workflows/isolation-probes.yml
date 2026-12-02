@@ -402,7 +402,7 @@ jobs:
       - name: Table (fails on a gap or a missing value)
         run: |
           rc=0
-          python3 ci/isolation-probes/table.py iso > table.md || rc=$?
+          MODES='${{ inputs.modes }}' python3 ci/isolation-probes/table.py iso > table.md || rc=$?
           cat table.md
           cat table.md >> "$GITHUB_STEP_SUMMARY"
           exit $rc
