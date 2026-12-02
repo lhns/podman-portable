@@ -3,6 +3,7 @@
 # a target differs from linux-podman. Gaps are expected; the run is useful when every cell has an observed value.
 name: isolation-probes
 on:
+  push: {branches: [isolation], paths: ['.github/workflows/isolation-probes.yml']}  # temporary: registers the workflow
   workflow_dispatch:
     inputs:
       modes: {description: 'comma list of Windows modes: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
