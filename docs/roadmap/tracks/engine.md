@@ -13,9 +13,23 @@ flowchart TB
     engine_runsc_pinned["✔ runsc pinned from<br/>gvisor-windows"]
     engine_linux_postgres>"⚠ Postgres fails on<br/>the Linux engine"]
     engine_linux_container_logs>"⚠ Container logs lost<br/>on Linux"]
+    engine_compose_windows_bind_paths>"✔ Compose binds of<br/>Windows paths"]
+    engine_share_non_root>"✔ Share writable for<br/>non-root users"]
+    engine_bind_outside_share>"⚠ Binds outside the<br/>share fail"]
+    engine_replace_by_rename_cost[/"✔ Safe saves while a<br/>container reads"/]
+    engine_harness_image_unpack>"⚠ Images with dangling<br/>symlinks fail"]
+    engine_large_exec_enomem>"⚠ Large executables<br/>fail to start"]
+    engine_compose_stdin_eof>"⚠ Compose run ignores<br/>stdin EOF"]
+    engine_linux_bind_non_root>"⚠ Linux non-root users<br/>cannot write binds"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
-    engine_runsc_pinned ~~~ engine_linux_container_logs
-    engine_linux_postgres ~~~ engine_linux_container_logs
+    engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
+    engine_linux_postgres ~~~ engine_share_non_root
+    engine_linux_container_logs ~~~ engine_bind_outside_share
+    engine_compose_windows_bind_paths ~~~ engine_replace_by_rename_cost
+    engine_share_non_root ~~~ engine_harness_image_unpack
+    engine_bind_outside_share ~~~ engine_large_exec_enomem
+    engine_replace_by_rename_cost ~~~ engine_compose_stdin_eof
+    engine_harness_image_unpack ~~~ engine_linux_bind_non_root
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -30,9 +44,9 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class engine_short_names_need_tty succ
-    class engine_runsc_pinned unrated
-    class engine_linux_postgres,engine_linux_container_logs finding
+    class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root succ
+    class engine_runsc_pinned,engine_replace_by_rename_cost unrated
+    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_large_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -45,6 +59,14 @@ flowchart TB
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows | feature | windows-ci | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | GVISOR_WINDOWS_REF; docs/adr/0001-single-exe-launcher-one-engine-per-user.md; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap.md |
 | `engine-linux-postgres` | Postgres fails on the Linux engine | defect | linux-ci | next | unrated | 2026-11-29 |  | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
 | `engine-linux-container-logs` | Container logs lost on Linux | defect | linux-ci | next | unrated | 2026-11-29 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
+| `engine-compose-windows-bind-paths` | Compose binds of Windows paths | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46765616168; https://github.com/lhns/podman-portable/actions/runs/46768740146 |
+| `engine-share-non-root` | Share writable for non-root users | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46768117044; https://github.com/lhns/podman-portable/actions/runs/46771662469 |
+| `engine-bind-outside-share` | Binds outside the share fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
+| `engine-replace-by-rename-cost` | Safe saves while a container reads | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-harness-image-unpack` | Images with dangling symlinks fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-large-exec-enomem` | Large executables fail to start | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-compose-stdin-eof` | Compose run ignores stdin EOF | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-linux-bind-non-root` | Linux non-root users cannot write binds | defect | linux-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 
 ### Details per node
 
@@ -54,6 +76,14 @@ flowchart TB
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows |  |  | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. | The work on runsc itself is tracked in the gvisor-windows tree; a fix lands there first and is picked up here by changing the pin. |  |  |  |  |
 | `engine-linux-postgres` | Postgres fails on the Linux engine |  |  | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. | Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes. |  |  |  |  |
 | `engine-linux-container-logs` | Container logs lost on Linux |  |  | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. | Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet. |  |  |  |  |
+| `engine-compose-windows-bind-paths` | Compose binds of Windows paths |  |  | docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/... | Red in ci 46765616168 (acceptance EXTRA compose-bind-windows-path), green in 46768740146. Ports keep working (hyperv is gvproxy-based like qemu). |  |  |  |  |
+| `engine-share-non-root` | Share writable for non-root users |  |  | Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does. | Red in workload run 46768117044 (Permission denied on shared/.launch for agent-workspace's uid 1000); acceptance EXTRA share-non-root green in ci 46771662469. |  |  |  |  |
+| `engine-bind-outside-share` | Binds outside the share fail |  |  | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. | By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays. |  |  |  |  |
+| `engine-replace-by-rename-cost` | Safe saves while a container reads |  |  | A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.75 s. | The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace's run.bat hits it too - its move onto shared\.last-harness fails ("Access is denied.") on every launch after the first. |  |  |  |  |
+| `engine-harness-image-unpack` | Images with dangling symlinks fail |  |  | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). | Owner gvisor-windows (host-folder lchown follows the link). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. |  |  |  |  |
+| `engine-large-exec-enomem` | Large executables fail to start |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary. | Owner gvisor-windows. Seen in native mode; the time jobs record the same call in rewrite and rewrite-fxsave. Done when claude --version runs in agent-workspace's image. |  |  |  |  |
+| `engine-compose-stdin-eof` | Compose run ignores stdin EOF |  |  | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. | Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. |  |  |  |  |
+| `engine-linux-bind-non-root` | Linux non-root users cannot write binds |  |  | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. | Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified. |  |  |  |  |
 
 ### Folded items per node
 

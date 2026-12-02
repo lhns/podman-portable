@@ -89,7 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-No node carries a rating yet.
+0 of 1 rated nodes are confirmed by the owner.
+
+Not yet confirmed: `ci-workload-agent-workspace`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -107,6 +109,9 @@ flowchart TB
         launcher_easy_upgrades["launcher · ✔ Easy<br/>upgrades"]
         ci_app_check["ci · ✔ App check in CI"]
     end
+    subgraph bd_1["Week 49, 2026 (30 Nov - 6 Dec)"]
+        ci_workload_agent_workspace[/"ci · ✔ agent-workspace<br/>on the docker shim"/]
+    end
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ engine_runsc_pinned
     launcher_single_exe ~~~ release_asset_names
@@ -115,6 +120,8 @@ flowchart TB
     release_asset_names ~~~ launcher_first_run_unpack
     ci_linux_distro_matrix ~~~ launcher_easy_upgrades
     launcher_first_run_unpack ~~~ ci_app_check
+    launcher_easy_upgrades ~~~ ci_workload_agent_workspace
+    ci_app_check ~~~ ci_workload_agent_workspace
     launcher_single_exe --> launcher_linux
     launcher_linux --> ci_linux_distro_matrix
     launcher_first_run_unpack --> launcher_easy_upgrades
@@ -135,6 +142,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix,launcher_first_run_unpack,launcher_easy_upgrades,ci_app_check unrated
     class release_asset_names decided
+    class ci_workload_agent_workspace mixed
 ```
 <!-- END GENERATED: overview -->
 
@@ -150,18 +158,32 @@ flowchart TB
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
 | Container logs lost on Linux | ⚠ open | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. |
+| Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
+| Images with dangling symlinks fail | ⚠ open | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
+| Large executables fail to start | ⚠ open | The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary. |
+| Compose run ignores stdin EOF | ⚠ open | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
+| Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
+| agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
+**windows-ci**
+
+- `engine-bind-outside-share`: Binds outside the share fail
+- `engine-harness-image-unpack`: Images with dangling symlinks fail
+- `engine-large-exec-enomem`: Large executables fail to start
+- `engine-compose-stdin-eof`: Compose run ignores stdin EOF
+
 **linux-ci**
 
 - `engine-linux-postgres`: Postgres fails on the Linux engine
 - `engine-linux-container-logs`: Container logs lost on Linux
+- `engine-linux-bind-non-root`: Linux non-root users cannot write binds
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -187,16 +209,22 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-01.
+Generated on 2026-12-02.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 2 done</summary>
+<details><summary><b>Dec 2026</b>: 7 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
+- `ci-workload-agent-workspace`: agent-workspace on the docker shim (✔ done · mixed). lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps.
+  - Linux leg of the workload, claude only, allowed to fail (2026-12-02)
+- `engine-compose-windows-bind-paths`: Compose binds of Windows paths (✔ fixed). docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
+- `engine-replace-by-rename-cost`: Safe saves while a container reads (✔ done · unrated). A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.75 s.
+- `engine-share-non-root`: Share writable for non-root users (✔ fixed). Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
+- `launcher-autostart-keeps-share`: Auto-start keeps the share (✔ fixed). A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
 
 </details>
 
@@ -241,8 +269,8 @@ Generated on 2026-12-01.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
-- [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
+- [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
+- [engine - engine](roadmap/tracks/engine.md): 12 nodes (5 done, 7 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 6 nodes (6 done)
+- [ci - ci](roadmap/tracks/ci.md): 7 nodes (7 done)
 <!-- END GENERATED: tracks -->

@@ -221,6 +221,7 @@ if ($Part -eq 'harness') {
   Leftovers $h
   if ($h -in 'claude', 'cline', 'opencode') {
     $img = (& $docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match "agent-workspace-${h}:" } | Select-Object -First 1)
+    if (-not $img) { $img = 'agent-workspace-base' }
     $o = & $docker run --rm --entrypoint bash $img -c "b=`$(readlink -f `$(command -v $h)); echo bin=`$b; ls -lL `$b; find / -xdev -name '.$h' -o -name '$h' -type f -size +20M 2>/dev/null | head -3 | xargs -r ls -l; od -An -c -N4 `$b; grep -E 'MemTotal|MemAvailable' /proc/meminfo; ulimit -v; $h --version; echo rc=`$?" 2>&1 | Out-String
     Write-Host $o
     Rec INFO "binary-$h" "$img $(Tail $o 10)"
@@ -241,7 +242,7 @@ if ($Part -eq 'harness') {
     $r = Agent "--harness claude --exec bash tests/launch.test.sh"
     Check launch-test ($r.rc -eq 0) "exit $($r.rc): $(Tail $r.out 4)"
     # Piped stdin reaches the harness (agent-workspace's Linux CI step).
-    $r = Cmd "echo hello | `"$aw\run-agent.bat`" --workdir `"$aw`" --harness claude --exec cat" 600 $aw
+    $r = Cmd "echo hello | `"$aw\run-agent.bat`" --workdir `"$aw`" --harness claude --exec cat" 120 $aw
     Check stdin-pipe ($r.rc -eq 0 -and $r.out -match '(?m)^hello\s*$') "exit $($r.rc): $(Tail $r.out 2)"
     # Docker for the agents (ADR 24 there): remote-docker against an external account. Without a token it must say so in one
     # line and still run the command; a real session needs an account and a token, which CI does not have.
@@ -277,6 +278,9 @@ if ($Part -eq 'time') {
   $r = Agent "--harness $Harness --exec true"
   Rec INFO "TIME warm-after-autostart" "$($r.secs) s (exit $($r.rc))"
   Leftovers time
+  # The native claude binary failed to start in native mode (ENOMEM); the same in this mode?
+  $r = Agent "--harness $Harness --exec $Harness --version"
+  Rec INFO "harness-version-$Mode" "exit $($r.rc): $(Tail $r.out 2)"
   # The parts of a launch: the launcher core container (base image) and the harness container, each a compose run.
   $sw = [Diagnostics.Stopwatch]::StartNew(); & $docker run --rm $alpine true; $t1 = $sw.Elapsed.TotalSeconds
   Rec INFO "TIME docker-run-alpine-true" "$([math]::Round($t1, 1)) s"
