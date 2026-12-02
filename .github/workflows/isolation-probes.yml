@@ -255,7 +255,7 @@ jobs:
           sudo iptables -P FORWARD ACCEPT
           sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable \
             -v /var/lib/containers-iso:/var/lib/containers -v /tmp/iso:/tmp/iso -v /tmp/isoout:/tmp/isoout -v /tmp/isores:/tmp/isores \
-            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" "$(cat engine/IMAGE)" sleep infinity
+            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" -v "$PWD/engine/storage.conf:/etc/containers/storage.conf:ro" "$(cat engine/IMAGE)" sh -c 'rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; exec sleep infinity'
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman -Podman podman -Sudo -PodmanExtra 'exec -i iso-engine podman' \
             -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
           sudo podman exec iso-engine podman version 2>&1 | sed 's/^/DETAIL info.engine.version /' >> /tmp/isores/results.txt || true
@@ -295,7 +295,7 @@ jobs:
           sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
           sudo install -d -m777 /mnt/small/share /tmp/isores
           sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable -v /mnt/small:/mnt/small \
-            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" "$(cat engine/IMAGE)" sleep infinity
+            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" -v "$PWD/engine/storage.conf:/etc/containers/storage.conf:ro" "$(cat engine/IMAGE)" sh -c 'rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; exec sleep infinity'
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Group fill -Target linux-podman -Podman podman -Sudo \
             -PodmanExtra 'exec -i iso-engine podman --root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
       - uses: actions/upload-artifact@v4
