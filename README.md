@@ -132,6 +132,10 @@ The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest 
 - the mounts of a container runtime in the spec (proc, sysfs, cgroup2, devpts, tmpfs for `/dev`, `/dev/shm`, `/run`, `/tmp`, `/var/tmp`, device nodes), `/etc/resolv.conf` with the virtual DNS of the NAT, all capabilities;
 - runsc flags `--network=windows-nat`, `--overlay2=root:memory`, `--in-sandbox-cgroup=v2`;
 - graceful stop with SIGTERM before any kill.
+- healthchecks are run by the engine's own scheduler (`podman-healthcheck-loop`), since Podman schedules them with systemd timers ([ADR 0010](docs/adr/0010-healthchecks-without-systemd.md)); compose's `depends_on: condition: service_healthy` and `up --wait` work;
+- `containers.conf` is also installed as the last drop-in, because the image's vendor drop-in sets the journald log driver and there is no journal.
+
+Known limits (from the workloads in [docs/workloads.md](docs/workloads.md)): `--memory` is accepted but not enforced (no cgroup controllers), so a container can use host memory until the host runs out; containers cannot bind-mount a Docker socket of the engine (it listens on TCP inside the sandbox), so Testcontainers needs `TESTCONTAINERS_RYUK_DISABLED=true`.
 
 The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bind mounts of Windows folders, published ports, compose, persistence across restarts, isolation between containers) passing as a standard user; CI runs it against the exe built here. Details: the ADR 0002 "Conditions of the pass" in gvisor-windows.
 

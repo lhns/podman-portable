@@ -281,7 +281,7 @@
   title: Container logs lost on Linux
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -289,13 +289,15 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-11-29'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/46277519744
-  plain: On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal.
-  notes: 'Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet.'
+  - https://github.com/lhns/podman-portable/actions/runs/46779341886
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: '`podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.'
+  notes: 'Cause found by the workloads probe: the image''s /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet.'
 - id: ci-clean-machine-hang-evidence
   title: Keep evidence of CI hangs
   track: ci
@@ -337,3 +339,271 @@
   - https://github.com/lhns/podman-portable/actions/runs/46663067704
   plain: 'A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.'
   notes: 'Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. Done on branch cleanup: pipeExists looked at \.\pipe\ (a path on the current drive), so the second-engine guard never fired (TestPipeExists red on the old path in 46663067704); the EXTRA checks of acceptance.ps1, go vet and the runsc.exe build could not fail a job; the socket folder ACL now names the token SID instead of %USERNAME%; runsc kill and delete are bounded to 30 s; run-as-standard-user quotes with ArgumentList and lost -Environment; start, stop, uninstall and the test helpers are no longer duplicated. Gates: ci 46668482610 (three modes, Linux matrix, clean-machine) and release dry run 46668509636 (v0.4.1-ci) green.'
+- id: ci-workloads
+  title: Real-workload runs in CI
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: A dispatch-only workflow runs real workloads, one job per workload and mode, as a fresh standard user against the single exe, and prints a workload x mode table; not a release gate.
+- id: ci-wl-node
+  title: Node dev loop on a share
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46799071693
+  plain: npm ci of a real project on a shared folder works (symlinks, exec bits, about 15 s), and file watchers in the container see edits made from Windows within a second.
+- id: ci-wl-compose
+  title: Compose stack with healthchecks
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  - engine-healthcheck-scheduler
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46766779028
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: App, postgres and redis with service_healthy dependencies come up in about 11 s and come back with their data after an engine restart, once the engine runs healthchecks itself.
+- id: ci-wl-mariadb
+  title: MariaDB with direct and async I/O
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46779341886
+  plain: MariaDB runs with O_DIRECT on a volume; io_uring is missing (ENOSYS) so it uses libaio; mariadb-slap and restart durability pass.
+- id: ci-wl-sqlite
+  title: SQLite on a share, two writers
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: WAL mode with two writers in separate containers works on the share; rollback-journal mode gets busy timeouts on any host-backed storage because a commit costs 15-19 ms, not because locks fail.
+  notes: 'Not a lock bug: integrity ok, only counted failed inserts missing, and the same happens with two processes in one container on a volume; tmpfs is clean. Faster fsync on host-backed files would help (gvisor-windows).'
+- id: ci-wl-chromium
+  title: Headless Chromium
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  plain: Chromium from the playwright image renders a local page, runs JS (JIT) and takes a screenshot in all modes, with the default /dev/shm, and its user-namespace sandbox works as a non-root user.
+- id: ci-wl-testcontainers
+  title: Testcontainers from a Windows JVM
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  - engine-linux-container-logs
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: A Maven test with Testcontainers starts postgres over the named pipe and runs SELECT 1, with Ryuk disabled; with Ryuk it fails because the engine has no Docker socket to mount.
+- id: ci-wl-soak
+  title: Engine up for 90 minutes
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46779756414
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  plain: A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and flat engine memory (about 0.5 GB); 20 minutes in the rewrite modes.
+  notes: Sleep and resume and a network change are owner checks on a real PC.
+- id: ci-wl-oom
+  title: Containers out of memory
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  plain: The engine survives a container allocating 11 GB and keeps working, but --memory limits are accepted without being enforced.
+- id: ci-wl-cpu
+  title: AVX and AVX-512 code
+  track: ci
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-workloads
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46762996736
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  plain: AVX2 and AVX-512 binaries and numpy/OpenBLAS give exact results under vector-clobbering signals in all three modes on an AVX host; CPUID is not virtualized, so rewrite-fxsave hides AVX only in /proc/cpuinfo.
+  notes: A host without XSAVE (the dev VM) is an owner check.
+- id: engine-healthcheck-scheduler
+  title: Engine runs healthchecks itself
+  track: engine
+  kind: feature
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0010-healthchecks-without-systemd.md
+  - https://github.com/lhns/podman-portable/actions/runs/46775254481
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
+- id: engine-memory-limit-not-enforced
+  title: Memory limits not enforced
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  plain: podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out.
+  notes: 'Options: enable cgroups with the Sentry''s in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision.'
+- id: engine-no-docker-socket
+  title: No Docker socket inside the engine
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  plain: Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox.
+  notes: 'Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true.'

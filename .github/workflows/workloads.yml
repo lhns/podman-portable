@@ -4,14 +4,10 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu (or all)', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
-  # Until this file is on main, a push to the workloads branch runs the selection in ci/workloads/select.json.
-  push:
-    branches: [workloads]
-    paths: [ci/workloads/select.json]
 env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
@@ -30,7 +26,6 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         env:
-          EVENT: ${{ github.event_name }}
           WORKLOADS: ${{ inputs.workloads }}
           MODES: ${{ inputs.modes }}
           EXE_RUN: ${{ inputs.exe_run }}
@@ -39,16 +34,12 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
-          if os.environ['EVENT'] == 'push':
-              sel = json.load(open('ci/workloads/select.json'))
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
           bad = [x for x in w if x not in allw]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
-          # Per-mode overrides from select.json: {"soak_minutes_by_mode": {"rewrite": 20}}.
-          by = sel.get('soak_minutes_by_mode', {})
-          m = [{'workload': x, 'mode': y, 'soak': str(by.get(y, sel.get('soak_minutes') or '90'))} for x in w for y in modes]
+          m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90')} for x in w for y in modes]
           print('matrix=' + json.dumps(m))
           print('exe_run=' + str(sel.get('exe_run') or ''))
           print('soak_minutes=' + str(sel.get('soak_minutes') or '90'))

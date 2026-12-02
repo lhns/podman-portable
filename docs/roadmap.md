@@ -149,7 +149,8 @@ flowchart TB
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
-| Container logs lost on Linux | ⚠ open | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. |
+| Memory limits not enforced | ⚠ open | podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out. |
+| No Docker socket inside the engine | ⚠ open | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -158,10 +159,14 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
+**windows-ci**
+
+- `engine-memory-limit-not-enforced`: Memory limits not enforced
+- `engine-no-docker-socket`: No Docker socket inside the engine
+
 **linux-ci**
 
 - `engine-linux-postgres`: Postgres fails on the Linux engine
-- `engine-linux-container-logs`: Container logs lost on Linux
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -187,16 +192,28 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-01.
+Generated on 2026-12-02.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 2 done</summary>
+<details><summary><b>Dec 2026</b>: 14 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
+- `ci-wl-chromium`: Headless Chromium (✔ done · unrated). Chromium from the playwright image renders a local page, runs JS (JIT) and takes a screenshot in all modes, with the default /dev/shm, and its user-namespace sandbox works as a non-root user.
+- `ci-wl-compose`: Compose stack with healthchecks (✔ done · unrated). App, postgres and redis with service_healthy dependencies come up in about 11 s and come back with their data after an engine restart, once the engine runs healthchecks itself.
+- `ci-wl-cpu`: AVX and AVX-512 code (✔ done · unrated). AVX2 and AVX-512 binaries and numpy/OpenBLAS give exact results under vector-clobbering signals in all three modes on an AVX host; CPUID is not virtualized, so rewrite-fxsave hides AVX only in /proc/cpuinfo.
+- `ci-wl-mariadb`: MariaDB with direct and async I/O (✔ done · unrated). MariaDB runs with O_DIRECT on a volume; io_uring is missing (ENOSYS) so it uses libaio; mariadb-slap and restart durability pass.
+- `ci-wl-node`: Node dev loop on a share (✔ done · unrated). npm ci of a real project on a shared folder works (symlinks, exec bits, about 15 s), and file watchers in the container see edits made from Windows within a second.
+- `ci-wl-oom`: Containers out of memory (✔ done · unrated). The engine survives a container allocating 11 GB and keeps working, but --memory limits are accepted without being enforced.
+- `ci-wl-soak`: Engine up for 90 minutes (✔ done · unrated). A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and flat engine memory (about 0.5 GB); 20 minutes in the rewrite modes.
+- `ci-wl-sqlite`: SQLite on a share, two writers (✔ done · unrated). WAL mode with two writers in separate containers works on the share; rollback-journal mode gets busy timeouts on any host-backed storage because a commit costs 15-19 ms, not because locks fail.
+- `ci-wl-testcontainers`: Testcontainers from a Windows JVM (✔ done · unrated). A Maven test with Testcontainers starts postgres over the named pipe and runs SELECT 1, with Ryuk disabled; with Ryuk it fails because the engine has no Docker socket to mount.
+- `ci-workloads`: Real-workload runs in CI (✔ done · unrated). A dispatch-only workflow runs real workloads, one job per workload and mode, as a fresh standard user against the single exe, and prints a workload x mode table; not a release gate.
+- `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
+- `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
 
 </details>
 
@@ -242,7 +259,7 @@ Generated on 2026-12-01.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 6 nodes (6 done)
-- [engine - engine](roadmap/tracks/engine.md): 4 nodes (2 done, 2 next)
+- [engine - engine](roadmap/tracks/engine.md): 7 nodes (4 done, 3 next)
 - [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 6 nodes (6 done)
+- [ci - ci](roadmap/tracks/ci.md): 16 nodes (16 done)
 <!-- END GENERATED: tracks -->

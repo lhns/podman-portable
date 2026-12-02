@@ -15,13 +15,44 @@ flowchart TB
     ci_gaps["✔ CI gaps closed"]
     ci_clean_machine_hang_evidence["✔ Keep evidence of CI<br/>hangs"]
     ci_cleanup_repo["✔ Clean up the whole<br/>repo"]
+    ci_workloads["✔ Real-workload runs<br/>in CI"]
+    ci_wl_node[/"✔ Node dev loop on a<br/>share"/]
+    ci_wl_mariadb[/"✔ MariaDB with direct<br/>and async I/O"/]
+    ci_wl_sqlite[/"✔ SQLite on a share,<br/>two writers"/]
+    ci_wl_chromium[/"✔ Headless Chromium"/]
+    ci_wl_testcontainers[/"✔ Testcontainers from<br/>a Windows JVM"/]
+    ci_wl_soak[/"✔ Engine up for 90<br/>minutes"/]
+    ci_wl_oom[/"✔ Containers out of<br/>memory"/]
+    ci_wl_cpu[/"✔ AVX and AVX-512 code"/]
+    ci_wl_compose[/"✔ Compose stack with<br/>healthchecks"/]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
     ci_app_check ~~~ ci_clean_machine_hang_evidence
     ci_app_check ~~~ ci_cleanup_repo
+    ci_gaps ~~~ ci_workloads
+    ci_clean_machine_hang_evidence ~~~ ci_workloads
+    ci_cleanup_repo ~~~ ci_workloads
+    ci_workloads ~~~ ci_wl_node
+    ci_workloads ~~~ ci_wl_mariadb
+    ci_workloads ~~~ ci_wl_sqlite
+    ci_wl_node ~~~ ci_wl_chromium
+    ci_wl_mariadb ~~~ ci_wl_testcontainers
+    ci_wl_sqlite ~~~ ci_wl_soak
+    ci_wl_chromium ~~~ ci_wl_oom
+    ci_wl_testcontainers ~~~ ci_wl_cpu
+    ci_wl_soak ~~~ ci_wl_compose
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
+    ci_workloads --> ci_wl_node
+    ci_workloads --> ci_wl_mariadb
+    ci_workloads --> ci_wl_sqlite
+    ci_workloads --> ci_wl_chromium
+    ci_workloads --> ci_wl_testcontainers
+    ci_workloads --> ci_wl_soak
+    ci_workloads --> ci_wl_oom
+    ci_workloads --> ci_wl_cpu
+    ci_workloads --> ci_wl_compose
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -36,7 +67,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo unrated
+    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose unrated
     class ci_own_tech_tree decided
 ```
 <!-- END GENERATED: track-ci -->
@@ -52,6 +83,16 @@ flowchart TB
 | `ci-gaps` | CI gaps closed | feature | windows-ci | done | unrated | 2026-11-30 | 2026-11-30 | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46489872014 |
 | `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46664594797; https://github.com/lhns/podman-portable/actions/runs/46668482610 |
 | `ci-cleanup-repo` | Clean up the whole repo | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46668482610; https://github.com/lhns/podman-portable/actions/runs/46668509636; https://github.com/lhns/podman-portable/actions/runs/46663067704 |
+| `ci-workloads` | Real-workload runs in CI | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `ci-wl-node` | Node dev loop on a share | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46799071693 |
+| `ci-wl-compose` | Compose stack with healthchecks | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads, engine-healthcheck-scheduler |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46766779028; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `ci-wl-mariadb` | MariaDB with direct and async I/O | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46779341886 |
+| `ci-wl-sqlite` | SQLite on a share, two writers | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `ci-wl-chromium` | Headless Chromium | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
+| `ci-wl-testcontainers` | Testcontainers from a Windows JVM | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads, engine-linux-container-logs |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `ci-wl-soak` | Engine up for 90 minutes | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46779756414; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
+| `ci-wl-oom` | Containers out of memory | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
+| `ci-wl-cpu` | AVX and AVX-512 code | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46762996736; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
 
 ### Details per node
 
@@ -63,6 +104,16 @@ flowchart TB
 | `ci-gaps` | CI gaps closed |  |  | Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart. | ci.yml modes default to all three (the dispatch input still narrows it); pin moved to gvisor-windows 672bf65 (ADR 0029/0030 fixes, nat Dump port fix, host-folder watch fix). app-check uses the postgres wire protocol from the existing socket code (PowerShell TcpClient, python3 on Linux), trust auth for the test container. The engine-restart part needs postgres to start, so it does not run on Linux until engine-linux-postgres is fixed. |  |  |  |  |
 | `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs |  |  | When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s. | ci/collect-engine-logs.ps1 runs as the admin after the test and copies from the left-over profile (C:\Users\ci-std*), so it works when run-as-standard-user killed the script. clean-machine-test.ps1 sets RUNSC_HANG_DUMP=<logs>\runsc-hang-dump.txt:300 (a one-shot timer from runsc start, not hang detection; a passing engine there lives about 100 s). Run 46664594797 was a probe that failed on purpose: artifact logs-clean-machine held the engine logs and an 87 KB runsc-hang-dump.txt. Correction to gvisor-windows results 3e: line 155 (docker.exe run) is the launcher as docker shim, which runs the embedded podman.exe over the unix socket (runsc --unix-forward), not docker.exe over the named pipe; the launcher creates no pipe of its own. Cause of run 46514590915 still open (platform-docker-run-hang-clean-machine in gvisor-windows). |  |  |  |  |
 | `ci-cleanup-repo` | Clean up the whole repo |  |  | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. | Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. Done on branch cleanup: pipeExists looked at \.\pipe\ (a path on the current drive), so the second-engine guard never fired (TestPipeExists red on the old path in 46663067704); the EXTRA checks of acceptance.ps1, go vet and the runsc.exe build could not fail a job; the socket folder ACL now names the token SID instead of %USERNAME%; runsc kill and delete are bounded to 30 s; run-as-standard-user quotes with ArgumentList and lost -Environment; start, stop, uninstall and the test helpers are no longer duplicated. Gates: ci 46668482610 (three modes, Linux matrix, clean-machine) and release dry run 46668509636 (v0.4.1-ci) green. |  |  |  |  |
+| `ci-workloads` | Real-workload runs in CI |  |  | A dispatch-only workflow runs real workloads, one job per workload and mode, as a fresh standard user against the single exe, and prints a workload x mode table; not a release gate. |  |  |  |  |  |
+| `ci-wl-node` | Node dev loop on a share |  |  | npm ci of a real project on a shared folder works (symlinks, exec bits, about 15 s), and file watchers in the container see edits made from Windows within a second. |  |  |  |  |  |
+| `ci-wl-compose` | Compose stack with healthchecks |  |  | App, postgres and redis with service_healthy dependencies come up in about 11 s and come back with their data after an engine restart, once the engine runs healthchecks itself. |  |  |  |  |  |
+| `ci-wl-mariadb` | MariaDB with direct and async I/O |  |  | MariaDB runs with O_DIRECT on a volume; io_uring is missing (ENOSYS) so it uses libaio; mariadb-slap and restart durability pass. |  |  |  |  |  |
+| `ci-wl-sqlite` | SQLite on a share, two writers |  |  | WAL mode with two writers in separate containers works on the share; rollback-journal mode gets busy timeouts on any host-backed storage because a commit costs 15-19 ms, not because locks fail. | Not a lock bug: integrity ok, only counted failed inserts missing, and the same happens with two processes in one container on a volume; tmpfs is clean. Faster fsync on host-backed files would help (gvisor-windows). |  |  |  |  |
+| `ci-wl-chromium` | Headless Chromium |  |  | Chromium from the playwright image renders a local page, runs JS (JIT) and takes a screenshot in all modes, with the default /dev/shm, and its user-namespace sandbox works as a non-root user. |  |  |  |  |  |
+| `ci-wl-testcontainers` | Testcontainers from a Windows JVM |  |  | A Maven test with Testcontainers starts postgres over the named pipe and runs SELECT 1, with Ryuk disabled; with Ryuk it fails because the engine has no Docker socket to mount. |  |  |  |  |  |
+| `ci-wl-soak` | Engine up for 90 minutes |  |  | A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and flat engine memory (about 0.5 GB); 20 minutes in the rewrite modes. | Sleep and resume and a network change are owner checks on a real PC. |  |  |  |  |
+| `ci-wl-oom` | Containers out of memory |  |  | The engine survives a container allocating 11 GB and keeps working, but --memory limits are accepted without being enforced. |  |  |  |  |  |
+| `ci-wl-cpu` | AVX and AVX-512 code |  |  | AVX2 and AVX-512 binaries and numpy/OpenBLAS give exact results under vector-clobbering signals in all three modes on an AVX host; CPUID is not virtualized, so rewrite-fxsave hides AVX only in /proc/cpuinfo. | A host without XSAVE (the dev VM) is an owner check. |  |  |  |  |
 
 ### Folded items per node
 
