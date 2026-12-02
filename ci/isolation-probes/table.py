@@ -13,6 +13,8 @@ ACCEPTED = {}
 # A symlink cannot carry the user xattr the engine keeps owners in, so a non-root creator's symlink keeps the default owner.
 for _pl in ('vol', 'share'):
     ACCEPTED[f'owner.{_pl}.create-symlink'] = 'a host symlink cannot hold the owner xattr (it keeps the default owner)'
+    for _k in ('abs', 'reldang', 'relfile', 'reldir'):
+        ACCEPTED[f'chown.{_pl}.{_k}'] = 'lchown of a symlink is not kept (a host symlink cannot hold the owner xattr)'
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
