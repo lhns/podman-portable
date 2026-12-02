@@ -15,7 +15,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | chromium (playwright image, JIT, screenshot, /dev/shm) | pass | pass | pass | 46782600538 |
 | testcontainers (Windows JVM over the pipe) | pass with and without Ryuk (ADR 0012) | same | same | 46849379927 |
 | soak (90 min native, 20 min others) | pass | pass | pass | 46782600538 |
-| oom (`--memory`, unlimited allocation; with ADR 0035 also memory.current, stats, pids, cpu, blkio) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass | same | same | main 46782600538, branch 46885370033 |
+| oom (`--memory`, unlimited allocation; with gvisor-windows ADR 0036 also memory.current, stats, pids, cpu, blkio) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass | same | same | main 46782600538, branch 46885370033 |
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |
 | probes (default-driver logs, loopback TCP) | pass | pass | pass | 46794922755 |
 
@@ -30,7 +30,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
   - Repro: `podman run -d --name l alpine sh -c 'echo hi; sleep 30'; podman logs l` printed nothing.
   - This broke every client that waits on logs: Testcontainers timed out on postgres's "ready to accept connections" (run 46782600538).
   - Fix: `containers.conf` is also installed as `/etc/containers/containers.conf.d/99-podman-portable.conf`. The Linux engine uses the same root, so this is likely also the cause of node `engine-linux-container-logs`.
-- **`--memory` is accepted, not enforced (on main; enforced on branch `adr-memory-limit`, gvisor-windows ADR 0035, oom run 46885370033: exit 137 and OOMKilled true in all modes).**
+- **`--memory` is accepted, not enforced (on main; enforced on branch `adr-memory-limit`, gvisor-windows ADR 0036, oom run 46885370033: exit 137 and OOMKilled true in all modes).**
   - Podman warns that there is no swap limit. Then a 256 MB container allocated 1 GB with exit 0 and OOMKilled false.
   - Cause: `cgroups = "disabled"`; the sandbox has no memory controller.
   - Without a limit, a container allocated up to the 11 GB safety cap in about 16 s. That is real host memory: host free memory fell from 12.8 to about 5 GB, while runsc.exe's own counters stayed near 0.5 to 0.7 GB.

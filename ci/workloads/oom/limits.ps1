@@ -1,4 +1,4 @@
-# The resource limits of gvisor-windows ADR 0035 with the engine's own config (no --cgroups flag): memory accounting and the
+# The resource limits of gvisor-windows ADR 0036 with the engine's own config (no --cgroups flag): memory accounting and the
 # cases that must not be killed, pids, cpu, blkio. Dot-sourced by oom/run.ps1 (sees $podman, $py, $alp, Run-Sh, Check).
 function Run-Py([string]$file, [string[]]$runArgs, [string[]]$pyArgs) {
   $b = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw $file) -replace "`r", '')))

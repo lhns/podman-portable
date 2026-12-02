@@ -814,9 +814,9 @@
   - docs/isolation.md
   - https://github.com/lhns/podman-portable/actions/runs/46855962787
   - https://github.com/lhns/podman-portable/actions/runs/46877982700
-  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0035-container-resource-limits-in-the-sentry.md
+  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0036-container-resource-limits-in-the-sentry.md
   plain: Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
-  notes: 'Probe (run 46852278608): with cgroups enabled per container, crun writes every limit and pids.max is already enforced; memory.max and cpu.max are stored only, memory.current reads 0, io has no controller (--blkio-weight fails), and a Windows Job object on runsc.exe does not see container memory (4 GB in a container, Job peak 487 MB). Fix on branch adr-memory-limit (gvisor-windows ADR 0035, Proposed): engine cgroups enabled, the Sentry charges memory at allocation and OOM-kills at memory.max, throttles cpu.max, stores io.weight. oom workload red on main''s exe (46855962787), green on the branch (46877982700, native). Not enforced: cpu weight, cpuset, io. Waits on the owner''s OK of the ADR and the merge of both branches.'
+  notes: 'Probe (run 46852278608): with cgroups enabled per container, crun writes every limit and pids.max is already enforced; memory.max and cpu.max are stored only, memory.current reads 0, io has no controller (--blkio-weight fails), and a Windows Job object on runsc.exe does not see container memory (4 GB in a container, Job peak 487 MB). Fix on branch adr-memory-limit (gvisor-windows ADR 0036, Proposed): engine cgroups enabled, the Sentry charges memory at allocation and OOM-kills at memory.max, throttles cpu.max, stores io.weight. oom workload red on main''s exe (46855962787), green on the branch (46877982700, native). Not enforced: cpu weight, cpuset, io. Waits on the owner''s OK of the ADR and the merge of both branches.'
 - id: engine-no-docker-socket
   title: No Docker socket inside the engine
   track: engine

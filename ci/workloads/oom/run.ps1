@@ -55,7 +55,7 @@ if ((Pull $py) -and (Pull $alp)) {
     if ($a.RunRc -eq 0) {
       $killed = $a.Exit -eq '137' -and $a.Oom -eq 'true' -and $a.PeakMb -lt 400
       $why = "peak ALLOC $($a.PeakMb) MB, exit $($a.Exit), OOMKilled $($a.Oom), ended $($a.Ended) after $($a.Secs) s"
-      if (-not $killed) { $why += '; want exit 137 and OOMKilled true below 400 MB (gvisor-windows ADR 0035)' }
+      if (-not $killed) { $why += '; want exit 137 and OOMKilled true below 400 MB (gvisor-windows ADR 0036)' }
       Check 'memory-limit-enforced' $killed $why
     }
     $a.Logs | Set-Content "$Out\oom-a.log"
@@ -87,6 +87,6 @@ if ((Pull $py) -and (Pull $alp)) {
       Check 'oom-reported' $rep "exit $($b.Exit), OOMKilled $($b.Oom), MemoryError in output: $($b.Logs -match 'MEMORYERROR')"
     }
   } finally { & $podman rm -f 'wl-oom-b' *> $null }
-  # The other limits of gvisor-windows ADR 0035 (memory accounting, pids, cpu, blkio).
+  # The other limits of gvisor-windows ADR 0036 (memory accounting, pids, cpu, blkio).
   . "$WorkloadDir\limits.ps1"
 }
