@@ -15,6 +15,7 @@ CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `
 | [46771464990](https://github.com/lhns/podman-portable/actions/runs/46771464990) | ec4bd05 (share modes) | the harness results below; hermes cancelled after 60 min |
 | [46771662469](https://github.com/lhns/podman-portable/actions/runs/46771662469) | ec4bd05 | ci.yml, three modes, with `share-non-root`: green |
 | [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
+| [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes |
 
 ## Fixes on this branch (ADR 0010)
 
@@ -36,7 +37,7 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 | finding | evidence | owner |
 |---|---|---|
 | **Every published harness image fails to unpack**: `lchown /home/agent/.npm-global/bin/<harness>: no such file or directory` (claude, cline, opencode, pi; the base image unpacks). The launcher then builds the image locally. Probe: `chown -h` of a dangling symlink fails with ENOENT on a volume (the storage folder) and is silently dropped on the share. | probe `lchown-symlink-*`, harness logs | gvisor-windows (host-folder lchown follows the link) |
-| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container. pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows (exec of large executables) |
+| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container. The same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows (exec of large executables) |
 | **Piped stdin does not end a `docker compose run`**: `echo hello \| docker compose run -T` prints `hello` and keeps running; `echo hello \| docker run -i` (podman client, unix socket) ends. agent-workspace's "piped stdin reaches the harness" hangs the same way. | probe `stdin-eof-*` | suspected: half-close not relayed by runsc's `--pipe-forward` (compose uses the named pipe); not isolated |
 | **A bind outside the share** fails with `statfs /mnt/c/Users/.../aw-outside: no such file or directory` (compose and docker run): the engine sees only the share. | probe | by design (gvisor-windows ADR 0018); the error does not name the share |
 | **run.bat's `move` onto `shared\.last-harness` fails** ("Access is denied.") on every launch after the first: the launcher core read the file less than a second before (gvisor-windows ADR 0032, parked handles). The launch dir is still removed; `.last-harness` keeps the first run's harness. | harness and time `leftovers-*` | ADR 0032's accepted cost; agent-workspace can retry |
@@ -44,20 +45,20 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 
 ## Replace by rename while a container reads (gvisor-windows ADR 0032)
 
-From Windows, `MoveFileExW(tmp, f.txt, MOVEFILE_REPLACE_EXISTING)` (an editor's safe save), 20 saves 250 ms apart, each retried every 50 ms for up to 5 s, while a container `cat`s the file in a loop (run 46777886209; 46768117044 and 46771464990 agree):
+From Windows, `MoveFileExW(tmp, f.txt, MOVEFILE_REPLACE_EXISTING)` (an editor's safe save), 20 saves 250 ms apart, each retried every 50 ms for up to 5 s, while a container `cat`s the file in a loop (run 46777886209; 46768117044, 46771464990 and 46783387330 agree):
 
 | reader | saves failing the first try | time until the save succeeds |
 |---|---|---|
 | none | 0 of 20 | - |
 | every 0.5 s | 20 of 20 | never within 5 s (ERROR_ACCESS_DENIED, 5) |
-| every 2 s | 5 of 20 | 0.8 to 1.3 s (average 1.2 s) |
-| reader stopped | first try after `rm -f` fails | 0.5 to 0.75 s |
+| every 2 s | 5 or 6 of 20 | at most 1.0 to 1.3 s per run (averages 0.8 to 1.2 s) |
+| reader stopped | the first try right after `rm -f` fails | 0.5 to 0.9 s (five runs) |
 
 After a successful save the container reads the new content. So a file a container reads at least once a second cannot be replaced by rename at all; with slower reads about a quarter of the saves wait up to 1.3 s.
 
 ## Launch time
 
-`run-agent.bat --harness claude --exec true` (the launcher core container, then the harness container), seconds, run 46777886209 (46771464990 within 1 s):
+`run-agent.bat --harness claude --exec true` (the launcher core container, then the harness container), seconds, run 46777886209 (46771464990 and 46783387330 agree within 1 s, apart from one 12.7 s warm run):
 
 | mode | first (pulls base, builds claude) | warm (3 runs) | after `stop` (auto-start) | warm again |
 |---|---|---|---|---|
