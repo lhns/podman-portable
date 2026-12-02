@@ -24,4 +24,14 @@ if (Pull $img) {
   $o = & $podman run --rm $img sh -c 'nc -l -p 9000 >/dev/null & sleep 1; s=$(date +%s); nc -z -w 20 127.0.0.1 9000; echo "rc=$? secs=$(( $(date +%s) - s ))"; nc -z -w 5 127.0.0.1 9001; echo "closed-port rc=$? secs=$(( $(date +%s) - s ))"' 2>&1 | Out-String
   $o = $o.Trim()
   Check 'loopback-tcp-connect' ($o -match 'rc=0 secs=[0-4]\b') "[$($o -replace '\s+', ' ')]; repro: podman run --rm alpine sh -c 'nc -l -p 9000 & sleep 1; time nc -z 127.0.0.1 9000'"
+
+  # --- which containers.conf files does the engine root carry? (host log driver says journald, our conf says k8s-file)
+  $imgFile = "$WorkloadDir\..\..\..\engine\IMAGE"
+  $engImg = if (Test-Path $imgFile) { (Get-Content $imgFile -TotalCount 1).Trim() } else { '' }
+  if ($engImg -and (Pull $engImg)) {
+    $o = & $podman run --rm $engImg sh -c 'ls -la /etc/containers /etc/containers/containers.conf.d /usr/share/containers /usr/share/containers/containers.conf.d 2>&1; grep -rn "log_driver\|events_logger" /etc/containers /usr/share/containers 2>&1' 2>&1 | Out-String
+    $o | Set-Content "$Out\engine-image-conf.txt"
+    $g = ($o -split "`n" | Where-Object { $_ -match 'log_driver|events_logger' }) -join ' / '
+    Skip 'engine-image-conf' "log settings in the engine image ($engImg): $g (full listing in engine-image-conf.txt)"
+  } else { Skip 'engine-image-conf' "engine image [$engImg] not pulled or engine/IMAGE not readable" }
 }

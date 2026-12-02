@@ -1,1 +1,1 @@
-{"workloads": "mariadb,sqlite,probes", "modes": "native", "exe_run": "46739799334", "soak_minutes": "93"}
+{"workloads": "node,compose,mariadb,sqlite,probes", "modes": "native,rewrite,rewrite-fxsave", "exe_run": "46775254481", "soak_minutes": "94"}
