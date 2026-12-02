@@ -69,6 +69,9 @@ $curl = 'mirror.gcr.io/curlimages/curl:8.10.1'
 & $podman pull $curl | Out-Null
 $o = & $docker run --rm --user 0 -v /var/run/docker.sock:/var/run/docker.sock --entrypoint sh $curl -c 'curl -sS --unix-socket /var/run/docker.sock http://d/_ping; echo; curl -sS --unix-socket /var/run/docker.sock "http://d/containers/json?all=true"' 2>&1 | Out-String; $o
 Extra 'docker-socket-mount' ($LASTEXITCODE -eq 0 -and $o -match '(?m)^OK\s*$' -and $o -match '\[')
+# Probe (information only, not required): does the engine's unauthenticated API on TCP 8888 answer a container that does NOT mount the socket?
+$o = & $docker run --rm --user 0 --entrypoint sh $curl -c 'gw=$(ip route | awk "/default/{print \$3}"); echo "default gateway: $gw"; ip -4 addr | grep inet; for h in $gw 10.88.0.1 10.0.2.15 10.0.2.2; do echo "probe $h: [$(curl -s -m 5 http://$h:8888/_ping)] rc=$?"; done' 2>&1 | Out-String; $o
+Extra 'probe-api-tcp8888-reachable-from-container' ($o -match 'probe \S+: \[OK\]')
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
 & "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe $pipe -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir $results
