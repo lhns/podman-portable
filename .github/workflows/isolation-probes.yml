@@ -248,8 +248,11 @@ jobs:
         run: |
           sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
           sudo install -d /var/lib/containers-iso
+          # Docker on the runner sets the iptables FORWARD policy to drop; netavark's nftables rules (6.x) sit in their own table
+          # and cannot override it, so without this no container traffic is forwarded at all. A Linux host without Docker accepts.
+          sudo iptables -P FORWARD ACCEPT
           sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable \
-            -v /var/lib/containers-iso:/var/lib/containers -v /tmp/iso:/tmp/iso -v /tmp/isoout:/tmp/isoout \
+            -v /var/lib/containers-iso:/var/lib/containers -v /tmp/iso:/tmp/iso -v /tmp/isoout:/tmp/isoout -v /tmp/isores:/tmp/isores \
             -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" "$(cat engine/IMAGE)" sleep infinity
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman -Podman podman -Sudo -PodmanExtra 'exec -i iso-engine podman' \
             -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
@@ -270,6 +273,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
+          sudo iptables -P FORWARD ACCEPT  # as for the baseline
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman-5.7 -Podman podman -Sudo -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
       - uses: actions/upload-artifact@v4
         if: always()

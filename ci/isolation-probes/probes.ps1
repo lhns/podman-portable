@@ -175,7 +175,7 @@ try {
       Probe 'info.podman.runtime' (P @('info', '--format', '{{.Host.OCIRuntime.Name}}') 60).out
       Probe 'info.podman.netbackend' (P @('info', '--format', '{{.Host.NetworkBackend}}') 60).out
       Detail 'info.podman' (P @('info', '--format', '{{json .Host.NetworkBackendInfo}}') 60).out
-      Detail 'info.podman' (((P @('info') 60).out -split "`n" | Where-Object { $_ -match 'firewall|networkBackend|ociRuntime|kernel:|rootless|cgroup' }) -join "`n")
+      Detail 'info.podman' (((P @('info') 60).out -split "`n" | Where-Object { $_ -match 'firewall|networkBackend|ociRuntime|kernel:|rootless|cgroup|graphDriverName|mount_program|Native Overlay' }) -join "`n")
     }
 
     # ---------------------------------------------------------------- 1 container to engine API
