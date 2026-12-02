@@ -854,6 +854,26 @@
   - docs/isolation.md
   plain: A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed.
   notes: 'Owner 2026-12-02: fix every gap. Branches isolation (both repos). docs/isolation.md lists what is measured, read from config, or untested.'
+- id: engine-api-reachable-from-containers
+  title: Containers reached the engine API
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0013-engine-api-on-a-unix-socket-only.md
+  - docs/isolation.md
+  plain: Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
+  notes: 'Red run 46862536858 (gateway, user network and host network answered), green run 46882565454 with gvisor-windows api-unix-forward 15e9d7c68. Interim TCP-on-10.0.2.15 fallback (branch api-not-reachable-tcp, run 46866839366) left host-network containers able to reach it.'
 - id: engine-sqlite-rollback-lock
   title: SQLite rollback journal locks out writers
   track: engine

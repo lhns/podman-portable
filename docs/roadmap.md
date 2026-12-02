@@ -227,7 +227,7 @@ Generated on 2026-12-02.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 18 done</summary>
+<details><summary><b>Dec 2026</b>: 19 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -243,6 +243,7 @@ Generated on 2026-12-02.
 - `ci-workload-agent-workspace`: agent-workspace on the docker shim (✔ done · mixed). lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps.
   - Linux leg of the workload, claude only, allowed to fail (2026-12-02)
 - `ci-workloads`: Real-workload runs in CI (✔ done · unrated). A dispatch-only workflow runs real workloads, one job per workload and mode, as a fresh standard user against the single exe, and prints a workload x mode table; not a release gate.
+- `engine-api-reachable-from-containers`: Containers reached the engine API (✔ fixed). Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
 - `engine-compose-windows-bind-paths`: Compose binds of Windows paths (✔ fixed). docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
 - `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
 - `engine-replace-by-rename-cost`: Safe saves while a container reads (✔ done · unrated). A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
@@ -293,7 +294,7 @@ Generated on 2026-12-02.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 16 nodes (6 done, 3 in progress, 4 next, 3 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 17 nodes (7 done, 3 in progress, 4 next, 3 blocked)
 - [release - release](roadmap/tracks/release.md): 2 nodes (1 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->
