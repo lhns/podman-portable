@@ -106,7 +106,7 @@ function Cleanup {
   foreach ($n in ($c.out -split "`r?`n" | Where-Object { $_ -like 'iso-*' })) { [void](P @('rm', '-f', '-t', '0', $n) 60) }
   $c = P @('network', 'ls', '--format', '{{.Name}}') 60
   foreach ($n in ($c.out -split "`r?`n" | Where-Object { $_ -like 'iso*' })) { [void](P @('network', 'rm', '-f', $n) 60) }
-  foreach ($vn in 'iso-uvol', 'isochown', 'isoxattr') { [void](P @('volume', 'rm', '-f', $vn) 60) }
+  foreach ($vn in 'iso-uvol', 'isochown', 'isoxattr', 'isoowner') { [void](P @('volume', 'rm', '-f', $vn) 60) }
 }
 function Pull-Image([string]$mirror, [string]$fallback) {
   foreach ($ref in $mirror, $fallback) {
@@ -332,6 +332,18 @@ try {
       $r = Cr $Img.alpine 'chown.sh' -RunArgs '-v', 'isochown:/v', '-v', "${Share}:/share" -ScriptArgs '/v', "/share/chown-$Target"
       foreach ($pl in 'vol', 'share') { foreach ($ln in 'abs', 'reldang', 'relfile', 'reldir', 'file') { Rec "chown.$pl.$ln" $r "$pl.$ln" } }
       Rec 'info.chown.certpem' $r 'certpem'; Rec 'chown.vol.etcssl' $r 'etcssl'
+    }
+    $ownIds = foreach ($pl in 'vol', 'share') { foreach ($k in 'ro', 'zero', 'dir', 'fifo', 'back', 'create-file', 'create-dir', 'forge.owner') { "owner.$pl.$k" }; foreach ($k in 'forge.set', 'forge.list', 'forge.get') { "info.owner.$pl.$k" } }
+    Grp 'owner' $ownIds {
+      foreach ($pl in 'vol', 'share') {
+        $base = if ($pl -eq 'vol') { '/v' } else { "/share/own-$Target" }
+        $mnt = @('-v', 'isoowner:/v', '-v', "${Share}:/share")
+        $r = Cr $Img.py 'owner.py' -Interp python -RunArgs $mnt -ScriptArgs 'root', $base, $pl
+        $ru = Cr $Img.py 'owner.py' -Interp python -RunArgs (@('--user', '1000:1000') + $mnt) -ScriptArgs 'user', $base, $pl
+        foreach ($k in 'ro', 'zero', 'dir', 'fifo', 'back') { Rec "owner.$pl.$k" $r "$pl.$k" }
+        foreach ($k in 'create-file', 'create-dir', 'forge.owner') { Rec "owner.$pl.$k" $ru "$pl.$k" }
+        foreach ($k in 'forge.set', 'forge.list', 'forge.get') { Rec "info.owner.$pl.$k" $ru "$pl.$k" }
+      }
     }
     Grp 'xattr' @('xattr.acl-default.root', 'xattr.acl-default.tmp', 'xattr.acl-default.run', 'xattr.acl-default.varlib', 'xattr.acl-default.vol',
       'info.xattr.ro.root', 'info.xattr.ro.tmp', 'info.xattr.ro.run', 'info.xattr.ro.varlib', 'info.xattr.ro.vol') {

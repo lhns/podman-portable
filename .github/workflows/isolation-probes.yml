@@ -8,6 +8,7 @@ on:
       modes: {description: 'comma list of Windows modes: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the Windows exe and Linux launcher from this earlier ci or workloads run instead of building (run ID); ignored when runsc_ref is set', default: ''}
       runsc_ref: {description: 'gvisor-windows ref to build runsc from (empty: GVISOR_WINDOWS_REF); forces a build', default: ''}
+      runsc_extra: {description: 'extra runsc flags for the Linux engine (RUNSC_EXTRA_FLAGS), e.g. --debug --debug-log=/tmp/isores/dbg/ --strace', default: ''}
 permissions:
   contents: read
   actions: read
@@ -223,6 +224,7 @@ jobs:
           sudo useradd -m -s /bin/bash ci
           sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
+            "RUNSC_EXTRA_FLAGS=${{ inputs.runsc_extra }}" \
             POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 \
             "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Target linux-engine -Exe /opt/iso/podman-portable \
             -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
@@ -327,6 +329,7 @@ jobs:
           sudo install -d -o ci -g ci /mnt/small/share /mnt/small/xdg
           sudo install -d -m777 /tmp/isores
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
+            "RUNSC_EXTRA_FLAGS=${{ inputs.runsc_extra }}" \
             POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 XDG_DATA_HOME=/mnt/small/xdg \
             "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Group fill -Target linux-engine -Exe /opt/iso/podman-portable \
             -Share /mnt/small/share -Out /tmp/isores
