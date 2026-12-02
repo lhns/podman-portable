@@ -15,7 +15,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | chromium (playwright image, JIT, screenshot, /dev/shm) | pass | pass | pass | 46782600538 |
 | testcontainers (Windows JVM over the pipe) | pass with and without Ryuk (ADR 0012) | same | same | 46849379927 |
 | soak (90 min native, 20 min others) | pass | pass | pass | 46782600538 |
-| oom (`--memory`, unlimited allocation; with gvisor-windows ADR 0038 also memory.current, stats, pids, cpu, blkio) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass | same | same | main 46782600538, branch 46885370033 |
+| oom (`--memory`, unlimited allocation; with gvisor-windows ADR 0038 also memory.current, stats, pids, cpu, cpuset, blkio, file cache) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass (memory, cpu caps, cpuset, pids, file cache; cpu-shares measured only) | same | same | main 46782600538, branch 46963857435 |
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |
 | probes (default-driver logs, loopback TCP) | pass | pass | pass | 46794922755 |
 
