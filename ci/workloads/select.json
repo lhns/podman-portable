@@ -1,1 +1,1 @@
-{"workloads": "oom,chromium,testcontainers", "modes": "native", "exe_run": "46775254481", "soak_minutes": "91"}
+{"workloads": "testcontainers,oom", "modes": "native", "exe_run": "46775254481", "soak_minutes": "92"}

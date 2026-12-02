@@ -42,6 +42,20 @@ if ((Pull $pgImg) -and (Pull $ryukImg)) {
     }
     Check 'tc-postgres-select1-ryuk-disabled' ($r.Rc -eq 0) "mvn test $(if ($r.Rc -eq 0) { 'BUILD SUCCESS' } else { 'failed' }) in $($r.Secs) s; $($r.Err)"
     $left = Leftovers
+    if ($r.Rc -ne 0) {
+      # Diagnosis: Testcontainers waits for a log line; are the logs of a default-driver container empty?
+      Pull 'docker.io/library/alpine:3.20' | Out-Null
+      $d = (& $podman run -d --name wl-logdiag docker.io/library/alpine:3.20 echo hello-log 2>&1 | Out-String).Trim()
+      Start-Sleep 3
+      $lg = (& $podman logs wl-logdiag 2>&1 | Out-String).Trim()
+      $drv = (& $podman inspect --format '{{.HostConfig.LogConfig.Type}}' wl-logdiag 2>&1 | Out-String).Trim()
+      & $podman rm -f wl-logdiag *> $null
+      Skip 'tc-log-diagnosis' "default log driver [$drv], podman logs of 'echo hello-log' -> [$lg]"
+      $env:WL_JSON_LOG = '1'
+      $rj = Run-Mvn 'ryuk-disabled-jsonlog'
+      Remove-Item Env:\WL_JSON_LOG -ErrorAction SilentlyContinue
+      Check 'tc-postgres-select1-json-log-driver' ($rj.Rc -eq 0) "same test with the json-file log driver requested: $(if ($rj.Rc -eq 0) { 'BUILD SUCCESS' } else { 'failed' }) in $($rj.Secs) s; $($rj.Err)"
+    }
     & $podman ps -aq | ForEach-Object { & $podman rm -f $_ *> $null }
 
     # --- Ryuk enabled

@@ -15,18 +15,19 @@ if ((Pull $py) -and (Pull $alp)) {
     & $podman rm -f $name *> $null
     $runOut = & $podman run -d --name $name --log-driver k8s-file @extra $py sh -c "echo $b64 | base64 -d >/tmp/a.py && exec python -u /tmp/a.py $capMb" 2>&1 | Out-String
     $runRc = $LASTEXITCODE
-    $r = [ordered]@{ RunRc = $runRc; RunOut = $runOut.Trim(); Ended = $false; PeakWs = 0.0; PeakPriv = 0.0; EngineLost = $false }
+    $r = [ordered]@{ MinFree = [double]::MaxValue; RunRc = $runRc; RunOut = $runOut.Trim(); Ended = $false; PeakWs = 0.0; PeakPriv = 0.0; EngineLost = $false }
     if ($runRc -ne 0) { return [pscustomobject]$r }
     if ($csv) { 't_s,runsc_ws_mb,runsc_priv_mb,host_free_mb,last_alloc' | Set-Content $csv }
     $sw = [Diagnostics.Stopwatch]::StartNew(); $fails = 0
     while ($sw.Elapsed.TotalSeconds -lt $timeout) {
       $m = Get-Runsc
       $r.PeakWs = [math]::Max($r.PeakWs, $m.Ws); $r.PeakPriv = [math]::Max($r.PeakPriv, $m.Priv)
+      $free = Get-FreeMb; $r.MinFree = [math]::Min($r.MinFree, $free)
       $st = (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim()
       if ($LASTEXITCODE -ne 0) { $fails++; if ($fails -ge 6) { $r.EngineLost = $true; break } } else { $fails = 0 }
       if ($csv) {
         $last = (& $podman logs --tail 1 $name 2>&1 | Out-String).Trim()
-        '{0},{1},{2},{3},"{4}"' -f [int]$sw.Elapsed.TotalSeconds, $m.Ws.ToString($ci), $m.Priv.ToString($ci), (Get-FreeMb), ($last -replace '"', "'") | Add-Content $csv
+        '{0},{1},{2},{3},"{4}"' -f [int]$sw.Elapsed.TotalSeconds, $m.Ws.ToString($ci), $m.Priv.ToString($ci), $free, ($last -replace '"', "'") | Add-Content $csv
       }
       if ($st -in 'exited', 'stopped', 'dead') { $r.Ended = $true; break }
       Start-Sleep 5
@@ -75,7 +76,7 @@ if ((Pull $py) -and (Pull $alp)) {
       else { "ended without MemoryError" }
     $detail = "$how; peak ALLOC $($b.PeakMb) MB, exit $($b.Exit), OOMKilled $($b.Oom), error [$($b.Err)], after $($b.Secs) s; log tail: $tail"
     Check 'oom-unlimited-ends' ($b.RunRc -eq 0 -and $b.Ended) $detail
-    Skip 'oom-peak' "peak allocated $($b.PeakMb) MB, peak runsc working set $($b.PeakWs) MB, private $($b.PeakPriv) MB"
+    Skip 'oom-peak' "peak allocated $($b.PeakMb) MB, peak runsc working set $($b.PeakWs) MB, private $($b.PeakPriv) MB, lowest host free memory $($b.MinFree) MB (the allocation is real host memory even when runsc.exe's own counters stay small)"
     $up = Wait-Until 120 { & $podman info *> $null; $LASTEXITCODE -eq 0 }
     Check 'engine-survives-oom' $up "podman info $(if ($up) { 'answers' } else { 'did not answer within 120 s' })"
     $o = (& $podman run --rm $alp echo ok 2>&1 | Out-String).Trim()
