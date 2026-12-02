@@ -4,6 +4,7 @@
 set -u
 : "${EXE:?}" "${OUT:?}" "${AW_REF:?}"
 mkdir -p "$OUT"
+cd "$HOME" || exit 1  # sudo -u keeps the runner's folder, which this user cannot enter
 rec() { local d; d=$(echo "$3" | tr -s '\n\t ' ' ' | cut -c1-400); echo "AW $1 $2 $d" | tee -a "$OUT/aw.txt"; }
 check() { if [ "$2" = 0 ]; then rec PASS "$1" "$3"; else rec FAIL "$1" "$3"; fi; }
 tl() { echo "$1" | grep -v '^\s*$' | tail -n "${2:-4}" | tr '\n' '|'; }

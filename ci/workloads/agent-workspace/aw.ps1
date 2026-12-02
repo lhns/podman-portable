@@ -64,6 +64,15 @@ function Setup-Aw {
 # run-agent.bat with the checkout as the workspace (in the container at /c/aw/agent-workspace).
 function Agent([string]$argline, [int]$timeout = 2400) { Cmd "`"$aw\run-agent.bat`" --workdir `"$aw`" $argline" $timeout $aw }
 $wsTarget = '/' + $aw.Substring(0, 1).ToLower() + $aw.Substring(2).Replace('\', '/')
+# What run.bat leaves after its runs: it moves shared\.launch\<id>\last-harness onto shared\.last-harness (a replace by
+# rename of a file the launcher core just read) and removes shared\.launch\<id>; "Access is denied." is one of the two.
+function Leftovers([string]$label) {
+  $dirs = @(Get-ChildItem -Directory "$aw\shared\.launch" -ErrorAction SilentlyContinue)
+  $lh = Get-Item "$aw\shared\.last-harness" -ErrorAction SilentlyContinue
+  $lhs = if ($lh) { "'$((Get-Content -Raw $lh.FullName).Trim())' written $([int]((Get-Date) - $lh.LastWriteTime).TotalSeconds) s ago" } else { 'missing' }
+  $left = @($dirs | ForEach-Object { "$($_.Name)[$(@(Get-ChildItem -Name $_.FullName) -join ',')]" }) -join ' '
+  Rec INFO "leftovers-$label" "shared\.launch holds $($dirs.Count) run folders $left; shared\.last-harness $lhs"
+}
 
 if ($Part -eq 'probe') {
   # 1. What the launcher reads to pick Linux or Windows images.
@@ -120,6 +129,21 @@ if ($Part -eq 'probe') {
   $o = & $docker run --rm --user 1000:1000 -v "$cb\d:/m" $alpine sh -c 'id; ls -ln /m; echo u > /m/u.txt && /m/run.sh && umask 077 && rm -f /m/p && touch /m/p && stat -c %a /m/p' 2>&1 | Out-String
   Write-Host $o
   Check share-non-root ($LASTEXITCODE -eq 0 -and $o -match 'script-ok' -and $o -match '(?m)^600\s*$' -and (Test-Path "$cb\d\u.txt")) (Tail $o 6)
+
+  # Piped stdin must end the container at EOF: through the podman client (unix socket) and through docker compose (named pipe).
+  $r = Cmd "echo hello | docker run -i --rm $alpine cat" 90
+  Rec INFO stdin-eof-docker-run "exit $($r.rc) (124 = still running after 90 s): $(Tail $r.out 2)"
+  "services:`n  cat:`n    image: $alpine`n    command: [cat]`n    stdin_open: true`n" | Set-Content "$cb\stdin.yaml" -Encoding ascii
+  $r = Cmd "echo hello | docker compose -f `"$cb\stdin.yaml`" run --rm -T cat" 90 $cb
+  Rec INFO stdin-eof-compose-run "exit $($r.rc) (124 = still running after 90 s): $(Tail $r.out 2)"
+
+  # lchown of a dangling symlink, as an image unpack does (the opencode image: lchown .../bin/opencode: no such file or directory).
+  foreach ($v in @(@('volume', 'awvol:/v'), @('share', "${cb}:/v"))) {
+    $o = & $docker run --rm -v $v[1] $alpine sh -c 'rm -rf /v/ln; mkdir -p /v/ln && cd /v/ln && ln -s missing dangling && ln -s /etc/hostname good && chown -h 1000:1000 good; echo good=$?; chown -h 1000:1000 dangling; echo dangling=$?; ls -ln' 2>&1 | Out-String
+    Write-Host $o
+    Rec INFO "lchown-symlink-$($v[0])" (Tail $o 6)
+  }
+  & $docker volume rm -f awvol | Out-Null
 
   # 3. Replace by rename (an editor's safe save: write a temp file, MoveFileEx onto the original) while a container reads the
   # file. gvisor-windows ADR 0032: a parked host handle (held while the guest uses the file at least once a second) makes it fail.
@@ -194,6 +218,20 @@ if ($Part -eq 'harness') {
   [IO.File]::WriteAllText("$aw\aw-in-$h.txt", "from-windows-$h`n")
   $r = Agent "--harness $h --exec cat aw-in-$h.txt"
   Check "read-in-container-$h" ($r.rc -eq 0 -and $r.out -match "from-windows-$h") "exit $($r.rc): $(Tail $r.out 2)"
+  Leftovers $h
+  if ($h -in 'claude', 'cline', 'opencode') {
+    $img = (& $docker images --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match "agent-workspace-${h}:" } | Select-Object -First 1)
+    $o = & $docker run --rm --entrypoint bash $img -c "b=`$(readlink -f `$(command -v $h)); echo bin=`$b; ls -lL `$b; find / -xdev -name '.$h' -o -name '$h' -type f -size +20M 2>/dev/null | head -3 | xargs -r ls -l; od -An -c -N4 `$b; grep -E 'MemTotal|MemAvailable' /proc/meminfo; ulimit -v; $h --version; echo rc=`$?" 2>&1 | Out-String
+    Write-Host $o
+    Rec INFO "binary-$h" "$img $(Tail $o 10)"
+  }
+  if ($h -eq 'opencode') {
+    # Why the opencode image fails: the published one does not unpack (lchown of a dangling symlink), the local build's
+    # postinstall finds no binary package. What the base image says about the CPU, libc and the package.
+    $o = & $docker run --rm --entrypoint bash agent-workspace-base -c 'grep -m1 -ow -e avx2 /proc/cpuinfo || echo no-avx2; ldd --version | head -1; npm i -g --prefix /tmp/oc opencode-ai@1.19.6 2>&1 | tail -n 12; ls /tmp/oc/lib/node_modules /tmp/oc/lib/node_modules/opencode-ai/node_modules 2>&1 | head; /tmp/oc/bin/opencode --version; echo rc=$?' 2>&1 | Out-String
+    Write-Host $o
+    Rec INFO opencode-diag (Tail $o 12)
+  }
   if ($h -eq 'claude') {
     $r = Agent "--harness claude --exec claude --version"
     Check claude-version ($r.rc -eq 0 -and $r.out -match '\d+\.\d+') "exit $($r.rc): $(Tail $r.out 2)"
@@ -238,6 +276,7 @@ if ($Part -eq 'time') {
   Rec INFO "TIME cold-engine-autostart" "$($r.secs) s"
   $r = Agent "--harness $Harness --exec true"
   Rec INFO "TIME warm-after-autostart" "$($r.secs) s (exit $($r.rc))"
+  Leftovers time
   # The parts of a launch: the launcher core container (base image) and the harness container, each a compose run.
   $sw = [Diagnostics.Stopwatch]::StartNew(); & $docker run --rm $alpine true; $t1 = $sw.Elapsed.TotalSeconds
   Rec INFO "TIME docker-run-alpine-true" "$([math]::Round($t1, 1)) s"
