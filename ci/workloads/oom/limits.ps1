@@ -70,8 +70,7 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
-  $jobStat = ''
+  & $podman run -d --name $name @runArgs $py sh -c "echo CG `$(grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat | tr '"+bs+"n' ' '); echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
     $t0 = $sw.Elapsed.TotalSeconds
@@ -82,7 +81,6 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
       } catch {}
     }
     $snaps.Add([pscustomobject]@{ T = ($t0 + $sw.Elapsed.TotalSeconds) / 2; Cpu = $cpu.Clone() })
-    if (-not $jobStat -and $sw.Elapsed.TotalSeconds -gt $w0) { $jobStat = ((& $podman exec $name grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat 2>&1 | Out-String) -replace '\s+', ' ').Trim(); if (-not $jobStat) { $jobStat = '-' } }
     if ($sw.Elapsed.TotalSeconds -gt $w1 + 1 -and (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim() -eq 'exited') { break }
     Start-Sleep -Milliseconds 50
   }
@@ -99,7 +97,7 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   $log = & $podman logs $name 2>&1 | Out-String
   & $podman rm -f $name *> $null
   $whole = 0.0; foreach ($v in $cpu.Values) { $whole += $v }
-  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = $jobStat; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
+  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = [regex]::Match($log, 'CG [^\n]*').Value; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
 }
 
 # N busy processes for 14 s under --cpus C: the container gets min(C, N) cores, within 10 %.
