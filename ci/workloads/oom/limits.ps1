@@ -57,10 +57,47 @@ foreach ($procs in 1, 4) {
 $o = (& $podman run --rm --blkio-weight 300 $alp echo ok 2>&1 | Out-String).Trim()
 Check 'blkio-weight-starts' ($o -match 'ok$') "podman run --blkio-weight 300 -> [$o]"
 
-# --- not a check: host commit after a container read a 2 GB file (page cache is not charged to the container)
+# --- the file cache (gvisor-windows ADR 0038): the page cache a container filled is evicted when the engine goes quiet and
+# bounded by RUNSC_FILE_CACHE_MAX. A volume's data is served by the gofer, which caches what the guest reads in the memory file.
+$fileCmd = 'dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; sync; cat /d/f >/dev/null; echo done'
+function Get-RunscMb { $p = @(Get-Process runsc -ErrorAction SilentlyContinue); "ws $([int](($p | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) priv $([int](($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB))" }
+function Time-Start([int]$n) { (1..$n | ForEach-Object { $t = Get-Date; $null = & $podman run --rm $alp true 2>&1; [int]((Get-Date) - $t).TotalMilliseconds }) -join '/' }
+
+# returned: the commit before, at the container's exit and 15, 30, 60 s later; PASS if within 100 MB of before at 60 s
+& $podman volume rm -f wl-oom-pc *> $null
+Start-Sleep 30
+$ms0 = Time-Start 3
 $c0 = Get-CommitMb
+$o = (& $podman run --rm -v wl-oom-pc:/d $alp sh -c $fileCmd 2>&1 | Out-String).Trim()
+$pts = @("end:$(Get-CommitMb)"); $sw = [Diagnostics.Stopwatch]::StartNew()
+foreach ($at in 15, 30, 60) { while ($sw.Elapsed.TotalSeconds -lt $at) { Start-Sleep 1 }; $pts += "${at}s:$(Get-CommitMb)" }
+$c60 = [int]($pts[-1] -replace '.*:', '')
+Check 'file-cache-returned' ($o -match 'done' -and $c60 -le $c0 + 100) "host commit before $c0 MB; after the container wrote and read 2 GB on a volume: $($pts -join ' ') MB (want within 100 MB of before at 60 s, got $($c60 - $c0) MB more); runsc $(Get-RunscMb); out [$o]"
+$ms1 = Time-Start 3
+Skip 'cold-start-after-eviction' "podman run --rm alpine true, ms: before the 2 GB container $ms0; after its cache was evicted $ms1 (first is the cold one)"
 & $podman volume rm -f wl-oom-pc *> $null
-$o = (& $podman run --rm -v wl-oom-pc:/d $alp sh -c 'dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; cat /d/f > /dev/null; echo done' 2>&1 | Out-String).Trim()
-$c1 = Get-CommitMb
-& $podman volume rm -f wl-oom-pc *> $null
-Skip 'page-cache-commit' "host commit $c0 -> $c1 MB after a container wrote and read a 2 GB file on a volume [$o]"
+
+# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, reading a 2 GB file keeps the growth of host commit under about 700 MB while the
+# container runs (the engine is restarted with the variable, then without it)
+$env:RUNSC_FILE_CACHE_MAX = '536870912'
+$up = Restart-Engine
+if (-not $up) { Check 'file-cache-bound' $false 'the engine did not come back with RUNSC_FILE_CACHE_MAX=512 MB' }
+else {
+  Start-Sleep 20
+  $c0 = Get-CommitMb; $peak = $c0
+  & $podman rm -f wl-oom-bound *> $null
+  & $podman run -d --name wl-oom-bound -v wl-oom-pcb:/d $alp sh -c $fileCmd *> $null
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $st = ''
+  while ($sw.Elapsed.TotalSeconds -lt 300) {
+    $peak = [math]::Max($peak, (Get-CommitMb))
+    $st = (& $podman inspect --format '{{.State.Status}}' wl-oom-bound 2>&1 | Out-String).Trim()
+    if ($st -in 'exited', 'stopped', 'dead') { break }
+    Start-Sleep -Milliseconds 500
+  }
+  $o = (& $podman logs wl-oom-bound 2>&1 | Out-String).Trim()
+  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 700) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +700), ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
+  & $podman rm -f wl-oom-bound *> $null
+  & $podman volume rm -f wl-oom-pcb *> $null
+}
+Remove-Item Env:RUNSC_FILE_CACHE_MAX -ErrorAction SilentlyContinue
+$null = Restart-Engine
