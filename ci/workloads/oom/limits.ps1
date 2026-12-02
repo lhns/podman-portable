@@ -70,7 +70,7 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
   $sw = [Diagnostics.Stopwatch]::StartNew()
-  & $podman run -d --name $name @runArgs $py sh -c "echo CG `$(grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat | tr '"+bs+"n' ' '); echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
+  & $podman run -d --name $name @runArgs $py sh -c "echo CG `$(grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
     $t0 = $sw.Elapsed.TotalSeconds
