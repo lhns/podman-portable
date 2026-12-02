@@ -33,10 +33,15 @@ sudo mkdir -p /tmp/root/dev /tmp/root/proc /tmp/root/sys /tmp/root/root /tmp/roo
 # Engine settings baked into the read-only image (the files of gvisor-windows' Linux harness).
 sudo mkdir -p /tmp/root/etc/containers /tmp/root/run /tmp/root/tmp /tmp/root/var/lib/containers
 sudo cp "$here/containers.conf" /tmp/root/etc/containers/containers.conf
+# Also as the last drop-in: the image's /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald" and
+# drop-ins override containers.conf, so `podman logs` of a container with the default driver was empty (there is no journal).
+sudo install -D -m644 "$here/containers.conf" /tmp/root/etc/containers/containers.conf.d/99-podman-portable.conf
 sudo sed 's/^driver = .*/driver = "vfs"/' "$here/storage.conf" | sudo tee /tmp/root/etc/containers/storage.conf >/dev/null
 # Short names resolve to docker.io (ADR 0005); the image's own 000-shortnames.conf aliases stay.
 sudo mkdir -p /tmp/root/etc/containers/registries.conf.d
 sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf.d/50-podman-portable.conf
+# The healthcheck scheduler the engine starts beside the service (ADR 0010; Podman's own needs systemd).
+sudo install -D -m755 "$here/healthcheck-loop.sh" /tmp/root/usr/local/bin/podman-healthcheck-loop
 # Marker that makes Podman ask the gateway to expose published ports (libpod/networking_machine.go);
 # the windows-nat gateway answers at gateway.containers.internal (10.0.2.2:80).
 echo qemu | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null
@@ -54,6 +59,7 @@ sudo chroot /tmp/root /usr/bin/env PATH=/usr/sbin:/usr/bin:/usr/libexec/podman:/
   aardvark-dns --version
   pasta --version
   git --version
+  bash -n /usr/local/bin/podman-healthcheck-loop
   [ -e /usr/share/zoneinfo/UTC ] && [ -e /etc/ssl/certs ] && [ -e /etc/pki/tls ]
   [ -e /usr/libexec/podman/catatonit ] || [ -e /usr/bin/catatonit ] || { echo "no catatonit (run --init)"; exit 1; }'
 sudo umount -R /tmp/root/dev /tmp/root/proc
