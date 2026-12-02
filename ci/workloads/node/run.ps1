@@ -56,13 +56,14 @@ if (Pull $img) {
       Start-Sleep 3
       $src = if ($true) { "$app\src\index.js" }
       # One edit round: $edit does the write, then each watcher gets up to 15 s; returns latency in s per watcher or $null.
+      # (@() around the null count: a single $null has Count 0, which ended the wait once one watcher was left.)
       function Test-Watchers([string]$marker, [scriptblock]$edit) {
         $before = Get-WLog
         $cn = [regex]::Matches($before, 'EVT native').Count; $cp = [regex]::Matches($before, 'EVT poll').Count
         $t0 = Get-Date
         & $edit
         $lat = @{ node = $null; native = $null; poll = $null }
-        while (((Get-Date) - $t0).TotalSeconds -lt 15 -and ($lat.Values | Where-Object { $null -eq $_ }).Count -gt 0) {
+        while (((Get-Date) - $t0).TotalSeconds -lt 15 -and @($lat.Values | Where-Object { $null -eq $_ }).Count -gt 0) {
           $l = Get-WLog
           $s = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
           if ($null -eq $lat.node -and $l -match "RUN marker=$marker") { $lat.node = $s }
