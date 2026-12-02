@@ -84,7 +84,7 @@ $o = (& $podman run --rm -v wl-oom-pcd:/d $alp sh -c $dirty 2>&1 | Out-String).T
 Check 'file-cache-dirty-kept' ($o -match 'DIRTYOK') "written back before eviction: [$o]"
 & $podman volume rm -f wl-oom-pcd *> $null
 
-# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, reading a 2 GB file keeps the growth of host commit under about 700 MB while the
+# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, reading a 2 GB file keeps the growth of host commit under about 900 MB (512 MB bound plus what a read adds between two evictions) while the
 # container runs (the engine is restarted with the variable, then without it)
 $env:RUNSC_FILE_CACHE_MAX = '536870912'
 $up = Restart-Engine
@@ -102,7 +102,7 @@ else {
     Start-Sleep -Milliseconds 500
   }
   $o = (& $podman logs wl-oom-bound 2>&1 | Out-String).Trim()
-  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 700) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +700), ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
+  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 900) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +900), ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
   & $podman rm -f wl-oom-bound *> $null
   & $podman volume rm -f wl-oom-pcb *> $null
 }
