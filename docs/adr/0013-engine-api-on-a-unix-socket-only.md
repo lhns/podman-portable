@@ -9,7 +9,7 @@ The Windows engine served Podman's unauthenticated API on `tcp://0.0.0.0:8888` i
 
 ## Decision
 - The engine runs one `podman system service` on `unix:///run/podman/podman.sock` (still linked as `/var/run/docker.sock`); no TCP listener.
-- runsc relays `\.\pipe\podman-portable-<user>` and the host unix socket to that socket: `--pipe-forward=/run/podman/podman.sock:<pipe>`, `--unix-forward=/run/podman/podman.sock:<path>` (gvisor-windows ADR 0035, an in-Sentry connect per host connection).
+- runsc relays `\\.\pipe\podman-portable-<user>` and the host unix socket to that socket: `--pipe-forward=/run/podman/podman.sock:<pipe>`, `--unix-forward=/run/podman/podman.sock:<path>` (gvisor-windows ADR 0037, an in-Sentry connect per host connection).
 - Required acceptance check `api-not-reachable-from-container`: every probed address from the default network, a user-defined one and the host network gives a line, none answers.
 
 ## Consequences
