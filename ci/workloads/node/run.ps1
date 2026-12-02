@@ -47,7 +47,7 @@ if (Pull $img) {
     & $podman rm -f $w *> $null
     # Foreground in a job: the client's attach delivers the output (see the logs probe above).
     $wj = Start-Job { param($p, $a) & $p @a 2>&1 } -ArgumentList $podman, (@('run', '--name', $w) + $mount + @('-w', '/app', $img, 'sh', '/app/watchers/start.sh'))
-    function Get-WLog { @(Receive-Job $wj -Keep) -join "`n" }
+    function Get-WLog { (@(Receive-Job $wj -Keep) -join "`n") + "`n" + (Get-Content -Raw "$app\node-watch.log" -ErrorAction SilentlyContinue) }
     $ready = Wait-Until 90 { $l = Get-WLog; ($l -match 'READY native') -and ($l -match 'READY poll') -and ($l -match 'RUN marker=initial') }
     $log0 = Get-WLog
     Log "watchers ready=$ready"

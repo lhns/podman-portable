@@ -63,6 +63,14 @@ if (Pull $img) {
     $volArgs = @('-v', "${vol}:/d")
     Test-TwoWriters 'sqlite-wal-control-volume' 'wal.db' 'WAL' 'immediate' $volArgs
     Test-TwoWriters 'sqlite-delete-control-volume' 'delete.db' 'DELETE' 'immediate' $volArgs
+    # Discriminators for the DELETE failures: two processes of ONE container on the same volume (two containers or host-backed
+    # storage?), and one writer alone (the cost of a rollback-journal commit on host-backed storage).
+    $t = Get-Date
+    $o = & $podman run --rm @toolMount @volArgs $img sh /tools/tmpfs.sh /d/one.db DELETE immediate $n 2>&1 | Out-String
+    Report 'sqlite-delete-one-container-volume' ([regex]::Matches($o, 'EXIT (\d+)') | ForEach-Object { $_.Groups[1].Value }) $o $o ([math]::Round(((Get-Date) - $t).TotalSeconds, 1))
+    $o = (& $podman run --rm @toolMount @volArgs $img sh -c "python /tools/sqlw.py init /d/solo.db DELETE && python /tools/sqlw.py write /d/solo.db DELETE $n A immediate" 2>&1 | Out-String).Trim()
+    $s = if ($o -match 'secs ([\d.]+)') { [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) } else { 0 }
+    Skip 'sqlite-delete-single-writer-volume' ("one writer, $n commits in $s s = {0:N1} ms per rollback-journal commit; $o" -f (1000 * $s / $n))
   } finally { & $podman volume rm -f $vol *> $null }
   # What Windows sees of the files afterwards (-wal and -shm are usually gone after the last close).
   $files = @(Get-ChildItem $dir -Filter '*.db*' -ErrorAction SilentlyContinue)
