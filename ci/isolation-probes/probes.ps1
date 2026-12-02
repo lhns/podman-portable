@@ -239,9 +239,13 @@ try {
       Rec 'info.net.dns' (Cr $Img.alpine 'dns.sh' -RunArgs '--network', 'isoa' -ScriptArgs 'iso-srv') 'dns'
     }
     Grp 'fw' @('info.fw.rules-count', 'info.fw.apk') {
-      $r = Cr $Img.alpine 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300
+      # Tools are installed on the default network, committed, and run on the host network (a host-network container may have no internet).
+      $r = Cr $Img.alpine 'fw-install.sh' -Keep -RunArgs '--name', 'iso-fwi' -Timeout 300
       Rec 'info.fw.apk' $r 'apk'
       Detail 'info.fw.apk' (($r.out -split "`r?`n" | Where-Object { $_ -match '^R apklog ' }) -join "`n")
+      $c = P @('commit', 'iso-fwi', 'iso-fw') 300
+      if (-not (Ok $c)) { Probe 'info.fw.rules-count' 'n/a'; Detail 'info.fw.rules-count' "commit: $(Head $c.out)"; return }
+      $r = Cr 'localhost/iso-fw:latest' 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300
       $lines = @($r.out -split "`r?`n" | Where-Object { $_ -match '^R (nft|ipt) ' })
       Probe 'info.fw.rules-count' $lines.Count
       Detail 'info.fw' ($lines -join "`n") 150
