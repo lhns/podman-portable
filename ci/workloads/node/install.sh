@@ -4,7 +4,7 @@ export npm_config_update_notifier=false npm_config_audit=false npm_config_fund=f
 now() { date +%s.%N; }
 secs() { echo "$1 $2" | awk '{printf "%.1f", $2 - $1}'; }
 if [ "$MODE" = control ]; then
-  mkdir /tmp/app
+  mkdir -p /tmp/app
   (cd "$APP" && tar cf - --exclude=node_modules .) | tar xf - -C /tmp/app
   APP=/tmp/app
 fi

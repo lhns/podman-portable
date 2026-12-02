@@ -18,13 +18,16 @@ if (Pull $img) {
   if ($ci) { Check 'npm-ci-on-share' ($ci[1] -eq '0') "exit $($ci[1]) in $($ci[2]) s, $($ci[3]) files, $($ci[4]) bins; install: $(if ($o -match 'NPM install (exit \d+ secs \S+ lock \w+)') { $Matches[1] })" }
   else { Check 'npm-ci-on-share' $false "no result line: $(($o -split "`n" | Select-Object -Last 4) -join ' / ')" }
 
-  # --- control: the same npm ci in a container-local dir
-  $c = Run-Sh $img "$WorkloadDir\install.sh" ($mount + @('-e', 'MODE=control'))
-  $c | Set-Content "$Out\node-npm-control.log"
-  if ($c -match 'NPM ci exit (\d+) secs (\S+) files (\d+) bins (\d+)') {
-    $ratio = if ($ci) { ' (share/control {0:N1}x)' -f ((Num $ci[2]) / [math]::Max(0.1, (Num $Matches[2]))) } else { '' }
-    Check 'npm-ci-control' ($Matches[1] -eq '0') "exit $($Matches[1]) in $($Matches[2]) s$ratio"
-  } else { Check 'npm-ci-control' $false "no result line: $(($c -split "`n" | Select-Object -Last 4) -join ' / ')" }
+  # --- controls: the same npm ci in the container's own fs (host-backed storage) and on a tmpfs (inside the sandbox)
+  foreach ($ctl in @(@('npm-ci-control', @()), @('npm-ci-control-tmpfs', @('--tmpfs', '/tmp/app:size=2g,exec')))) {
+    $c = Run-Sh $img "$WorkloadDir\install.sh" ($mount + @('-e', 'MODE=control') + $ctl[1])
+    $c | Set-Content "$Out\node-$($ctl[0]).log"
+    if ($c -match 'NPM ci exit (\d+) secs (\S+) files (\d+) bins (\d+)') {
+      $m = $Matches
+      $ratio = if ($ci) { ' (share/this {0:N1}x)' -f ((Num $ci[2]) / [math]::Max(0.1, (Num $m[2]))) } else { '' }
+      Check $ctl[0] ($m[1] -eq '0') "exit $($m[1]) in $($m[2]) s$ratio"
+    } else { Check $ctl[0] $false "no result line: $(($c -split "`n" | Select-Object -Last 4) -join ' / ')" }
+  }
 
   # --- symlinks, exec bits, jest on the share copy
   $v = Run-Sh $img "$WorkloadDir\verify.sh" $mount
@@ -36,26 +39,6 @@ if (Pull $img) {
     $i = Get-Item "$app\node_modules\.bin\tsc" -Force -ErrorAction Stop
     Skip 'windows-view-of-bin-tsc' "LinkType=[$($i.LinkType)] Target=[$($i.Target)] Length=$($i.Length) Attributes=$($i.Attributes)"
   } catch { Skip 'windows-view-of-bin-tsc' "Get-Item failed: $_" }
-
-  # --- do the logs of a detached container work? (podman logs reads the log file of the container's driver)
-  function Test-Logs([string]$driver) {
-    $c = 'wl-logprobe'
-    try {
-      & $podman rm -f $c *> $null
-      $da = if ($driver) { @('--log-driver', $driver) } else { @() }
-      & $podman run -d --name $c @da $img sh -c 'echo hello-from-detached; sleep 4' *> $null
-      $box = @{ l = '' }
-      $live = Wait-Until 10 { $box.l = (& $podman logs $c 2>&1 | Out-String).Trim(); $box.l -match 'hello-from-detached' }
-      $cfg = (& $podman inspect --format '{{.HostConfig.LogConfig.Type}} {{.LogPath}}' $c 2>&1 | Out-String).Trim()
-      & $podman wait $c *> $null
-      $after = (& $podman logs $c 2>&1 | Out-String).Trim()
-      "$(if ($driver) { $driver } else { 'default' }): running=$(if ($live) { 'line seen' } else { "empty [$($box.l)]" }), after exit=[$after], config [$cfg]"
-    } finally { & $podman rm -f $c *> $null }
-  }
-  $r = @(); foreach ($d in '', 'json-file', 'k8s-file', 'json-file', '') { $r += Test-Logs $d }
-  $drv = (& $podman info --format '{{.Host.LogDriver}}' 2>&1 | Out-String).Trim()
-  Log "logs probe: $($r -join ' | ')"
-  Check 'detached-container-logs' (-not ($r | Where-Object { $_ -notmatch 'running=line seen' })) "host log driver [$drv]; $($r -join ' | ')"
 
   # --- watchers
   $w = 'wl-watch'

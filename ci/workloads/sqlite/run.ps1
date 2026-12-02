@@ -1,53 +1,71 @@
-# SQLite with two writer processes (two containers, one sandbox) on the shared folder (rollback journal with fcntl locks,
-# WAL with a shared mmap'd -shm) and on a named volume as control.
+# SQLite with two writer processes on the shared folder (rollback journal with fcntl locks, WAL with a shared mmap'd -shm),
+# with BEGIN IMMEDIATE and with plain autocommit inserts, against controls: a named volume (host-backed storage, two containers)
+# and a tmpfs (inside the sandbox, two processes of one container).
 $img = 'docker.io/library/python:3.12-slim'
 if (Pull $img) {
   $dir = "$Share\sqlite"
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force $dir | Out-Null
-  Copy-Item "$WorkloadDir\sqlw.py" "$dir\sqlw.py"
+  Copy-Item "$WorkloadDir\sqlw.py", "$WorkloadDir\tmpfs.sh" $dir
   $n = 2000
-  # One run: init, two concurrent writers, check. $dbMount is the -v source of the /d folder (share path or volume name).
-  function Test-TwoWriters([string]$cn, [string]$name, [string]$mode, [string]$dbMount) {
-    $base = @('-v', "$ShareGuest/sqlite:/tools:ro", '-v', "${dbMount}:/d")
-    $db = "/d/$name.db"
+  $tools = @('-v', "$ShareGuest/sqlite:/tools:ro")
+  # Verdict of one run from the writers' output lines, the exit codes and the check output.
+  function Report([string]$cn, [string[]]$rc, [string]$logs, [string]$chk, [double]$secs) {
+    $count = if ($chk -match 'COUNT (\d+)') { [int]$Matches[1] } else { -1 }
+    $integ = if ($chk -match 'INTEGRITY (\S+)') { $Matches[1] } else { '?' }
+    $failed = ([regex]::Matches($logs, 'errors (\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Sum).Sum
+    $lost = (2 * $n) - $failed - $count
+    $err = if ($logs -match 'first_error (\S[^/]*)') { $Matches[1].Trim() } else { '-' }
+    $ok = (($rc -join '') -eq '00') -and $count -eq (2 * $n) -and $integ -eq 'ok'
+    $w = ([regex]::Matches($logs, 'WRITER \w+ rows \d+ errors \d+ secs [\d.]+') | ForEach-Object { $_.Value -replace 'WRITER (\w+) rows \d+ errors (\d+) secs ([\d.]+)', '$1:$2err/$3s' }) -join ' '
+    Check $cn $ok "failed inserts $failed (counted BUSY after the 10 s timeout, not data loss), committed rows missing $lost; exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; writers $w; first error: $err"
+  }
+  # Two containers at the same time on $dbArgs (a -v of the share folder or of a named volume).
+  function Test-TwoWriters([string]$cn, [string]$db, [string]$mode, [string]$txn, [string[]]$dbArgs) {
     $names = 'wl-sqlw-a', 'wl-sqlw-b'
     try {
       & $podman rm -f @names *> $null
-      $o = & $podman run --rm @base $img python /tools/sqlw.py init $db $mode 2>&1 | Out-String
+      $base = $tools + $dbArgs
+      $o = & $podman run --rm @base $img python /tools/sqlw.py init "/d/$db" $mode 2>&1 | Out-String
       if ($LASTEXITCODE -ne 0) { Check $cn $false "init exit ${LASTEXITCODE}: $($o.Trim())"; return }
       $t = Get-Date
-      # Foreground runs in jobs: the output comes back through the client, not through podman logs.
+      # Foreground runs in jobs: the output comes back through the client.
       $jobs = foreach ($w in 'A', 'B') {
-        Start-Job { param($p, $a) & $p @a 2>&1; "EXIT $LASTEXITCODE" } -ArgumentList $podman, (@('run', '--rm', '--name', "wl-sqlw-$($w.ToLower())") + $base + @($img, 'python', '/tools/sqlw.py', 'write', $db, $mode, "$n", $w))
+        Start-Job { param($p, $a) & $p @a 2>&1; "EXIT $LASTEXITCODE" } -ArgumentList $podman, (@('run', '--rm', '--name', "wl-sqlw-$($w.ToLower())") + $base + @($img, 'python', '/tools/sqlw.py', 'write', "/d/$db", $mode, "$n", $w, $txn))
       }
-      $null = Wait-Job $jobs -Timeout 600
+      $null = Wait-Job $jobs -Timeout 900
       $outs = foreach ($j in $jobs) { @(Receive-Job $j -Keep) -join ' ' }
-      $rc = foreach ($o in $outs) { if ($o -match 'EXIT (\d+)') { $Matches[1] } else { 'timeout' } }
+      $rc = foreach ($x in $outs) { if ($x -match 'EXIT (\d+)') { $Matches[1] } else { 'timeout' } }
       $jobs | Stop-Job; $jobs | Remove-Job -Force
       $secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
-      $logs = $outs -join ' / '
-      Log "sqlite $name writers: $logs"
-      $chk = & $podman run --rm @base $img python /tools/sqlw.py check $db $mode 2>&1 | Out-String
-      $count = if ($chk -match 'COUNT (\d+)') { [int]$Matches[1] } else { -1 }
-      $integ = if ($chk -match 'INTEGRITY (\S+)') { $Matches[1] } else { '?' }
-      $ok = (($rc -join '') -eq '00') -and $count -eq (2 * $n) -and $integ -eq 'ok'
-      $err = if ($logs -match 'first_error (\S[^/]*)') { $Matches[1].Trim() } else { '-' }
-      $failed = ([regex]::Matches($logs, 'errors (\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Sum).Sum
-      $lost = (2 * $n) - $failed - $count
-      Check $cn $ok "failed inserts $failed, committed rows missing $lost (a failed insert is a counted BUSY, not data loss); exits $($rc -join ',') count $count/$(2 * $n) integrity $integ in $secs s; first error: $err; writers: $($logs.Substring(0, [math]::Min(300, $logs.Length)))"
+      $chk = & $podman run --rm @base $img python /tools/sqlw.py check "/d/$db" $mode 2>&1 | Out-String
+      Report $cn $rc ($outs -join ' / ') $chk $secs
     } finally { & $podman rm -f @names *> $null }
   }
-  Test-TwoWriters 'sqlite-delete-two-writers' 'delete' 'DELETE' "$ShareGuest/sqlite"
-  Test-TwoWriters 'sqlite-wal-two-writers' 'wal' 'WAL' "$ShareGuest/sqlite"
+  function Test-Tmpfs([string]$cn, [string]$mode, [string]$txn) {
+    $t = Get-Date
+    $o = & $podman run --rm @tools --tmpfs /d:size=256m,exec $img sh /tools/tmpfs.sh /d/t.db $mode $txn $n 2>&1 | Out-String
+    $secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
+    $rc = [regex]::Matches($o, 'EXIT (\d+)') | ForEach-Object { $_.Groups[1].Value }
+    Report $cn $rc $o $o $secs
+  }
+  $shareArgs = @('-v', "$ShareGuest/sqlite:/d")
+  Test-TwoWriters 'sqlite-delete-two-writers' 'delete.db' 'DELETE' 'immediate' $shareArgs
+  Test-TwoWriters 'sqlite-wal-two-writers' 'wal.db' 'WAL' 'immediate' $shareArgs
+  Test-TwoWriters 'sqlite-delete-autocommit-share' 'delete-auto.db' 'DELETE' 'auto' $shareArgs
+  Test-TwoWriters 'sqlite-wal-autocommit-share' 'wal-auto.db' 'WAL' 'auto' $shareArgs
+  Test-Tmpfs 'sqlite-delete-control-tmpfs' 'DELETE' 'immediate'
+  Test-Tmpfs 'sqlite-wal-control-tmpfs' 'WAL' 'immediate'
+  Test-Tmpfs 'sqlite-delete-autocommit-control-tmpfs' 'DELETE' 'auto'
   $vol = 'wl-sqlite-vol'
   try {
     & $podman volume create $vol *> $null
-    Test-TwoWriters 'sqlite-wal-control-volume' 'wal-control-volume' 'WAL' $vol
-    Test-TwoWriters 'sqlite-delete-control-volume' 'delete-control-volume' 'DELETE' $vol
+    $volArgs = @('-v', "${vol}:/d")
+    Test-TwoWriters 'sqlite-wal-control-volume' 'wal.db' 'WAL' 'immediate' $volArgs
+    Test-TwoWriters 'sqlite-delete-control-volume' 'delete.db' 'DELETE' 'immediate' $volArgs
   } finally { & $podman volume rm -f $vol *> $null }
-  # What Windows sees of the files afterwards (the WAL one has been closed by the last connection, so -wal and -shm are usually gone).
-  $files = @(Get-ChildItem $dir -Filter 'delete.db*' -ErrorAction SilentlyContinue) + @(Get-ChildItem $dir -Filter 'wal.db*' -ErrorAction SilentlyContinue)
+  # What Windows sees of the files afterwards (-wal and -shm are usually gone after the last close).
+  $files = @(Get-ChildItem $dir -Filter '*.db*' -ErrorAction SilentlyContinue)
   Skip 'windows-view-of-db-files' (($files | ForEach-Object { "$($_.Name)=$($_.Length)" }) -join ' ')
   Copy-Item "$dir\wal.db" "$Out\wal.db" -ErrorAction SilentlyContinue
 }

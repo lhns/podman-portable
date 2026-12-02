@@ -51,6 +51,10 @@ if (Pull $img) {
       $v3 = Time-Podman @('exec', $ctr, 'timeout', '30', 'mariadb', '-h127.0.0.1', '--connect-timeout=5', '-uroot', "-p$pw", '-e', 'select 1')
       $ip = (& $podman inspect --format '{{.NetworkSettings.IPAddress}}' $ctr 2>&1 | Out-String).Trim()
       $v4 = Time-Podman @('run', '--rm', $img, 'timeout', '30', 'mariadb-admin', "-h$ip", '--connect-timeout=5', '-uroot', "-p$pw", 'ping')
+      $v0 = Time-Podman @('exec', $ctr, 'true')
+      $v6 = Time-Podman @('exec', $ctr, 'timeout', '15', 'bash', '-c', 'echo > /dev/tcp/127.0.0.1/3306')
+      $v7 = Time-Podman @('exec', $ctr, 'timeout', '15', 'bash', '-c', 'echo > /dev/tcp/127.0.0.1/3307')
+      Skip 'mariadb-exec-and-raw-connect' "exec true: exit $($v0.Rc) in $($v0.Secs) s; raw connect 127.0.0.1:3306: exit $($v6.Rc) in $($v6.Secs) s [$($v6.Out)]; closed port 3307: exit $($v7.Rc) in $($v7.Secs) s [$($v7.Out)]"
       Check 'mariadb-socket-ping' ($v1.Rc -eq 0 -and $v1.Secs -lt 10) "exit $($v1.Rc) in $($v1.Secs) s: $($v1.Out)"
       Check 'mariadb-tcp-loopback-ping' ($v2.Rc -eq 0 -and $v2.Secs -lt 10) "mariadb-admin -h127.0.0.1: exit $($v2.Rc) in $($v2.Secs) s: $($v2.Out); mariadb select 1: exit $($v3.Rc) in $($v3.Secs) s: $($v3.Out)"
       Check 'mariadb-tcp-from-second-container' ($v4.Rc -eq 0 -and $v4.Secs -lt 10) "to $ip : exit $($v4.Rc) in $($v4.Secs) s: $($v4.Out)"
