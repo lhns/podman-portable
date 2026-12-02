@@ -235,42 +235,45 @@ jobs:
         if: always()
         with: {name: iso-linux-engine, path: /tmp/isores, retention-days: 14}
 
+  # The baseline: the Podman the engine ships (engine/IMAGE) as rootful podman on real Linux, run inside that image
+  # (privileged, host network) with the engine's containers.conf; the client is that image's podman, so one version throughout.
   linux-podman:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Probes against rootful podman
+      - name: Probes against the engine's Podman, rootful on Linux
         continue-on-error: true
         run: |
           sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
-          pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman -Podman podman -Sudo -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
+          sudo install -d /var/lib/containers-iso
+          sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable \
+            -v /var/lib/containers-iso:/var/lib/containers -v /tmp/iso:/tmp/iso -v /tmp/isoout:/tmp/isoout \
+            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" "$(cat engine/IMAGE)" sleep infinity
+          pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman -Podman podman -Sudo -PodmanExtra 'exec -i iso-engine podman' \
+            -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
+          sudo podman exec iso-engine podman version 2>&1 | sed 's/^/DETAIL info.engine.version /' >> /tmp/isores/results.txt || true
+          sudo nft list ruleset 2>&1 | sed 's/^/DETAIL info.runner.nft /' >> /tmp/isores/results.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: iso-linux-podman, path: /tmp/isores, retention-days: 14}
 
-  # The engine's own Podman + netavark (engine/IMAGE) on real Linux: is the cross-network behavior the engine's, or ours? Not a table column.
-  linux-podman-engine-version:
+  # The runner's own Podman (5.7): shown for reference, not the baseline.
+  linux-podman-57:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Nested podman from the engine image, host network, rootful
+      - name: Probes against the runner's rootful podman
         continue-on-error: true
         run: |
-          sudo install -d -m777 /tmp/isores
-          img=$(cat engine/IMAGE)
-          sudo install -d /var/lib/containers-iso
-          { echo 'TARGET linux-podman-engine-version'
-            sudo podman run --rm --privileged --network host --security-opt label=disable \
-              -v /var/lib/containers-iso:/var/lib/containers -v "$PWD/ci/isolation-probes:/iso:ro" \
-              "$img" sh /iso/c/engine-version.sh; } | tee /tmp/isores/results.txt
-          sudo nft list ruleset 2>&1 | sed 's/^/DETAIL info.runner.nft /' >> /tmp/isores/results.txt || true
+          sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
+          pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman-5.7 -Podman podman -Sudo -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: iso-engine-version-linux, path: /tmp/isores, retention-days: 14}
+        with: {name: iso-linux-podman-57, path: /tmp/isores, retention-days: 14}
 
   # ---- disk fill, separate jobs on a 4 GB volume so a full disk cannot mask other rows
   fill-linux-podman:
@@ -285,8 +288,10 @@ jobs:
           sudo truncate -s 4G /mnt/small.img && sudo mkfs.ext4 -q -m 0 /mnt/small.img
           sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
           sudo install -d -m777 /mnt/small/share /tmp/isores
+          sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable -v /mnt/small:/mnt/small \
+            -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" "$(cat engine/IMAGE)" sleep infinity
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Group fill -Target linux-podman -Podman podman -Sudo \
-            -PodmanExtra '--root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
+            -PodmanExtra 'exec -i iso-engine podman --root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: iso-fill-linux-podman, path: /tmp/isores, retention-days: 14}
@@ -380,7 +385,7 @@ jobs:
         with: {name: iso-fill-windows-native, path: 'C:\isores', retention-days: 14}
 
   table:
-    needs: [windows, linux-engine, linux-podman, linux-podman-engine-version, fill-linux-podman, fill-linux-engine, fill-windows]
+    needs: [windows, linux-engine, linux-podman, linux-podman-57, fill-linux-podman, fill-linux-engine, fill-windows]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Isolation table: python3 table.py <dir with results.txt files below it>.
 Rows are probe ids, columns the targets; a gated row (not info.*) whose value differs from linux-podman is a gap.
+linux-podman is rootful Podman of the engine's version on real Linux; linux-podman-5.7 (the runner's) is for reference only.
 Prints markdown; exits 1 on a gap, a harness-error or a missing value."""
 import os, sys
-COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave']
+COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave', 'linux-podman-5.7']
+REF_COLS = {'linux-podman-5.7'}  # shown, never compared
 FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill jobs run these only
 
 # Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
-ACCEPTED = {
-    'net.cross.default': 'ours blocks traffic between two default networks; Linux Podman\'s netavark forwards it - ours is stricter',
-}
+ACCEPTED = {}
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
@@ -44,14 +44,14 @@ for i in ids:
     for c in COLS:
         v = row.get(c)
         if v is None:
-            if c in exp:
+            if c in exp and c not in REF_COLS:
                 problems.append(f'{i}: no value for {c}')
                 v = 'MISSING'
             else:
                 v = ''
-        elif v == 'harness-error':
+        elif v == 'harness-error' and c not in REF_COLS:
             problems.append(f'{i}: harness-error on {c}')
-        elif gated and c != 'linux-podman' and v != 'n/a' and base not in (None, 'n/a') and v != base:
+        elif gated and c != 'linux-podman' and c not in REF_COLS and v != 'n/a' and base not in (None, 'n/a') and v != base:
             diff.append(c)
             v = f'**{v}**'
         cells.append(v.replace('|', '\|'))
