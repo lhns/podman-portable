@@ -2,6 +2,10 @@ package main
 
 type m = map[string]any
 
+// linuxParityFlags make the Sentry honor what Linux honors (ADR 0015): setuid and setgid bits on exec (runsc ignores them by
+// default) and CAP_NET_RAW (runsc strips it from every process by default, also from --privileged containers).
+var linuxParityFlags = []string{"--allow-suid", "--net-raw"}
+
 var caps = []string{
 	"CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_DAC_READ_SEARCH", "CAP_FOWNER", "CAP_FSETID", "CAP_KILL", "CAP_SETGID", "CAP_SETUID", "CAP_SETPCAP",
 	"CAP_LINUX_IMMUTABLE", "CAP_NET_BIND_SERVICE", "CAP_NET_BROADCAST", "CAP_NET_ADMIN", "CAP_NET_RAW", "CAP_IPC_LOCK", "CAP_IPC_OWNER",

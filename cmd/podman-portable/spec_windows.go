@@ -82,8 +82,8 @@ const apiSocket = "/run/podman/podman.sock"
 // runscArgs are the flags of `runsc run` for the engine; no debug logging. The pipe and the host socket are relayed to the API
 // socket in the sandbox, so no TCP port there carries the unauthenticated API (a container reached TCP 8888 at its gateway).
 func runscArgs(bundle, id, pipe, sock string, extra []string) []string {
-	a := []string{"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2",
-		fmt.Sprintf("--pipe-forward=%s:%s", apiSocket, pipe), fmt.Sprintf("--unix-forward=%s:%s", apiSocket, sock)}
+	a := append([]string{"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}, linuxParityFlags...)
+	a = append(a, fmt.Sprintf("--pipe-forward=%s:%s", apiSocket, pipe), fmt.Sprintf("--unix-forward=%s:%s", apiSocket, sock))
 	a = append(a, extra...)
 	return append(a, "run", "-bundle", filepath.Clean(bundle), id)
 }
