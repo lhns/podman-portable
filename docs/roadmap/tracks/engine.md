@@ -24,6 +24,7 @@ flowchart TB
     engine_healthcheck_scheduler["✔ Engine runs<br/>healthchecks itself"]
     engine_memory_limit_not_enforced>"⚠ Resource limits not<br/>enforced"]
     engine_no_docker_socket>"⚠ No Docker socket<br/>inside the engine"]
+    engine_api_reachable_from_containers>"✔ Containers reached<br/>the engine API"]
     engine_sqlite_rollback_lock>"⚠ SQLite rollback<br/>journal locks out<br/>writers"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
     engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
@@ -37,7 +38,7 @@ flowchart TB
     engine_native_exec_enomem ~~~ engine_healthcheck_scheduler
     engine_compose_stdin_eof ~~~ engine_memory_limit_not_enforced
     engine_linux_bind_non_root ~~~ engine_no_docker_socket
-    engine_healthcheck_scheduler ~~~ engine_sqlite_rollback_lock
+    engine_healthcheck_scheduler ~~~ engine_api_reachable_from_containers
     engine_memory_limit_not_enforced ~~~ engine_sqlite_rollback_lock
     engine_no_docker_socket ~~~ engine_sqlite_rollback_lock
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -54,7 +55,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root succ
+    class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root,engine_api_reachable_from_containers succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler unrated
     class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_sqlite_rollback_lock finding
     class engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof blocked
@@ -81,6 +82,7 @@ flowchart TB
 | `engine-healthcheck-scheduler` | Engine runs healthchecks itself | feature | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/adr/0011-healthchecks-without-systemd.md; https://github.com/lhns/podman-portable/actions/runs/46775254481; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
 | `engine-memory-limit-not-enforced` | Resource limits not enforced | defect | windows-ci | in-progress | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538; docs/isolation.md |
 | `engine-no-docker-socket` | No Docker socket inside the engine | defect | windows-ci | in-progress | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755; docs/adr/0012-docker-socket-in-engine.md; https://github.com/lhns/podman-portable/actions/runs/46857764270; https://github.com/lhns/podman-portable/actions/runs/46849379927 |
+| `engine-api-reachable-from-containers` | Containers reached the engine API | defect | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/adr/0013-engine-api-on-a-unix-socket-only.md; docs/isolation.md |
 | `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md |
 
 ### Details per node
@@ -102,6 +104,7 @@ flowchart TB
 | `engine-healthcheck-scheduler` | Engine runs healthchecks itself |  |  | The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none. |  |  |  |  |  |
 | `engine-memory-limit-not-enforced` | Resource limits not enforced |  |  | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. | Options: enable cgroups with the Sentry's in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. Owner 2026-12-02: build the fix after an ADR (branch adr-memory-limit). See docs/isolation.md. |  |  |  |  |
 | `engine-no-docker-socket` | No Docker socket inside the engine |  |  | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container. | Owner 2026-12-02: add the socket (branch engine-docker-socket, ADR 0012). Done on the branch: second podman system service on /run/podman/podman.sock (Windows), /var/run/docker.sock linked to it; acceptance docker-socket-mount and the testcontainers workload with Ryuk pass in native, rewrite, rewrite-fxsave. Probe: the unauthenticated TCP 8888 API answers a plain container at the bridge gateway 10.88.0.1 (not fixed). |  |  |  |  |
+| `engine-api-reachable-from-containers` | Containers reached the engine API |  |  | Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it. | Red run 46862536858 (gateway, user network and host network answered), green run 46882565454 with gvisor-windows api-unix-forward 15e9d7c68. Interim TCP-on-10.0.2.15 fallback (branch api-not-reachable-tcp, run 46866839366) left host-network containers able to reach it. |  |  |  |  |
 | `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers |  |  | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. | Workloads run 46794922755. Likely one writer starving the other because a commit on host storage takes 15-19 ms. Next: the same test on stock Linux Podman as a control. |  |  |  |  |
 
 ### Folded items per node

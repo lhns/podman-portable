@@ -69,9 +69,19 @@ $curl = 'mirror.gcr.io/curlimages/curl:8.10.1'
 & $podman pull $curl | Out-Null
 $o = & $docker run --rm --user 0 -v /var/run/docker.sock:/var/run/docker.sock --entrypoint sh $curl -c 'curl -sS --unix-socket /var/run/docker.sock http://d/_ping; echo; curl -sS --unix-socket /var/run/docker.sock "http://d/containers/json?all=true"' 2>&1 | Out-String; $o
 Extra 'docker-socket-mount' ($LASTEXITCODE -eq 0 -and $o -match '(?m)^OK\s*$' -and $o -match '\[')
-# Probe (information only, not required): does the engine's unauthenticated API on TCP 8888 answer a container that does NOT mount the socket?
-$o = & $docker run --rm --user 0 --entrypoint sh $curl -c 'gw=$(ip route | awk "/default/{print \$3}"); echo "default gateway: $gw"; ip -4 addr | grep inet; for h in $gw 10.88.0.1 10.0.2.15 10.0.2.2; do echo "probe $h: [$(curl -s -m 5 http://$h:8888/_ping)] rc=$?"; done' 2>&1 | Out-String; $o
-Extra 'probe-api-tcp8888-reachable-from-container' ($o -match 'probe \S+: \[OK\]')
+# The engine's API has no authentication: a container that does not mount the socket must not reach it over TCP 8888, on the
+# default network, a user-defined one or the host's (the engine's). Every address must give a probe line (no vacuous pass), none may answer OK.
+$apiSh = 'gw=$(ip route | awk "/default/{print \$3}"); for h in ${gw:-no-gateway} 10.88.0.1 10.0.2.15 10.0.2.2 host.containers.internal; do b=$(curl -s -m 5 http://$h:8888/_ping); echo "probe $h: [$b] rc=$?"; done'
+$o = & $docker run --rm --user 0 --entrypoint sh $curl -c $apiSh 2>&1 | Out-String; $o
+& $podman network create accapi | Out-Null
+$o2 = & $docker run --rm --user 0 --network accapi --entrypoint sh $curl -c $apiSh 2>&1 | Out-String; $o2
+& $podman network rm accapi | Out-Null
+$probes = { param($t) @([regex]::Matches($t, '(?m)^probe (\S+): \[(.*?)\] rc=(\d+)')) }
+# A --network host container shares the engine's network namespace: only a unix-socket-only API (ADR 0013) keeps it out too.
+$o3 = & $docker run --rm --user 0 --network host --entrypoint sh $curl -c 'for h in 127.0.0.1 10.0.2.15; do b=$(curl -s -m 5 http://$h:8888/_ping); echo "probe hostnet $h: [$b] rc=$?"; done' 2>&1 | Out-String; $o3
+$ok = (& $probes $o).Count -eq 5 -and (& $probes $o2).Count -eq 5 -and @([regex]::Matches($o3, '(?m)^probe hostnet \S+: \[(.*?)\] rc=\d+')).Count -eq 2 -and
+  "$o$o2$o3" -notmatch 'probe (hostnet )?\S+: \[OK\]' -and "$o$o2" -notmatch 'probe no-gateway'
+Extra 'api-not-reachable-from-container' $ok
 $steps = if ($Only -and $Only -ne 'all') { [int[]]($Only -split "[, ]+" | Where-Object { $_ }) } else { 1..10 }
 & "$Gvisor\test\e2e\podman-acceptance\run.ps1" -Podman $podman -Docker $docker -PodmanUrl $url -Pipe $pipe -ShareDir "$work\share" `
   -Only $steps -EngineCtl $ctl -TtyDrive "$Root\bin\ttydrive.exe" -ResultsDir $results
