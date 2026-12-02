@@ -164,7 +164,7 @@ flowchart TB
 | Compose run ignores stdin EOF | ⛔ blocked | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
 | Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Resource limits not enforced | ⚠ open | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. |
-| No Docker socket inside the engine | ⚠ open | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. |
+| No Docker socket inside the engine | ⚠ open | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container. |
 | SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. |

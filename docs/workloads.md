@@ -13,7 +13,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | mariadb (O_DIRECT, native AIO, slap, durability) | pass | pass | pass | 46779341886 |
 | sqlite on a share (two writers) | WAL pass; DELETE: busy timeouts | same | same | 46794922755 |
 | chromium (playwright image, JIT, screenshot, /dev/shm) | pass | pass | pass | 46782600538 |
-| testcontainers (Windows JVM over the pipe) | pass without Ryuk; Ryuk fails | same | same | 46794922755 |
+| testcontainers (Windows JVM over the pipe) | pass with and without Ryuk (ADR 0012) | same | same | 46849379927 |
 | soak (90 min native, 20 min others) | pass | pass | pass | 46782600538 |
 | oom (`--memory`, unlimited allocation) | engine survives; limit not enforced | same | same | 46782600538 |
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |

@@ -16,7 +16,7 @@ Review of 2026-12-02 (coordinator with Fable). Each line says whether it was mea
 - Work: node `engine-memory-limit-not-enforced`, branch `adr-memory-limit` (ADR, then the fix).
 
 ## 3. Container to container and to the engine
-- Read from config: the engine's API listens on `tcp://0.0.0.0:8888` inside the sandbox without authentication. Whether a plain container reaches it is the first probe.
+- Read from config: the engine's API listens on `tcp://0.0.0.0:8888` inside the sandbox without authentication. Measured (acceptance probe `probe-api-tcp8888-reachable-from-container`, run 46857764270, native, rewrite and rewrite-fxsave): a plain container without the socket mounted reaches it at the bridge gateway, `curl http://10.88.0.1:8888/_ping` answers `OK`; `10.0.2.15:8888` and `10.0.2.2:8888` do not. Any container can therefore control the engine (create privileged containers, mount the share), which Podman on Linux does not allow by default. Not fixed yet. Since ADR 0012 the API is also on `/var/run/docker.sock`, which gives that to containers that mount it, as in Docker.
 - Measured: compose service names work; Chromium's user-namespace sandbox works inside a container.
 - Untested: process visibility between containers, separation of two podman networks, crun's seccomp profile, `--cap-drop`, `--read-only`, `no-new-privileges`, `--privileged`, `--user`, user namespaces, ulimits.
 - Work: node `ci-isolation-probes`, branch `isolation`.

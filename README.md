@@ -127,7 +127,7 @@ The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest 
 
 - storage driver `overlay` on the Sentry's overlay (`vfs` selectable), storage on a Windows folder so images and volumes survive restarts;
 - published ports through the windows-nat gateway, and Windows bind paths from `docker compose` translated by the API server (a `podman-machine` marker file of type `hyperv` and `gateway.containers.internal` in the image, [ADR 0010](docs/adr/0010-engine-translates-windows-bind-paths.md));
-- the engine listens on TCP 8888 inside the sandbox and runsc relays it to the pipe and a unix socket, both for the current user only;
+- the engine listens on TCP 8888 inside the sandbox and runsc relays it to the pipe and a unix socket, both for the current user only; inside the engine the API is also on `/run/podman/podman.sock`, linked as `/var/run/docker.sock`, so containers that mount the Docker socket (Testcontainers' Ryuk, docker-in-docker clients) work ([ADR 0012](docs/adr/0012-docker-socket-in-engine.md)); mounting it gives that container control of the engine, as with Docker (the unauthenticated TCP listener is reachable from any container at the bridge gateway too, see [docs/isolation.md](docs/isolation.md));
 - `containers.conf` and `storage.conf` for a sandbox without systemd or cgroup controllers (cgroupfs manager, cgroups disabled, file events, k8s-file logs, crun);
 - the mounts of a container runtime in the spec (proc, sysfs, cgroup2, devpts, tmpfs for `/dev`, `/dev/shm`, `/run`, `/tmp`, `/var/tmp`, device nodes), `/etc/resolv.conf` with the virtual DNS of the NAT, all capabilities;
 - runsc flags `--network=windows-nat`, `--overlay2=root:memory`, `--in-sandbox-cgroup=v2`;
@@ -135,7 +135,7 @@ The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest 
 - healthchecks are run by the engine's own scheduler (`podman-healthcheck-loop`), since Podman schedules them with systemd timers ([ADR 0011](docs/adr/0011-healthchecks-without-systemd.md)); compose's `depends_on: condition: service_healthy` and `up --wait` work;
 - `containers.conf` is also installed as the last drop-in, because the image's vendor drop-in sets the journald log driver and there is no journal.
 
-Known limits (from the workloads in [docs/workloads.md](docs/workloads.md)): `--memory` is accepted but not enforced (no cgroup controllers), so a container can use host memory until the host runs out; containers cannot bind-mount a Docker socket of the engine (it listens on TCP inside the sandbox), so Testcontainers' Ryuk does not start (likely for that reason) and Testcontainers needs `TESTCONTAINERS_RYUK_DISABLED=true`.
+Known limits (from the workloads in [docs/workloads.md](docs/workloads.md)): `--memory` is accepted but not enforced (no cgroup controllers), so a container can use host memory until the host runs out.
 
 The pass criterion is gvisor-windows' acceptance test (pull, run, TTY, build, bind mounts of Windows folders, published ports, compose, persistence across restarts, isolation between containers) passing as a standard user; CI runs it against the exe built here. Details: the ADR 0002 "Conditions of the pass" in gvisor-windows.
 

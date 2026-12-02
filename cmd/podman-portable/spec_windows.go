@@ -12,7 +12,8 @@ func guestPath(win string) string {
 }
 
 // engineSpec is the OCI bundle config of the engine: Podman's API service on guest TCP port 8888 (runsc relays it to the pipe
-// and the unix socket), root on the engine image, /var/lib/containers on a Windows folder, an optional shared folder.
+// and the unix socket), a second service on /run/podman/podman.sock linked as /var/run/docker.sock for containers that mount it
+// (ADR 0012), root on the engine image, /var/lib/containers on a Windows folder, an optional shared folder.
 // root, storage and share are absolute Windows paths; share may be empty.
 func engineSpec(id, root, storage, share, driver string) m {
 	bind := func(dest, src string, extra ...string) m {
@@ -56,7 +57,7 @@ func engineSpec(id, root, storage, share, driver string) m {
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 tcp://0.0.0.0:8888"},
+			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman --log-level=info system service --time=0 unix:///run/podman/podman.sock & podman-healthcheck-loop & exec podman --log-level=info system service --time=0 tcp://0.0.0.0:8888"},
 			"env": []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
 				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf",
 				// The image bakes storage.conf; the driver comes from here (STORAGE_DRIVER overrides the file).

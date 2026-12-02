@@ -15,7 +15,7 @@ func TestEngineSpec(t *testing.T) {
 	for _, want := range []string{
 		`"path":"/p/rootfs"`, `"readonly":false`, `"destination":"/var/lib/containers"`, `"source":"/d/storage"`,
 		`"destination":"/work"`, `"source":"/work"`, `"fileMode":438`, `STORAGE_DRIVER=overlay`, `unix:///run/podman/podman.sock`,
-		`rm -f /usr/bin/fuse-overlayfs`, `podman-healthcheck-loop \u0026 exec podman`,
+		`rm -f /usr/bin/fuse-overlayfs`, `ln -sf /run/podman/podman.sock /var/run/docker.sock`, `podman-healthcheck-loop \u0026 exec podman`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("spec lacks %s", want)

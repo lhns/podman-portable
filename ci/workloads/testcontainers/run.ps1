@@ -1,5 +1,5 @@
 # Testcontainers (Java) against the engine's Docker API on the named pipe: a PostgreSQL container, SELECT 1 over JDBC; first
-# with Ryuk disabled, then with Ryuk (which bind-mounts the docker socket; inside the sandbox the API is on TCP 8888).
+# with Ryuk disabled, then with Ryuk (which bind-mounts /var/run/docker.sock of the engine, ADR 0012).
 $ci = [Globalization.CultureInfo]::InvariantCulture
 $tcEnv = Get-Content -Raw "$Tools\tc-env.json" | ConvertFrom-Json
 $pgImg = 'docker.io/library/postgres:16-alpine'; $ryukImg = 'docker.io/testcontainers/ryuk:0.11.0'
