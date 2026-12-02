@@ -1,6 +1,6 @@
 # Ownership on a volume and on the share: owner.py root|user DIR PLACE. Values: ok | ok-not-kept | errno | the observed owner.
 # root: chown of read-only, mode-000 and special files and directories, chown back to root. user (run as 1000:1000): files a
-# non-root user creates, and an attempt to forge the owner through the xattr the engine keeps owners in.
+# non-root user creates (files, directories, symlinks, fifos, sockets), and an attempt to forge the owner through the xattr the engine keeps owners in.
 import errno, os, stat, sys
 
 mode, base, place = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -57,6 +57,22 @@ else:
     u = os.path.join(base, 'owner-user')
     me = f'{os.getuid()}:{os.getgid()}'
     for k, mk in (('create-file', lambda p: open(p, 'w').close()), ('create-dir', os.mkdir)):
+        p = os.path.join(u, k)
+        try:
+            mk(p)
+        except OSError as x:
+            R(k, err(x))
+            continue
+        o = own(p)
+        R(k, 'ok' if o == me else 'other-owner', 'owner=' + o)
+    import socket
+    def mksock(p):
+        sk = socket.socket(socket.AF_UNIX)
+        try:
+            sk.bind(p)
+        finally:
+            sk.close()
+    for k, mk in (('create-symlink', lambda p: os.symlink('x', p)), ('create-fifo', os.mkfifo), ('create-socket', mksock)):
         p = os.path.join(u, k)
         try:
             mk(p)
