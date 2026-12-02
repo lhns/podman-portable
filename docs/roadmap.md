@@ -159,12 +159,11 @@ flowchart TB
 | Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
 | Container logs lost on Linux | ⚠ open | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. |
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
-| Images with dangling symlinks fail | ⛔ blocked | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
+| Images with dangling symlinks fail | ⚠ open | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
 | Programs linked at a low address fail | ⛔ blocked | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary: they are non-PIE programs fixed at 0x200000 (the Python at 0x1ff000), below the engine's guest range, which starts at 0x400000 because Windows puts each stub process's PEB and TEB there (gvisor-windows results 3k). |
-| Compose run ignores stdin EOF | ⛔ blocked | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
+| Compose run ignores stdin EOF | ⚠ open | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
 | Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Resource limits not enforced | ⚠ open | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. |
-| No Docker socket inside the engine | ⚠ open | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container. |
 | SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. |
@@ -182,6 +181,8 @@ flowchart TB
 **windows-ci**
 
 - `engine-bind-outside-share`: Binds outside the share fail
+- `engine-harness-image-unpack`: Images with dangling symlinks fail
+- `engine-compose-stdin-eof`: Compose run ignores stdin EOF
 - `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
 
 **linux-ci**
@@ -227,7 +228,7 @@ Generated on 2026-12-02.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 19 done</summary>
+<details><summary><b>Dec 2026</b>: 20 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -246,6 +247,7 @@ Generated on 2026-12-02.
 - `engine-api-reachable-from-containers`: Containers reached the engine API (✔ fixed). Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
 - `engine-compose-windows-bind-paths`: Compose binds of Windows paths (✔ fixed). docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
 - `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
+- `engine-no-docker-socket`: No Docker socket inside the engine (✔ fixed). Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container.
 - `engine-replace-by-rename-cost`: Safe saves while a container reads (✔ done · unrated). A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
 - `engine-share-non-root`: Share writable for non-root users (✔ fixed). Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
 - `launcher-autostart-keeps-share`: Auto-start keeps the share (✔ fixed). A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
@@ -294,7 +296,7 @@ Generated on 2026-12-02.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 17 nodes (7 done, 3 in progress, 4 next, 3 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 17 nodes (8 done, 2 in progress, 6 next, 1 blocked)
 - [release - release](roadmap/tracks/release.md): 2 nodes (1 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->
