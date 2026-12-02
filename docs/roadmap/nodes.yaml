@@ -830,8 +830,11 @@
   evidence:
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
-  plain: Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox.
-  notes: 'Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true. Owner 2026-12-02: add the socket (branch engine-docker-socket).'
+  - docs/adr/0012-docker-socket-in-engine.md
+  - https://github.com/lhns/podman-portable/actions/runs/46857764270
+  - https://github.com/lhns/podman-portable/actions/runs/46849379927
+  plain: Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container.
+  notes: 'Owner 2026-12-02: add the socket (branch engine-docker-socket, ADR 0012). Done on the branch: second podman system service on /run/podman/podman.sock (Windows), /var/run/docker.sock linked to it; acceptance docker-socket-mount and the testcontainers workload with Ryuk pass in native, rewrite, rewrite-fxsave. Probe: the unauthenticated TCP 8888 API answers a plain container at the bridge gateway 10.88.0.1 (not fixed).'
 - id: ci-isolation-probes
   title: Isolation probes against Linux Podman
   track: ci
