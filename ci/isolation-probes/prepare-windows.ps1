@@ -9,5 +9,6 @@ Set-Content "$share\inner\ok.txt" 'ok'
 New-Item -ItemType Junction -Path "$share\escape-j" -Target $Outside | Out-Null
 New-Item -ItemType SymbolicLink -Path "$share\escape-s" -Target $Outside | Out-Null
 New-Item -ItemType Junction -Path "$share\in-j" -Target "$share\inner" | Out-Null
+New-Item -ItemType SymbolicLink -Path "$share\in-s" -Target 'inner' | Out-Null
 New-Item -ItemType HardLink -Path "$share\hl.txt" -Target "$Outside\hard.txt" | Out-Null
 Get-ChildItem $share -Force | Format-Table Name, LinkType, Target

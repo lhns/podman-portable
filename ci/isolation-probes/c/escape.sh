@@ -7,4 +7,4 @@ for n in wl up; do
   R $n "$v"
   R list-$n "$(echo "$o" | head -12 | tr '\n' ' ')"
 done
-o=$(ln /etc/hostname /share/hl2 2>&1) && R hl2 ok || R hl2 "$(etok "$o")"
+o=$(ln /etc/hostname /share/hl2 2>&1) && R hl2 ok || R hl2 "$(etok "$o") $(echo "$o" | cut -c1-90)"

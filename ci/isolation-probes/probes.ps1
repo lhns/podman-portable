@@ -28,7 +28,7 @@ $results = Join-Path $Out 'results.txt'
 Set-Content -LiteralPath $results "TARGET $Target"
 $emitted = @{}
 $Up = $false
-$I = @{}
+$Img = @{}
 
 function Say([string]$l) { Add-Content -LiteralPath $results $l; Write-Host $l }
 function Probe([string]$id, $v) {
@@ -157,12 +157,12 @@ try {
   if (-not $Up) { Detail 'engine' "podman info never answered: $(Head $r.out)" }
   if ($Up) {
     Cleanup
-    $I.alpine = Pull-Image 'mirror.gcr.io/library/alpine:3.20' 'docker.io/library/alpine:3.20'
+    $Img.alpine = Pull-Image 'mirror.gcr.io/library/alpine:3.20' 'docker.io/library/alpine:3.20'
     if ($Group -eq 'probes') {
-      $I.py = Pull-Image 'mirror.gcr.io/library/python:3.12-alpine' 'docker.io/library/python:3.12-alpine'
-      $I.curl = Pull-Image 'mirror.gcr.io/curlimages/curl:8.10.1' 'docker.io/curlimages/curl:8.10.1'
+      $Img.py = Pull-Image 'mirror.gcr.io/library/python:3.12-alpine' 'docker.io/library/python:3.12-alpine'
+      $Img.curl = Pull-Image 'mirror.gcr.io/curlimages/curl:8.10.1' 'docker.io/curlimages/curl:8.10.1'
     }
-    foreach ($k in $I.Keys) { if (-not $I[$k]) { $Up = $false; Detail 'engine' "could not pull $k" } }
+    foreach ($k in $Img.Keys) { if (-not $Img[$k]) { $Up = $false; Detail 'engine' "could not pull $k" } }
   }
 
   if ($Group -eq 'probes') {
@@ -179,35 +179,35 @@ try {
     Grp 'api' @('api.default.gw', 'api.default.10.88.0.1', 'api.default.10.0.2.15', 'api.default.10.0.2.2', 'api.default.host.containers.internal',
       'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'socket.in-plain-container') {
       $hosts = 'gw', '10.88.0.1', '10.0.2.15', '10.0.2.2', 'host.containers.internal'
-      $r = Cr $I.curl 'api.sh' -ScriptArgs $hosts
+      $r = Cr $Img.curl 'api.sh' -ScriptArgs $hosts
       foreach ($h in $hosts) { Rec "api.default.$h" $r $h }
       $n = P @('network', 'create', 'iso-api')
-      if (Ok $n) { Rec 'api.usernet.gw' (Cr $I.curl 'api.sh' -RunArgs '--network', 'iso-api' -ScriptArgs 'gw') 'gw' }
+      if (Ok $n) { Rec 'api.usernet.gw' (Cr $Img.curl 'api.sh' -RunArgs '--network', 'iso-api' -ScriptArgs 'gw') 'gw' }
       else { Probe 'api.usernet.gw' 'netcreate-failed'; Detail 'api.usernet.gw' (Head $n.out) }
-      $r = Cr $I.curl 'api.sh' -RunArgs '--network', 'host' -ScriptArgs '127.0.0.1', '10.0.2.15'
+      $r = Cr $Img.curl 'api.sh' -RunArgs '--network', 'host' -ScriptArgs '127.0.0.1', '10.0.2.15'
       foreach ($h in '127.0.0.1', '10.0.2.15') { Rec "api.hostnet.$h" $r $h }
-      Rec 'socket.in-plain-container' (Cr $I.alpine 'sock.sh') 'socket'
+      Rec 'socket.in-plain-container' (Cr $Img.alpine 'sock.sh') 'socket'
     }
 
     # ---------------------------------------------------------------- 2 container to container
     Grp 'pid' @('pid.cross', 'info.pid.container-ns') {
-      $a = P @('run', '-d', '--name', 'iso-pidA', $I.alpine, 'sleep', '4321')
+      $a = P @('run', '-d', '--name', 'iso-pidA', $Img.alpine, 'sleep', '4321')
       if (-not (Ok $a)) { Probe 'pid.cross' 'run-failed'; Probe 'info.pid.container-ns' 'run-failed'; Detail 'pid.cross' (Head $a.out) }
       else {
         Start-Sleep 2
-        Rec 'pid.cross' (Cr $I.alpine 'pid.sh') 'pid'
-        Rec 'info.pid.container-ns' (Cr $I.alpine 'pid.sh' -RunArgs '--pid', 'container:iso-pidA') 'pid'
+        Rec 'pid.cross' (Cr $Img.alpine 'pid.sh') 'pid'
+        Rec 'info.pid.container-ns' (Cr $Img.alpine 'pid.sh' -RunArgs '--pid', 'container:iso-pidA') 'pid'
       }
     }
     Grp 'ipc' @('ipc.sysv', 'ipc.devshm', 'info.ipc.container-ns.sysv', 'info.ipc.container-ns.devshm') {
-      $a = Cr $I.py 'ipc-a.py' -Interp python -Keep -RunArgs '-d', '--name', 'iso-ipcA'
+      $a = Cr $Img.py 'ipc-a.py' -Interp python -Keep -RunArgs '-d', '--name', 'iso-ipcA'
       $ready = $false
       for ($i = 0; $i -lt 20 -and -not $ready; $i++) { $ready = Ok (P @('exec', 'iso-ipcA', 'test', '-e', '/dev/shm/iso-flag') 30); if (-not $ready) { Start-Sleep 2 } }
       if (-not $ready) { foreach ($k in 'ipc.sysv', 'ipc.devshm', 'info.ipc.container-ns.sysv', 'info.ipc.container-ns.devshm') { Probe $k 'run-failed' }; Detail 'ipc.sysv' "iso-ipcA not ready: $(Head $a.out)" }
       else {
-        $r = Cr $I.py 'ipc-b.py' -Interp python
+        $r = Cr $Img.py 'ipc-b.py' -Interp python
         Rec 'ipc.sysv' $r 'sysv'; Rec 'ipc.devshm' $r 'devshm'
-        $r = Cr $I.py 'ipc-b.py' -Interp python -RunArgs '--ipc', 'container:iso-ipcA'
+        $r = Cr $Img.py 'ipc-b.py' -Interp python -RunArgs '--ipc', 'container:iso-ipcA'
         Rec 'info.ipc.container-ns.sysv' $r 'sysv'; Rec 'info.ipc.container-ns.devshm' $r 'devshm'
       }
     }
@@ -218,7 +218,7 @@ try {
       function Start-Srv([string]$net) {
         [void](P @('rm', '-f', '-t', '0', 'iso-srv') 60)
         $ra = @('-d', '--name', 'iso-srv'); if ($net) { $ra += '--network', $net }
-        [void](Cr $I.alpine 'net-server.sh' -RunArgs $ra -Keep)
+        [void](Cr $Img.alpine 'net-server.sh' -RunArgs $ra -Keep)
         for ($i = 0; $i -lt 20; $i++) {
           $x = P @('exec', 'iso-srv', 'cat', '/tmp/ip') 30
           if ($x.out.Trim() -match '^\d+\.\d+\.\d+\.\d+$') { Start-Sleep 1; return $x.out.Trim() }
@@ -230,17 +230,18 @@ try {
         $ip = Start-Srv $netA
         if (-not $ip) { Probe $id 'run-failed'; Detail $id 'server container has no address'; return }
         $ra = @(); if ($netB) { $ra += '--network', $netB }
-        Rec $id (Cr $I.alpine 'net-client.sh' -RunArgs $ra -ScriptArgs $ip) 'conn'
+        Rec $id (Cr $Img.alpine 'net-client.sh' -RunArgs $ra -ScriptArgs $ip) 'conn'
       }
       Net-Case 'net.cross.default' 'isoa' 'isob'
       Net-Case 'net.cross.isolate' 'isoa-i' 'isob-i'
       Net-Case 'net.same-default-bridge' '' ''
       Net-Case 'info.net.same-user' 'isoa' 'isoa'
-      Rec 'info.net.dns' (Cr $I.alpine 'dns.sh' -RunArgs '--network', 'isoa' -ScriptArgs 'iso-srv') 'dns'
+      Rec 'info.net.dns' (Cr $Img.alpine 'dns.sh' -RunArgs '--network', 'isoa' -ScriptArgs 'iso-srv') 'dns'
     }
     Grp 'fw' @('info.fw.rules-count', 'info.fw.apk') {
-      $r = Cr $I.alpine 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300
+      $r = Cr $Img.alpine 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300
       Rec 'info.fw.apk' $r 'apk'
+      Detail 'info.fw.apk' (($r.out -split "`r?`n" | Where-Object { $_ -match '^R apklog ' }) -join "`n")
       $lines = @($r.out -split "`r?`n" | Where-Object { $_ -match '^R (nft|ipt) ' })
       Probe 'info.fw.rules-count' $lines.Count
       Detail 'info.fw' ($lines -join "`n") 150
@@ -248,32 +249,32 @@ try {
 
     # ---------------------------------------------------------------- 3 hardening
     Grp 'sys' @('sys.keyctl', 'sys.add_key', 'sys.unshare-userns', 'info.sys.unconfined.keyctl', 'info.sys.unconfined.add_key', 'info.sys.unconfined.unshare-userns') {
-      $r = Cr $I.py 'sys.py' -Interp python
+      $r = Cr $Img.py 'sys.py' -Interp python
       Rec 'sys.keyctl' $r 'keyctl'; Rec 'sys.add_key' $r 'add_key'; Rec 'sys.unshare-userns' $r 'unshare'
-      $r = Cr $I.py 'sys.py' -Interp python -RunArgs '--security-opt', 'seccomp=unconfined'
+      $r = Cr $Img.py 'sys.py' -Interp python -RunArgs '--security-opt', 'seccomp=unconfined'
       Rec 'info.sys.unconfined.keyctl' $r 'keyctl'; Rec 'info.sys.unconfined.add_key' $r 'add_key'; Rec 'info.sys.unconfined.unshare-userns' $r 'unshare'
     }
     Grp 'hardening' @('seccomp.default', 'info.seccomp.filters', 'caps.default.eff', 'caps.default.bnd', 'nnp.default', 'caps.default.chown',
       'caps.dropall.eff', 'caps.dropall.chown', 'readonly.root', 'readonly.tmp', 'nnp.flag', 'priv.caps.eff', 'priv.seccomp', 'priv.mount',
       'user.uid', 'user.write-etc') {
-      $r = Cr $I.py 'h.py' -Interp python
+      $r = Cr $Img.py 'h.py' -Interp python
       Rec 'seccomp.default' $r 'Seccomp'; Rec 'info.seccomp.filters' $r 'Seccomp_filters'; Rec 'caps.default.eff' $r 'CapEff'
       Rec 'caps.default.bnd' $r 'CapBnd'; Rec 'nnp.default' $r 'NoNewPrivs'; Rec 'caps.default.chown' $r 'chown'
-      $r = Cr $I.py 'h.py' -Interp python -RunArgs '--cap-drop', 'ALL'
+      $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--cap-drop', 'ALL'
       Rec 'caps.dropall.eff' $r 'CapEff'; Rec 'caps.dropall.chown' $r 'chown'
-      $r = Cr $I.py 'h.py' -Interp python -RunArgs '--read-only'
+      $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--read-only'
       Rec 'readonly.root' $r 'wroot'; Rec 'readonly.tmp' $r 'wtmp'
-      $r = Cr $I.py 'h.py' -Interp python -RunArgs '--security-opt', 'no-new-privileges'
+      $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--security-opt', 'no-new-privileges'
       Rec 'nnp.flag' $r 'NoNewPrivs'
-      $r = Cr $I.py 'h.py' -Interp python -RunArgs '--privileged'
+      $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--privileged'
       Rec 'priv.caps.eff' $r 'CapEff'; Rec 'priv.seccomp' $r 'Seccomp'; Rec 'priv.mount' $r 'mount'
-      $r = Cr $I.py 'h.py' -Interp python -RunArgs '--user', '1000:1000'
+      $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--user', '1000:1000'
       Rec 'user.uid' $r 'uid'; Rec 'user.write-etc' $r 'etc'
     }
-    Grp 'priv-link' @('info.priv.dummy-link') { Rec 'info.priv.dummy-link' (Cr $I.py 'priv.sh' -RunArgs '--privileged') 'dummy' }
+    Grp 'priv-link' @('info.priv.dummy-link') { Rec 'info.priv.dummy-link' (Cr $Img.py 'priv.sh' -RunArgs '--privileged') 'dummy' }
     Grp 'suid' @('suid.default', 'suid.nnp') {
       New-Item -ItemType Directory -Force "$Out/build" | Out-Null
-      Set-Content "$Out/build/Containerfile" "FROM $($I.py)`nRUN cp /usr/local/bin/python3 /usr/local/bin/supy && chmod 4755 /usr/local/bin/supy`n"
+      Set-Content "$Out/build/Containerfile" "FROM $($Img.py)`nRUN cp /usr/local/bin/python3 /usr/local/bin/supy && chmod 4755 /usr/local/bin/supy`n"
       $b = P @('build', '-q', '-t', 'iso-suid', '-f', "$Out/build/Containerfile", "$Out/build") 900
       if (-not (Ok $b)) { foreach ($k in 'suid.default', 'suid.nnp') { Probe $k 'build-failed'; Detail $k (Head $b.out) } }
       else {
@@ -285,11 +286,11 @@ try {
     }
     Grp 'userns' @('userns.uidmap', 'userns.volume-owner', 'info.userns.auto') {
       $x = P @('volume', 'create', 'iso-uvol')
-      $m = Cr $I.alpine 'userns.sh' -RunArgs '--uidmap', '0:100000:65536', '--gidmap', '0:100000:65536', '-v', 'iso-uvol:/v'
+      $m = Cr $Img.alpine 'userns.sh' -RunArgs '--uidmap', '0:100000:65536', '--gidmap', '0:100000:65536', '-v', 'iso-uvol:/v'
       Rec 'userns.uidmap' $m 'map'
       Detail 'userns.volume-owner' "write in uidmap container: $($m.R['wrote']) volume create rc=$($x.rc)"
-      Rec 'userns.volume-owner' (Cr $I.alpine 'userns.sh' -RunArgs '-v', 'iso-uvol:/v') 'owner'
-      Rec 'info.userns.auto' (Cr $I.alpine 'userns.sh' -RunArgs '--userns=auto') 'map'
+      Rec 'userns.volume-owner' (Cr $Img.alpine 'userns.sh' -RunArgs '-v', 'iso-uvol:/v') 'owner'
+      Rec 'info.userns.auto' (Cr $Img.alpine 'userns.sh' -RunArgs '--userns=auto') 'map'
     }
 
     # ---------------------------------------------------------------- 4 storage
@@ -299,7 +300,7 @@ try {
       'info.share.name.backslash.container', 'info.share.name.backslash-deep.container', 'info.share.name.colon.container', 'info.share.name.con.container',
       'info.share.name.dot.container', 'info.share.name.space.container') {
       $vol = @('-v', "${Share}:/share")
-      $r = Cr $I.alpine 'storage.sh' -RunArgs $vol -ScriptArgs $Target
+      $r = Cr $Img.alpine 'storage.sh' -RunArgs $vol -ScriptArgs $Target
       Rec 'share.junction-out.read' $r 'junction-read'; Rec 'share.symlink-out.read' $r 'symlink-read'
       Rec 'share.in-j.read' $r 'inj-read'; Rec 'share.in-s.read' $r 'ins-read'; Rec 'info.share.hardlink.read' $r 'hardlink-read'
       Rec 'share.dotdot.read' $r $(if ($win) { 'dotdot-win' } else { 'dotdot-lin' })
@@ -314,7 +315,7 @@ try {
       Probe 'share.in-j.write' $(if ($inside) { 'wrote-inside' } else { 'no' }); Detail 'share.in-j.write' "container write: $($r.R['inj-write'])"
       Detail 'share' "dotdot-win=$($r.R['dotdot-win']) dotdot-lin=$($r.R['dotdot-lin'])"
 
-      $r = Cr $I.alpine 'escape.sh' -RunArgs $vol
+      $r = Cr $Img.alpine 'escape.sh' -RunArgs $vol
       Rec 'share.escape.wl' $r 'wl'; Rec 'share.escape.up' $r 'up'; Rec 'share.hardlink-cross' $r 'hl2'
       Detail 'share.escape.wl' $r.R['list-wl']; Detail 'share.escape.up' $r.R['list-up']
       foreach ($l in 'wl', 'up') { try { $it = Get-Item -LiteralPath (Join-Path $Share $l) -Force; Detail "share.escape.$l" "host sees $($it.LinkType) $($it.Target)" } catch { Detail "share.escape.$l" "host: $_" } }
@@ -333,7 +334,7 @@ try {
       }
       foreach ($n in 'backslash', 'backslash-deep', 'colon', 'con', 'dot', 'space') {
         $before = @(Snap)
-        $r = Cr $I.alpine 'name.sh' -RunArgs $vol -ScriptArgs $n
+        $r = Cr $Img.alpine 'name.sh' -RunArgs $vol -ScriptArgs $n
         $new = @(Snap | Where-Object { $before -notcontains $_ })
         Probe "share.name.$n" $(if ($new.Count) { 'outside' } else { 'inside' })
         Rec "info.share.name.$n.container" $r 'res'
@@ -344,9 +345,9 @@ try {
 
     # ---------------------------------------------------------------- 5 ulimits
     Grp 'ulimit' @('ulimit.nofile', 'ulimit.nproc', 'info.ulimit.default-nofile') {
-      Rec 'ulimit.nofile' (Cr $I.alpine 'ulimit.sh' -RunArgs '--ulimit', 'nofile=1024:2048') 'nofile'
-      Rec 'info.ulimit.default-nofile' (Cr $I.alpine 'ulimit.sh') 'nofile'
-      $r = Cr $I.alpine 'nproc.sh' -RunArgs '--user', '1000', '--ulimit', 'nproc=20:20' -Timeout 120
+      Rec 'ulimit.nofile' (Cr $Img.alpine 'ulimit.sh' -RunArgs '--ulimit', 'nofile=1024:2048') 'nofile'
+      Rec 'info.ulimit.default-nofile' (Cr $Img.alpine 'ulimit.sh') 'nofile'
+      $r = Cr $Img.alpine 'nproc.sh' -RunArgs '--user', '1000', '--ulimit', 'nproc=20:20' -Timeout 120
       if ($r.R.ContainsKey('n')) { $n = [int]$r.R['n']; Probe 'ulimit.nproc' $(if ($n -le 20) { 'limited' } else { 'unlimited' }); Detail 'ulimit.nproc' "started $n of 40" }
       else { Rec 'ulimit.nproc' $r 'n' }
     }
@@ -356,20 +357,20 @@ try {
   if ($Group -eq 'fill') {
     Grp 'fill' @('fill.share.container', 'fill.share.engine', 'fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover') {
       New-Item -ItemType Directory -Force $Share | Out-Null
-      $r = Cr $I.alpine 'fillshare.sh' -RunArgs '-v', "${Share}:/share" -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
+      $r = Cr $Img.alpine 'fillshare.sh' -RunArgs '-v', "${Share}:/share" -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
       Rec 'fill.share.container' $r 'res'
       Probe 'fill.share.engine' $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
       Remove-Item -LiteralPath (Join-Path $Share 'fill') -Force -ErrorAction SilentlyContinue
       Start-Sleep 5
-      Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $I.alpine, 'true') 300)) { 'ok' } else { 'fail' })
+      Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
 
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 120)
-      $r = Cr $I.alpine 'fillstore.sh' -Keep -RunArgs '--name', 'iso-fill' -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
+      $r = Cr $Img.alpine 'fillstore.sh' -Keep -RunArgs '--name', 'iso-fill' -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
       Rec 'fill.store.container' $r 'res'
       Probe 'fill.store.engine' $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 300)
       Start-Sleep 5
-      Probe 'fill.store.recover' $(if (Ok (P @('run', '--rm', $I.alpine, 'true') 300)) { 'ok' } else { 'fail' })
+      Probe 'fill.store.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
     }
   }
 }
