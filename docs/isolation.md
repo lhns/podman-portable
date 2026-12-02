@@ -16,7 +16,7 @@ Review of 2026-12-02 (coordinator with Fable). Each line says whether it was mea
 - Work: node `engine-memory-limit-not-enforced`, branch `adr-memory-limit` (ADR, then the fix).
 
 ## 3. Container to container and to the engine
-- Read from config: the engine's API listens on `tcp://0.0.0.0:8888` inside the sandbox without authentication. Whether a plain container reaches it is the first probe.
+- Fixed (ADR 0013, gvisor-windows ADR 0037): the engine's API was on `tcp://0.0.0.0:8888` inside the sandbox without authentication, and every container reached it: at 10.88.0.1:8888 from the default network, at its gateway (10.89.1.1) from a user-defined one, at 127.0.0.1 and 10.0.2.15 from `--network host` (run 46862536858, all three modes). Now Podman serves only `/run/podman/podman.sock` (linked as `/var/run/docker.sock`) and runsc relays the pipe and the host socket to it; the required acceptance check `api-not-reachable-from-container` proves none of those addresses answers (run 46882565454). As in Docker and Podman on Linux, a container that mounts the socket controls the engine.
 - Measured: compose service names work; Chromium's user-namespace sandbox works inside a container.
 - Untested: process visibility between containers, separation of two podman networks, crun's seccomp profile, `--cap-drop`, `--read-only`, `no-new-privileges`, `--privileged`, `--user`, user namespaces, ulimits.
 - Work: node `ci-isolation-probes`, branch `isolation`.

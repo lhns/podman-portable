@@ -29,12 +29,13 @@ gantt
     Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-02
     Safe saves while a container reads :engine_replace_by_rename_cost, 2026-12-02, 2026-12-02
     Images with dangling symlinks fail :engine_harness_image_unpack, 2026-12-02, 2026-12-02
-    Native binaries fail with ENOMEM :engine_native_exec_enomem, 2026-12-02, 2026-12-02
+    Programs linked at a low address fail :engine_native_exec_enomem, 2026-12-02, 2026-12-02
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Resource limits not enforced :active, engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
     No Docker socket inside the engine :active, engine_no_docker_socket, 2026-12-02, 2026-12-02
+    Containers reached the engine API :engine_api_reachable_from_containers, 2026-12-02, 2026-12-02
     SQLite rollback journal locks out write… :engine_sqlite_rollback_lock, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28

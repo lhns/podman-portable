@@ -10,12 +10,14 @@ on:
       zip: {description: 'also run the full acceptance once with the zip launcher', type: boolean, default: false}
       version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
       debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
+      gvisor_ref: {description: 'build runsc and the harness from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned)', default: ''}
   workflow_call:
     inputs:
       version: {type: string, default: ''}
       modes: {type: string, default: 'native,rewrite,rewrite-fxsave'}
       runs: {type: string, default: '1'}
       zip: {type: boolean, default: false}
+      gvisor_ref: {type: string, default: ''}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -23,6 +25,7 @@ env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
   COMPOSE_VERSION: "2.29.7"
+  GVISOR_REF: ${{ inputs.gvisor_ref }}
 jobs:
   # The tech tree (tech-tree.yaml) is checked with the lhns/design-skills scripts.
   tech-tree:
@@ -42,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: ref
         shell: bash
-        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+        run: echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
       - uses: actions/setup-go@v5
@@ -302,7 +305,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: ref
         shell: bash
-        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+        run: echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
       - uses: actions/download-artifact@v4
@@ -337,7 +340,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           # The checks of acceptance.ps1 besides the 10 steps (EXTRA lines): all must be there and pass.
           $extra = Get-Content -Raw C:\ci\std\results\extra.txt; $extra
-          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json', 'compose-bind-windows-path', 'share-non-root', 'autostart-keeps-share' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
+          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json', 'compose-bind-windows-path', 'share-non-root', 'docker-socket-mount', 'api-not-reachable-from-container', 'autostart-keeps-share' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
           if ($missing) { "checks failed: $missing"; exit 1 }
           $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
@@ -362,7 +365,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: ref
         run: |
-          echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+          echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
           echo "sidecars=$(tr -d '[:space:]' < GVISOR_SIDECARS_RELEASE)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
@@ -451,7 +454,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: ref
-        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
+        run: echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows, sparse-checkout: test/e2e/podman-acceptance}
       - uses: actions/download-artifact@v4
