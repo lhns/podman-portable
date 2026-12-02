@@ -25,6 +25,10 @@ for root, _, files in os.walk(sys.argv[1]):
         elif p[0] == 'DETAIL' and target and len(p) == 3:
             details.setdefault(p[1], {}).setdefault(target, []).append(p[2])
 
+# A target that reported nothing at all was not run (a narrowed dispatch): leave its column out.
+seen = {t for row in data.values() for t in row}
+COLS = [c for c in COLS if c == 'linux-podman' or c in seen]
+
 def group(i):
     s = i.split('.')
     return s[1] if s[0] == 'info' and len(s) > 1 else s[0]
