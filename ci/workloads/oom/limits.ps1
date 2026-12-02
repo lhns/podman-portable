@@ -42,7 +42,7 @@ $n = if ($o -match 'PIDS (\d+)') { [int]$Matches[1] } else { -1 }
 Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleeps started with --pids-limit 20; $($o.Trim())"
 
 # --- cpu (gvisor-windows ADR 0038: a Windows job per cgroup over the stub processes). A container's CPU is measured as the
-# CPU time of the winstub-*.exe processes that appeared after it started, sampled every 100 ms (a stub that ends keeps its last
+# CPU time of the winstub-*.exe processes since it started, sampled every 100 ms (a stub that ends keeps its last
 # value), over a window inside the busy time. cpuwork.py N SECS runs N busy processes; WORK counts their loop rounds.
 $cpuB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork.py") -replace "`r", '')))
 $sysB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\syswork.py") -replace "`r", '')))
@@ -54,12 +54,13 @@ function Get-RunscCpu { $t = 0.0; foreach ($p in @(Get-Process runsc -ErrorActio
 # stub CPU rate in cores over [$w0, $w1] seconds after the start, the whole stub CPU, the runsc.exe CPU and the container's log.
 function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [string]$scriptArgs, [double]$w0, [double]$w1) {
   & $podman rm -f $name *> $null
-  $base = @{}; foreach ($s in Get-Stubs) { $base[$s.Id] = $true }
+  # A stub the container takes from the spare pool exists before it starts: count every stub's CPU since this baseline.
+  $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
   & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $series = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
-    foreach ($s in Get-Stubs) { if (-not $base.ContainsKey($s.Id)) { try { $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} } }
+    foreach ($s in Get-Stubs) { try { $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($s.Id)) { $base[$s.Id] } else { 0 }) } catch {} }
     $sum = 0.0; foreach ($v in $cpu.Values) { $sum += $v }
     $series.Add([pscustomobject]@{ T = $sw.Elapsed.TotalSeconds; Sum = $sum })
     if ($sw.Elapsed.TotalSeconds -gt $w1 + 1 -and (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim() -eq 'exited') { break }
