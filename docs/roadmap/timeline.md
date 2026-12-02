@@ -23,7 +23,7 @@ gantt
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
     Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-02
-    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-02
+    Container logs lost on Linux :active, engine_linux_container_logs, 2026-11-29, 2026-12-02
     Compose binds of Windows paths :engine_compose_windows_bind_paths, 2026-12-01, 2026-12-02
     Share writable for non-root users :engine_share_non_root, 2026-12-01, 2026-12-02
     Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-02
@@ -32,6 +32,9 @@ gantt
     Native binaries fail with ENOMEM :engine_native_exec_enomem, 2026-12-02, 2026-12-02
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
+    Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
+    Memory limits not enforced :engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
+    No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     section ci - ci
@@ -42,5 +45,15 @@ gantt
     Keep evidence of CI hangs :ci_clean_machine_hang_evidence, 2026-12-01, 2026-12-01
     Clean up the whole repo :ci_cleanup_repo, 2026-12-01, 2026-12-01
     agent-workspace on the docker shim :ci_workload_agent_workspace, 2026-12-01, 2026-12-02
+    Real-workload runs in CI :ci_workloads, 2026-12-01, 2026-12-02
+    Node dev loop on a share :ci_wl_node, 2026-12-02, 2026-12-02
+    Compose stack with healthchecks :ci_wl_compose, 2026-12-02, 2026-12-02
+    MariaDB with direct and async I/O :ci_wl_mariadb, 2026-12-02, 2026-12-02
+    SQLite on a share, two writers :ci_wl_sqlite, 2026-12-02, 2026-12-02
+    Headless Chromium :ci_wl_chromium, 2026-12-02, 2026-12-02
+    Testcontainers from a Windows JVM :ci_wl_testcontainers, 2026-12-02, 2026-12-02
+    Engine up for 90 minutes :ci_wl_soak, 2026-12-02, 2026-12-02
+    Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
+    AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
 ```
 <!-- END GENERATED: timeline -->

@@ -21,6 +21,9 @@ flowchart TB
     engine_native_exec_enomem>"⚠ Native binaries fail<br/>with ENOMEM"]
     engine_compose_stdin_eof>"⚠ Compose run ignores<br/>stdin EOF"]
     engine_linux_bind_non_root>"⚠ Linux non-root users<br/>cannot write binds"]
+    engine_healthcheck_scheduler["✔ Engine runs<br/>healthchecks itself"]
+    engine_memory_limit_not_enforced>"⚠ Memory limits not<br/>enforced"]
+    engine_no_docker_socket>"⚠ No Docker socket<br/>inside the engine"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
     engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
     engine_linux_postgres ~~~ engine_share_non_root
@@ -30,6 +33,9 @@ flowchart TB
     engine_bind_outside_share ~~~ engine_native_exec_enomem
     engine_replace_by_rename_cost ~~~ engine_compose_stdin_eof
     engine_harness_image_unpack ~~~ engine_linux_bind_non_root
+    engine_native_exec_enomem ~~~ engine_healthcheck_scheduler
+    engine_compose_stdin_eof ~~~ engine_memory_limit_not_enforced
+    engine_linux_bind_non_root ~~~ engine_no_docker_socket
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -45,8 +51,8 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root succ
-    class engine_runsc_pinned,engine_replace_by_rename_cost unrated
-    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root finding
+    class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler unrated
+    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -58,7 +64,7 @@ flowchart TB
 | `engine-short-names-need-tty` | Short image names need a prompt | defect | none | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | https://github.com/lhns/gvisor-windows/blob/windows/docs/adr/0002-what-done-means.md; docs/adr/0005-short-names-resolve-to-docker-io.md; https://github.com/lhns/podman-portable/actions/runs/46188006986 |
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows | feature | windows-ci | done | unrated | 2026-11-28 | 2026-11-28 |  |  |  |  | GVISOR_WINDOWS_REF; docs/adr/0001-single-exe-launcher-one-engine-per-user.md; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap.md |
 | `engine-linux-postgres` | Postgres fails on the Linux engine | defect | linux-ci | next | unrated | 2026-11-29 |  | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
-| `engine-linux-container-logs` | Container logs lost on Linux | defect | linux-ci | next | unrated | 2026-11-29 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744 |
+| `engine-linux-container-logs` | Container logs lost on Linux | defect | linux-ci | in-progress | unrated | 2026-11-29 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46277519744; https://github.com/lhns/podman-portable/actions/runs/46779341886; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
 | `engine-compose-windows-bind-paths` | Compose binds of Windows paths | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46765616168; https://github.com/lhns/podman-portable/actions/runs/46768740146 |
 | `engine-share-non-root` | Share writable for non-root users | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46768117044; https://github.com/lhns/podman-portable/actions/runs/46771662469 |
 | `engine-bind-outside-share` | Binds outside the share fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
@@ -67,6 +73,9 @@ flowchart TB
 | `engine-native-exec-enomem` | Native binaries fail with ENOMEM | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-compose-stdin-eof` | Compose run ignores stdin EOF | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds | defect | linux-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-healthcheck-scheduler` | Engine runs healthchecks itself | feature | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/adr/0011-healthchecks-without-systemd.md; https://github.com/lhns/podman-portable/actions/runs/46775254481; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `engine-memory-limit-not-enforced` | Memory limits not enforced | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
+| `engine-no-docker-socket` | No Docker socket inside the engine | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
 
 ### Details per node
 
@@ -75,7 +84,7 @@ flowchart TB
 | `engine-short-names-need-tty` | Short image names need a prompt |  |  | podman-portable docker run postgres fails with "short-name resolution enforced but cannot prompt without a TTY": the engine is a service, and only names in the image alias file resolve. | Fixed in podman-portable e844d7d: a registries.conf.d drop-in in the engine image; its CI runs postgres:16-alpine and redis by short name, with and without -t, on Windows and Linux (green). Fixed when: podman-portable sets unqualified-search-registries = docker.io with short-name-mode permissive, and CI runs names outside the alias file on Windows and Linux. |  |  |  |  |
 | `engine-runsc-pinned` | runsc pinned from gvisor-windows |  |  | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. | The work on runsc itself is tracked in the gvisor-windows tree; a fix lands there first and is picked up here by changing the pin. |  |  |  |  |
 | `engine-linux-postgres` | Postgres fails on the Linux engine |  |  | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. | Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes. |  |  |  |  |
-| `engine-linux-container-logs` | Container logs lost on Linux |  |  | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. | Likely fix: log_driver = "k8s-file" in the engine containers.conf (the Windows engine already uses k8s-file logs). Not built yet. |  |  |  |  |
+| `engine-linux-container-logs` | Container logs lost on Linux |  |  | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. | Cause found by the workloads probe: the image's /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet, so the node stays open until a Linux check shows it. |  |  |  |  |
 | `engine-compose-windows-bind-paths` | Compose binds of Windows paths |  |  | docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/... | Red in ci 46765616168 (acceptance EXTRA compose-bind-windows-path), green in 46768740146. Ports keep working (hyperv is gvproxy-based like qemu). |  |  |  |  |
 | `engine-share-non-root` | Share writable for non-root users |  |  | Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does. | Red in workload run 46768117044 (Permission denied on shared/.launch for agent-workspace's uid 1000); acceptance EXTRA share-non-root green in ci 46771662469. |  |  |  |  |
 | `engine-bind-outside-share` | Binds outside the share fail |  |  | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. | By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays. |  |  |  |  |
@@ -84,6 +93,9 @@ flowchart TB
 | `engine-native-exec-enomem` | Native binaries fail with ENOMEM |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. | Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. |  |  |  |  |
 | `engine-compose-stdin-eof` | Compose run ignores stdin EOF |  |  | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. | Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. |  |  |  |  |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds |  |  | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. | Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified. |  |  |  |  |
+| `engine-healthcheck-scheduler` | Engine runs healthchecks itself |  |  | The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none. |  |  |  |  |  |
+| `engine-memory-limit-not-enforced` | Memory limits not enforced |  |  | podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out. | Options: enable cgroups with the Sentry's in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. |  |  |  |  |
+| `engine-no-docker-socket` | No Docker socket inside the engine |  |  | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. | Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true. |  |  |  |  |
 
 ### Folded items per node
 

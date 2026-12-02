@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>sieve</title>
+<style>
+  body { margin: 0; min-height: 100vh; font-family: sans-serif; color: #fff;
+         background: linear-gradient(135deg, #ff0080 0%, #ff8c00 35%, #40e0d0 70%, #4b0082 100%); }
+  h1 { font-size: 96px; text-shadow: 4px 4px 0 #000a; margin: 40px; }
+  .box { margin: 40px; padding: 30px; font-size: 56px; border-radius: 24px;
+         background: radial-gradient(circle at 30% 30%, #ffe259, #ffa751); color: #222; box-shadow: 0 10px 40px #0008; }
+</style></head>
+<body>
+<h1>Prime sieve</h1>
+<div class="box" id="out">computing...</div>
+<script>
+  const N = 5000000, s = new Uint8Array(N + 1);
+  let c = 0;
+  for (let i = 2; i <= N; i++) {
+    if (!s[i]) { c++; for (let j = i * i; j <= N; j += i) s[j] = 1; }
+  }
+  const r = 'RESULT ' + c;
+  document.getElementById('out').textContent = r;
+  document.title = r;
+</script>
+</body></html>

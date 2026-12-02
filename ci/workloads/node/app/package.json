@@ -1,0 +1,22 @@
+{
+  "name": "wl-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deep dependency tree with .bin symlinks and exec bits, for the node workload",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "jest",
+    "tsc": "tsc --version"
+  },
+  "dependencies": {
+    "chokidar": "3.6.0",
+    "express": "4.21.2"
+  },
+  "devDependencies": {
+    "eslint": "8.57.1",
+    "jest": "29.7.0",
+    "nodemon": "3.1.7",
+    "typescript": "5.6.3"
+  },
+  "jest": { "testEnvironment": "node" }
+}
