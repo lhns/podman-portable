@@ -41,14 +41,16 @@ $o = Run-Sh $alp "$WorkloadDir\pids.sh" @('--pids-limit', '20')
 $n = if ($o -match 'PIDS (\d+)') { [int]$Matches[1] } else { -1 }
 Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleeps started with --pids-limit 20; $($o.Trim())"
 
-# --- cpu: --cpus 0.5 cuts the work done in 6 s of wall time, with 1 and with 4 processes
+# --- cpu: --cpus 0.5 caps the work done in 6 s of wall time, with 1 and with 4 processes. The cap is checked in cores of
+# work: capped work / the work of one uncapped process (one core), at most 0.5 * 1.5. Four processes need not give four
+# cores of work uncapped (hyperthreads), so their uncapped ratio is shown, not checked.
 $cores = [int](& $podman run --rm $alp nproc 2>&1 | Out-String).Trim()
+$one = [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @('1', '6')), 'WORK (\d+)').Groups[1].Value
 foreach ($procs in 1, 4) {
-  $free = [regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
-  $capd = [regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @('--cpus', '0.5') @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
-  $ratio = if ([double]$free -gt 0) { [double]$capd / [double]$free } else { -1 }
-  $want = 0.5 / [math]::Min($procs, [math]::Max(1, $cores))
-  Check "cpu-limit-$procs" ($ratio -ge 0 -and $ratio -le $want * 1.5) "work with --cpus 0.5 / without: $capd / $free = $([math]::Round($ratio, 3)) (expected about $([math]::Round($want, 3)); $cores cores)"
+  $free = if ($procs -eq 1) { $one } else { [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @("$procs", '6')), 'WORK (\d+)').Groups[1].Value }
+  $capd = [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @('--cpus', '0.5') @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
+  $used = if ($one -gt 0) { $capd / $one } else { -1 }
+  Check "cpu-limit-$procs" ($one -gt 0 -and $used -gt 0 -and $used -le 0.75) "--cpus 0.5 with $procs processes did $([math]::Round($used, 3)) cores of work (one process uncapped = 1 core; want at most 0.75); uncapped $procs processes did $([math]::Round($free / [math]::Max($one, 1), 2)) cores; $cores vCPUs"
 }
 
 # --- blkio: --blkio-weight starts (stored, not enforced); device limits are refused by Podman (no block devices)
