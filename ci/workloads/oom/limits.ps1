@@ -63,7 +63,8 @@ $fileCmd = 'dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; sync; cat /d/f
 function Get-RunscMb { $p = @(Get-Process runsc -ErrorAction SilentlyContinue); "ws $([int](($p | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) priv $([int](($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB))" }
 function Time-Start([int]$n) { (1..$n | ForEach-Object { $t = Get-Date; $null = & $podman run --rm $alp true 2>&1; [int]((Get-Date) - $t).TotalMilliseconds }) -join '/' }
 
-# returned: the commit before, at the container's exit and 15, 30, 60 s later; PASS if within 100 MB of before at 60 s
+# returned: the commit before, at the container's exit and 15, 30, 60 s later; PASS if within 250 MB of before at 60 s. Host
+# commit drifts by itself (the residual ranged -193 to +234 MB over 12 runs, so it is noise both ways); 2 GB held is +1500 to +1800.
 & $podman volume rm -f wl-oom-pc *> $null
 $ms0 = Time-Start 3
 Start-Sleep 30
@@ -72,7 +73,7 @@ $o = (& $podman run --rm -v wl-oom-pc:/d $alp sh -c $fileCmd 2>&1 | Out-String).
 $pts = @("end:$(Get-CommitMb)"); $sw = [Diagnostics.Stopwatch]::StartNew()
 foreach ($at in 15, 30, 60) { while ($sw.Elapsed.TotalSeconds -lt $at) { Start-Sleep 1 }; $pts += "${at}s:$(Get-CommitMb)" }
 $c60 = [int]($pts[-1] -replace '.*:', '')
-Check 'file-cache-returned' ($o -match 'done' -and $c60 -le $c0 + 100) "host commit before $c0 MB; after the container wrote and read 2 GB on a volume: $($pts -join ' ') MB (want within 100 MB of before at 60 s, got $($c60 - $c0) MB more); runsc $(Get-RunscMb); out [$o]"
+Check 'file-cache-returned' ($o -match 'done' -and $c60 -le $c0 + 250) "host commit before $c0 MB; after the container wrote and read 2 GB on a volume: $($pts -join ' ') MB (want within 250 MB of before at 60 s, got $($c60 - $c0) MB more); runsc $(Get-RunscMb); out [$o]"
 $ms1 = Time-Start 3
 Skip 'cold-start-after-eviction' "podman run --rm alpine true, ms: before the 2 GB container $ms0; after its cache was evicted $ms1 (first is the cold one)"
 & $podman volume rm -f wl-oom-pc *> $null
