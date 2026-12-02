@@ -165,8 +165,13 @@ flowchart TB
 | Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Resource limits not enforced | ⚠ open | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. |
 | SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
+| Containers cannot see each other | ○ next | A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux. |
+| Separate container networks | ○ next | Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux. |
+| Seccomp and capabilities as on Linux | ○ next | crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux. |
+| No escape out of the shared folder | ○ next | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. |
+| ulimits and a full disk | ○ next | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
-| Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. |
+| Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
@@ -184,6 +189,11 @@ flowchart TB
 - `engine-harness-image-unpack`: Images with dangling symlinks fail
 - `engine-compose-stdin-eof`: Compose run ignores stdin EOF
 - `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
+- `engine-container-process-isolation`: Containers cannot see each other
+- `engine-network-separation`: Separate container networks
+- `engine-seccomp-and-capabilities`: Seccomp and capabilities as on Linux
+- `engine-share-escape`: No escape out of the shared folder
+- `engine-ulimits-and-disk-full`: ulimits and a full disk
 
 **linux-ci**
 
@@ -296,7 +306,7 @@ Generated on 2026-12-02.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 17 nodes (8 done, 2 in progress, 6 next, 1 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 22 nodes (8 done, 2 in progress, 11 next, 1 blocked)
 - [release - release](roadmap/tracks/release.md): 2 nodes (1 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->

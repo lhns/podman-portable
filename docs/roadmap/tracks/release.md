@@ -43,7 +43,7 @@ flowchart TB
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions |  |  | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |  |  |  |  |  |
-| `release-next` | Next podman-portable release |  |  | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). |  |  |  |  |
+| `release-next` | Next podman-portable release |  |  | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). |  |  |  |  |
 
 ### Folded items per node
 

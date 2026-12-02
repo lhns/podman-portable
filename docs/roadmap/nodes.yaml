@@ -950,5 +950,100 @@
   overview: false
   evidence:
   - README.md
-  plain: The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM.
+  plain: The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
   notes: 'Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable).'
+- id: engine-container-process-isolation
+  title: Containers cannot see each other
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/isolation.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  plain: A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux.
+  notes: Probed by ci-isolation-probes (branch isolation); fixed there if it differs from Linux.
+- id: engine-network-separation
+  title: Separate container networks
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/isolation.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  plain: Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux.
+  notes: Probed by ci-isolation-probes (branch isolation).
+- id: engine-seccomp-and-capabilities
+  title: Seccomp and capabilities as on Linux
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/isolation.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  plain: crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux.
+  notes: Probed by ci-isolation-probes (branch isolation).
+- id: engine-share-escape
+  title: No escape out of the shared folder
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/isolation.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  plain: A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it.
+  notes: Probed by ci-isolation-probes (branch isolation); a fix would land in gvisor-windows winhost.
+- id: engine-ulimits-and-disk-full
+  title: ulimits and a full disk
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/isolation.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  plain: --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working.
+  notes: Probed by ci-isolation-probes (branch isolation).

@@ -26,6 +26,11 @@ flowchart TB
     engine_no_docker_socket>"✔ No Docker socket<br/>inside the engine"]
     engine_api_reachable_from_containers>"✔ Containers reached<br/>the engine API"]
     engine_sqlite_rollback_lock>"⚠ SQLite rollback<br/>journal locks out<br/>writers"]
+    engine_container_process_isolation["○ Containers cannot<br/>see each other"]
+    engine_network_separation["○ Separate container<br/>networks"]
+    engine_seccomp_and_capabilities["○ Seccomp and<br/>capabilities as on<br/>Linux"]
+    engine_share_escape["○ No escape out of the<br/>shared folder"]
+    engine_ulimits_and_disk_full["○ ulimits and a full<br/>disk"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
     engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
     engine_linux_postgres ~~~ engine_share_non_root
@@ -40,7 +45,13 @@ flowchart TB
     engine_linux_bind_non_root ~~~ engine_no_docker_socket
     engine_healthcheck_scheduler ~~~ engine_api_reachable_from_containers
     engine_memory_limit_not_enforced ~~~ engine_sqlite_rollback_lock
-    engine_no_docker_socket ~~~ engine_sqlite_rollback_lock
+    engine_no_docker_socket ~~~ engine_container_process_isolation
+    engine_api_reachable_from_containers ~~~ engine_network_separation
+    engine_sqlite_rollback_lock ~~~ engine_seccomp_and_capabilities
+    engine_container_process_isolation ~~~ engine_share_escape
+    engine_network_separation ~~~ engine_ulimits_and_disk_full
+    engine_seccomp_and_capabilities ~~~ engine_ulimits_and_disk_full
+    engine_share_escape ~~~ engine_ulimits_and_disk_full
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -59,6 +70,7 @@ flowchart TB
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler unrated
     class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_compose_stdin_eof,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_sqlite_rollback_lock finding
     class engine_native_exec_enomem blocked
+    class engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full next
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -84,6 +96,11 @@ flowchart TB
 | `engine-no-docker-socket` | No Docker socket inside the engine | defect | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755; docs/adr/0012-docker-socket-in-engine.md; https://github.com/lhns/podman-portable/actions/runs/46857764270; https://github.com/lhns/podman-portable/actions/runs/46849379927 |
 | `engine-api-reachable-from-containers` | Containers reached the engine API | defect | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/adr/0013-engine-api-on-a-unix-socket-only.md; docs/isolation.md |
 | `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md |
+| `engine-container-process-isolation` | Containers cannot see each other | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `engine-network-separation` | Separate container networks | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `engine-seccomp-and-capabilities` | Seccomp and capabilities as on Linux | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `engine-share-escape` | No escape out of the shared folder | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `engine-ulimits-and-disk-full` | ulimits and a full disk | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
 
 ### Details per node
 
@@ -106,6 +123,11 @@ flowchart TB
 | `engine-no-docker-socket` | No Docker socket inside the engine |  |  | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container. | Owner 2026-12-02: add the socket (branch engine-docker-socket, ADR 0012). Done on the branch: second podman system service on /run/podman/podman.sock (Windows), /var/run/docker.sock linked to it; acceptance docker-socket-mount and the testcontainers workload with Ryuk pass in native, rewrite, rewrite-fxsave. Probe: the unauthenticated TCP 8888 API answers a plain container at the bridge gateway 10.88.0.1 (not fixed). Merged b13d3ac (ADR 0012); since ADR 0013 the socket is the engine's only API endpoint. |  |  |  |  |
 | `engine-api-reachable-from-containers` | Containers reached the engine API |  |  | Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it. | Red run 46862536858 (gateway, user network and host network answered), green run 46882565454 with gvisor-windows api-unix-forward 15e9d7c68. Interim TCP-on-10.0.2.15 fallback (branch api-not-reachable-tcp, run 46866839366) left host-network containers able to reach it. |  |  |  |  |
 | `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers |  |  | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. | Workloads run 46794922755. Likely one writer starving the other because a commit on host storage takes 15-19 ms. Next: the same test on stock Linux Podman as a control. |  |  |  |  |
+| `engine-container-process-isolation` | Containers cannot see each other |  |  | A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux. | Probed by ci-isolation-probes (branch isolation); fixed there if it differs from Linux. |  |  |  |  |
+| `engine-network-separation` | Separate container networks |  |  | Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux. | Probed by ci-isolation-probes (branch isolation). |  |  |  |  |
+| `engine-seccomp-and-capabilities` | Seccomp and capabilities as on Linux |  |  | crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux. | Probed by ci-isolation-probes (branch isolation). |  |  |  |  |
+| `engine-share-escape` | No escape out of the shared folder |  |  | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. | Probed by ci-isolation-probes (branch isolation); a fix would land in gvisor-windows winhost. |  |  |  |  |
+| `engine-ulimits-and-disk-full` | ulimits and a full disk |  |  | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. | Probed by ci-isolation-probes (branch isolation). |  |  |  |  |
 
 ### Folded items per node
 
