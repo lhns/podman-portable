@@ -10,10 +10,9 @@ FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill 
 
 # Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
 ACCEPTED = {}
-# Symlinks, fifos and sockets cannot carry the user xattr the engine keeps owners in, so a non-root creator's file keeps the default owner.
+# A symlink cannot carry the user xattr the engine keeps owners in, so a non-root creator's symlink keeps the default owner.
 for _pl in ('vol', 'share'):
-    for _k in ('symlink', 'fifo', 'socket'):
-        ACCEPTED[f'owner.{_pl}.create-{_k}'] = f'a {_k} cannot hold the owner xattr (host file keeps the default owner)'
+    ACCEPTED[f'owner.{_pl}.create-symlink'] = 'a host symlink cannot hold the owner xattr (it keeps the default owner)'
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
