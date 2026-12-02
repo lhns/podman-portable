@@ -1,1 +1,1 @@
-{"workloads": "soak", "modes": "native", "exe_run": "46775254481", "soak_minutes": "90", "soak_minutes_by_mode": {"rewrite": 20, "rewrite-fxsave": 20}}
+{"workloads": "oom,chromium,testcontainers", "modes": "native", "exe_run": "46775254481", "soak_minutes": "91"}
