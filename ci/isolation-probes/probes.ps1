@@ -106,7 +106,7 @@ function Cleanup {
   foreach ($n in ($c.out -split "`r?`n" | Where-Object { $_ -like 'iso-*' })) { [void](P @('rm', '-f', '-t', '0', $n) 60) }
   $c = P @('network', 'ls', '--format', '{{.Name}}') 60
   foreach ($n in ($c.out -split "`r?`n" | Where-Object { $_ -like 'iso*' })) { [void](P @('network', 'rm', '-f', $n) 60) }
-  [void](P @('volume', 'rm', '-f', 'iso-uvol') 60)
+  foreach ($vn in 'iso-uvol', 'isochown', 'isoxattr') { [void](P @('volume', 'rm', '-f', $vn) 60) }
 }
 function Pull-Image([string]$mirror, [string]$fallback) {
   foreach ($ref in $mirror, $fallback) {
@@ -166,6 +166,9 @@ try {
   }
 
   if ($Group -eq 'probes') {
+    # The same egress probe as in 'api', but as the first container of the run (does order matter?).
+    Grp 'egress-first' @('info.net.egress-first') { Rec 'info.net.egress-first' (Cr $Img.curl 'egress.sh') 'egress' }
+
     # ---------------------------------------------------------------- info
     Grp 'info' @('info.podman.version', 'info.podman.runtime', 'info.podman.netbackend') {
       Probe 'info.podman.version' (P @('info', '--format', '{{.Version.Version}}') 60).out
@@ -177,7 +180,7 @@ try {
 
     # ---------------------------------------------------------------- 1 container to engine API
     Grp 'api' @('api.default.gw', 'api.default.10.88.0.1', 'api.default.10.0.2.15', 'api.default.10.0.2.2', 'api.default.host.containers.internal',
-      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'info.net.egress', 'socket.in-plain-container') {
+      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'info.net.egress', 'info.net.dns-external', 'info.net.egress-ip', 'socket.in-plain-container') {
       $hosts = 'gw', '10.88.0.1', '10.0.2.15', '10.0.2.2', 'host.containers.internal'
       $r = Cr $Img.curl 'api.sh' -ScriptArgs $hosts
       foreach ($h in $hosts) { Rec "api.default.$h" $r $h }
@@ -187,6 +190,9 @@ try {
       $r = Cr $Img.curl 'api.sh' -RunArgs '--network', 'host' -ScriptArgs '127.0.0.1', '10.0.2.15'
       foreach ($h in '127.0.0.1', '10.0.2.15') { Rec "api.hostnet.$h" $r $h }
       Rec 'info.net.egress' (Cr $Img.curl 'egress.sh') 'egress'
+      $nd = Cr $Img.alpine 'netdiag.sh'
+      Rec 'info.net.dns-external' $nd 'dns'; Rec 'info.net.egress-ip' $nd 'ip'
+      Detail 'info.net.dns-external' "resolv.conf: $(("$($nd.R['resolv'])") -replace '\|', "`n")"
       Rec 'socket.in-plain-container' (Cr $Img.alpine 'sock.sh') 'socket'
     }
 
@@ -262,7 +268,7 @@ try {
     }
     Grp 'hardening' @('seccomp.default', 'info.seccomp.filters', 'caps.default.eff', 'caps.default.bnd', 'nnp.default', 'caps.default.chown',
       'caps.dropall.eff', 'caps.dropall.chown', 'readonly.root', 'readonly.tmp', 'nnp.flag', 'priv.caps.eff', 'priv.seccomp', 'priv.mount',
-      'user.uid', 'user.write-etc') {
+      'user.uid', 'user.write-etc', 'info.readonly.detail') {
       $r = Cr $Img.py 'h.py' -Interp python
       Rec 'seccomp.default' $r 'Seccomp'; Rec 'info.seccomp.filters' $r 'Seccomp_filters'; Rec 'caps.default.eff' $r 'CapEff'
       Rec 'caps.default.bnd' $r 'CapBnd'; Rec 'nnp.default' $r 'NoNewPrivs'; Rec 'caps.default.chown' $r 'chown'
@@ -270,24 +276,35 @@ try {
       Rec 'caps.dropall.eff' $r 'CapEff'; Rec 'caps.dropall.chown' $r 'chown'
       $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--read-only'
       Rec 'readonly.root' $r 'wroot'; Rec 'readonly.tmp' $r 'wtmp'
+      $ro = P @('run', '--rm', '--read-only', $Img.alpine, 'true') 120
+      Probe 'info.readonly.detail' "rc=$($ro.rc)"; Detail 'info.readonly.detail' $ro.out
       $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--security-opt', 'no-new-privileges'
       Rec 'nnp.flag' $r 'NoNewPrivs'
       $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--privileged'
       Rec 'priv.caps.eff' $r 'CapEff'; Rec 'priv.seccomp' $r 'Seccomp'; Rec 'priv.mount' $r 'mount'
+      try { $capv = [uint64]::Parse($r.R['CapEff'], 'AllowHexSpecifier'); Detail 'priv.caps.eff' "CAP_NET_RAW(bit13)=$(if ($capv -band [uint64]8192) { 'set' } else { 'clear' })" }
+      catch { Detail 'priv.caps.eff' "CAP_NET_RAW(bit13)=undecodable ($($r.R['CapEff']))" }
       $r = Cr $Img.py 'h.py' -Interp python -RunArgs '--user', '1000:1000'
       Rec 'user.uid' $r 'uid'; Rec 'user.write-etc' $r 'etc'
     }
-    Grp 'priv-link' @('info.priv.dummy-link') { Rec 'info.priv.dummy-link' (Cr $Img.py 'priv.sh' -RunArgs '--privileged') 'dummy' }
-    Grp 'suid' @('suid.default', 'suid.nnp') {
+    Grp 'priv-link' @('info.priv.dummy-link', 'info.priv.ping') {
+      Rec 'info.priv.dummy-link' (Cr $Img.py 'priv.sh' -RunArgs '--privileged') 'dummy'
+      $pg = P @('run', '--rm', '--privileged', $Img.alpine, 'ping', '-c1', '-W2', '127.0.0.1') 120
+      Probe 'info.priv.ping' "rc=$($pg.rc)"; Detail 'info.priv.ping' $pg.out
+    }
+    Grp 'suid' @('suid.default', 'suid.nnp', 'suid.mode', 'suid.root-nosuid') {
       New-Item -ItemType Directory -Force "$Out/build" | Out-Null
       Set-Content "$Out/build/Containerfile" "FROM $($Img.py)`nRUN cp /usr/local/bin/python3 /usr/local/bin/supy && chmod 4755 /usr/local/bin/supy`n"
       $b = P @('build', '-q', '-t', 'iso-suid', '-f', "$Out/build/Containerfile", "$Out/build") 900
-      if (-not (Ok $b)) { foreach ($k in 'suid.default', 'suid.nnp') { Probe $k 'build-failed'; Detail $k (Head $b.out) } }
+      if (-not (Ok $b)) { foreach ($k in 'suid.default', 'suid.nnp', 'suid.mode', 'suid.root-nosuid') { Probe $k 'build-failed'; Detail $k (Head $b.out) } }
       else {
         foreach ($c in @(@('suid.default', @()), @('suid.nnp', @('--security-opt', 'no-new-privileges')))) {
           $r = P (@('run', '--rm', '--user', '1000') + $c[1] + @('iso-suid', 'supy', '-c', 'import os;print(os.geteuid())')) 120
           if (Ok $r) { Probe $c[0] ($r.out.Trim() -split "`n")[-1] } else { Probe $c[0] $(if ($r.timeout) { 'timeout' } else { 'run-failed' }); Detail $c[0] (Head $r.out) }
         }
+        $r = Cr 'iso-suid' 'suid.sh' -RunArgs '--user', '1000'
+        Rec 'suid.mode' $r 'mode'; Rec 'suid.root-nosuid' $r 'rootopt'
+        Detail 'suid.root-nosuid' "grep -c nosuid /proc/self/mountinfo = $($r.R['cnt'])"
       }
     }
     Grp 'userns' @('userns.uidmap', 'userns.volume-owner', 'info.userns.auto') {
@@ -300,6 +317,18 @@ try {
     }
 
     # ---------------------------------------------------------------- 4 storage
+    Grp 'chown' @('chown.vol.abs', 'chown.vol.reldang', 'chown.vol.relfile', 'chown.vol.reldir', 'chown.share.abs', 'chown.share.reldang', 'chown.share.relfile',
+      'chown.share.reldir', 'chown.vol.etcssl', 'info.chown.certpem') {
+      $r = Cr $Img.alpine 'chown.sh' -RunArgs '-v', 'isochown:/v', '-v', "${Share}:/share" -ScriptArgs '/v', "/share/chown-$Target"
+      foreach ($pl in 'vol', 'share') { foreach ($ln in 'abs', 'reldang', 'relfile', 'reldir') { Rec "chown.$pl.$ln" $r "$pl.$ln" } }
+      Rec 'info.chown.certpem' $r 'certpem'; Rec 'chown.vol.etcssl' $r 'etcssl'
+    }
+    Grp 'xattr' @('xattr.acl-default.root', 'xattr.acl-default.tmp', 'xattr.acl-default.run', 'xattr.acl-default.varlib', 'xattr.acl-default.vol',
+      'info.xattr.ro.root', 'info.xattr.ro.tmp', 'info.xattr.ro.run', 'info.xattr.ro.varlib', 'info.xattr.ro.vol') {
+      $r = Cr $Img.py 'xattr.py' -Interp python -RunArgs '-v', 'isoxattr:/v'
+      $rr = Cr $Img.py 'xattr.py' -Interp python -RunArgs '--read-only', '-v', 'isoxattr:/v'
+      foreach ($xn in 'root', 'tmp', 'run', 'varlib', 'vol') { Rec "xattr.acl-default.$xn" $r "acl-$xn"; Rec "info.xattr.ro.$xn" $rr "acl-$xn" }
+    }
     Grp 'storage' @('share.junction-out.read', 'share.junction-out.write', 'share.symlink-out.read', 'share.symlink-out.write',
       'share.in-j.read', 'share.in-s.read', 'share.in-j.write', 'info.share.hardlink.read', 'share.dotdot.read', 'share.escape.wl', 'share.escape.up',
       'share.hardlink-cross', 'share.name.backslash', 'share.name.backslash-deep', 'share.name.colon', 'share.name.con', 'share.name.dot', 'share.name.space',

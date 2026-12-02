@@ -6,6 +6,12 @@ import os, sys
 COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave']
 FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill jobs run these only
 
+# Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
+ACCEPTED = {
+    'net.cross.default': 'ours blocks traffic between two default networks; Linux Podman\'s netavark forwards it - ours is stricter',
+    'sys.keyctl': 'gVisor does not implement keyctl: ENOSYS before seccomp matters',
+}
+
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
     if 'results.txt' not in files:
@@ -25,7 +31,7 @@ def group(i):
     return s[1] if s[0] == 'info' and len(s) > 1 else s[0]
 
 ids = sorted(data, key=lambda i: (group(i), i.startswith('info.'), i))
-gaps, problems = [], []
+gaps, problems, used = [], [], []
 lines = ['| probe | ' + ' | '.join(COLS) + ' | gap |', '|' + '---|' * (len(COLS) + 2)]
 last = None
 for i in ids:
@@ -50,12 +56,17 @@ for i in ids:
             diff.append(c)
             v = f'**{v}**'
         cells.append(v.replace('|', '\|'))
-    if diff:
+    acc = bool(diff) and i in ACCEPTED
+    if acc:
+        used.append(i)
+    elif diff:
         gaps.append(f'{i}: linux-podman={base} vs ' + ', '.join(f'{c}={row[c]}' for c in diff))
-    lines.append(f'| {i} | ' + ' | '.join(cells) + f' | {"GAP" if diff else ""} |')
+    lines.append(f'| {i} | ' + ' | '.join(cells) + f' | {"accepted" if acc else "GAP" if diff else ""} |')
 print('\n'.join(lines))
 print('\n### Gaps (ours differs from linux-podman)\n')
 print('\n'.join(f'- {g}' for g in gaps) or 'none')
+print('\n### Accepted differences (by design)\n')
+print('\n'.join(f'- {k}{" (differs in this run)" if k in used else ""}: {v}' for k, v in ACCEPTED.items()))
 print('\n### Problems (harness errors, missing values)\n')
 print('\n'.join(f'- {p}' for p in problems) or 'none')
 sys.exit(1 if gaps or problems else 0)
