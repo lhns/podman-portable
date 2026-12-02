@@ -17,6 +17,7 @@ on:
       modes: {type: string, default: 'native,rewrite,rewrite-fxsave'}
       runs: {type: string, default: '1'}
       zip: {type: boolean, default: false}
+      gvisor_ref: {type: string, default: ''}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
