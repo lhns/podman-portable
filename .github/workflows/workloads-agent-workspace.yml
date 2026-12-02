@@ -8,6 +8,7 @@ on:
       aw_ref: {description: 'agent-workspace commit', default: '7d66d0bd168c6772d18d2a5d9d5e123c798acfe6'}
       harnesses: {description: 'harness images (JSON list)', default: '["claude","opencode","pi","cline","hermes"]'}
       modes: {description: 'modes of the launch-time job (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
+      share_handles: {description: '--share-handles of each job (JSON list: short, parked; ADR 0014)', default: '["short"]'}
 concurrency:
   group: workloads-agent-workspace-${{ github.ref }}
   cancel-in-progress: true
@@ -96,16 +97,19 @@ jobs:
         env:
           HARNESSES: ${{ inputs.harnesses || '["claude","opencode","pi","cline","hermes"]' }}
           MODES: ${{ inputs.modes || '["native","rewrite","rewrite-fxsave"]' }}
+          HANDLES: ${{ inputs.share_handles || '["short"]' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
-          m = [{'part': 'probe', 'harness': 'claude', 'mode': 'native'}]
-          m += [{'part': 'harness', 'harness': h, 'mode': 'native'} for h in json.loads(os.environ['HARNESSES'])]
-          m += [{'part': 'time', 'harness': 'claude', 'mode': x} for x in json.loads(os.environ['MODES'])]
+          m = []
+          for s in json.loads(os.environ['HANDLES']):
+            m += [{'part': 'probe', 'harness': 'claude', 'mode': 'native', 'handles': s}]
+            m += [{'part': 'harness', 'harness': h, 'mode': 'native', 'handles': s} for h in json.loads(os.environ['HARNESSES'])]
+            m += [{'part': 'time', 'harness': 'claude', 'mode': x, 'handles': s} for x in json.loads(os.environ['MODES'])]
           print('matrix=' + json.dumps(m))
           PY
   aw:
-    name: ${{ matrix.part }} (${{ matrix.harness }}, ${{ matrix.mode }})
+    name: ${{ matrix.part }} (${{ matrix.harness }}, ${{ matrix.mode }}, ${{ matrix.handles }})
     needs: [launcher, plan]
     if: ${{ always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || needs.launcher.result == 'skipped') }}
     runs-on: windows-latest
@@ -124,14 +128,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force C:\aw | Out-Null
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\agent-workspace\aw.ps1",'-Root','C:\aw','-Exe','C:\awbin\podman-portable.exe','-Part','${{ matrix.part }}','-Harness','${{ matrix.harness }}','-Mode','${{ matrix.mode }}','-AwRef',$env:AW_REF `
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\agent-workspace\aw.ps1",'-Root','C:\aw','-Exe','C:\awbin\podman-portable.exe','-Part','${{ matrix.part }}','-Harness','${{ matrix.harness }}','-Mode','${{ matrix.mode }}','-AwRef',$env:AW_REF,'-ShareHandles','${{ matrix.handles }}' `
             -GrantPath C:\awbin,$PWD -WritablePath C:\aw -TimeoutSeconds 4800
       - name: Results (a FAIL line fails the job)
         shell: pwsh
         run: |
           $r = Get-Content C:\aw\results\aw.txt
           $r
-          "### ${{ matrix.part }} (${{ matrix.harness }}, ${{ matrix.mode }})", '', '```', ($r -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+          "### ${{ matrix.part }} (${{ matrix.harness }}, ${{ matrix.mode }}, ${{ matrix.handles }})", '', '```', ($r -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           if (-not ($r -match '^AW PASS') -or ($r -match '^AW FAIL')) { exit 1 }
       - name: Engine logs
         if: failure()
@@ -140,7 +144,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: logs-aw-${{ matrix.part }}-${{ matrix.harness }}-${{ matrix.mode }}
+          name: logs-aw-${{ matrix.part }}-${{ matrix.harness }}-${{ matrix.mode }}-${{ matrix.handles }}
           retention-days: 7
           path: |
             C:\aw\results

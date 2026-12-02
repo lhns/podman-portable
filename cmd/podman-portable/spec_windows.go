@@ -13,8 +13,10 @@ func guestPath(win string) string {
 
 // engineSpec is the OCI bundle config of the engine: Podman's API service on /run/podman/podman.sock only, linked as
 // /var/run/docker.sock for containers that mount it; runsc relays the pipe and the host unix socket to it (ADR 0013), root on the engine image, /var/lib/containers on a Windows folder, an optional shared folder.
-// root, storage and share are absolute Windows paths; share may be empty.
-func engineSpec(id, root, storage, share, driver string) m {
+// root, storage and share are absolute Windows paths; share may be empty. The share is mounted with park-handles=off
+// (gvisor-windows ADR 0036) unless shareHandles is "parked" (ADR 0014): no host handle stays open between calls, so
+// Windows programs can always replace or exclusively open its files. "" (no record) is short.
+func engineSpec(id, root, storage, share, shareHandles, driver string) m {
 	bind := func(dest, src string, extra ...string) m {
 		return m{"destination": dest, "type": "bind", "source": src, "options": append([]string{"rbind", "rw", "case-sensitive"}, extra...)}
 	}
@@ -39,7 +41,11 @@ func engineSpec(id, root, storage, share, driver string) m {
 	if share != "" {
 		// Files and folders Windows made (no stored mode) are rwx for everyone, as Docker Desktop shows its Windows binds:
 		// a container's non-root user can write the share and run its scripts. Modes the guest sets are kept (ADR 0010).
-		mounts = append(mounts, bind(guestPath(share), share, "dir-mode=0777", "file-mode=0777"))
+		opts := []string{"dir-mode=0777", "file-mode=0777"}
+		if shareHandles != "parked" {
+			opts = append(opts, "park-handles=off")
+		}
+		mounts = append(mounts, bind(guestPath(share), share, opts...))
 	}
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox,
 	// so it is removed from the engine's writable root (the image keeps it).

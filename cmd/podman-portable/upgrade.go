@@ -159,7 +159,7 @@ func upgradeEngine(home string, in *instance, s *engineState, timeout int) (int,
 	if in.running() != nil {
 		return 1, fmt.Errorf("the old engine did not stop")
 	}
-	next := &options{share: s.Share, driver: s.Driver, timeout: timeout, natDNS: natDNSOf(s.Flags), payloadDir: payload}
+	next := &options{share: s.Share, shareHandles: s.ShareHandles, driver: s.Driver, timeout: timeout, natDNS: natDNSOf(s.Flags), payloadDir: payload}
 	rc, err := startEngine(home, in, next)
 	if err == nil && rc == 0 {
 		refreshShims(home)
@@ -167,7 +167,7 @@ func upgradeEngine(home string, in *instance, s *engineState, timeout int) (int,
 		return 0, nil
 	}
 	fmt.Printf("podman-portable: the new engine did not come up (%v); starting version %s again\n", err, s.Version)
-	back := &options{share: s.Share, driver: s.Driver, timeout: timeout, payloadDir: filepath.Dir(s.Runsc), spec: oldSpec, flags: s.Flags, stateVersion: s.Version}
+	back := &options{share: s.Share, shareHandles: s.ShareHandles, driver: s.Driver, timeout: timeout, payloadDir: filepath.Dir(s.Runsc), spec: oldSpec, flags: s.Flags, stateVersion: s.Version}
 	if oldSpec == nil {
 		return 1, fmt.Errorf("upgrade failed and the old engine's bundle is gone, so it was not restarted; run `podman-portable start`: %v", err)
 	}

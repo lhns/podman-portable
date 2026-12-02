@@ -8,16 +8,33 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// checkShareHandles checks --share-handles: short or parked, on Windows only (a Linux share is a plain bind mount, which
+// keeps no handle; ADR 0014).
+func checkShareHandles(h string) error {
+	switch {
+	case h == "":
+		return nil
+	case runtime.GOOS != "windows":
+		return fmt.Errorf("--share-handles is for Windows only")
+	case h != "short" && h != "parked":
+		return fmt.Errorf("--share-handles must be short or parked")
+	}
+	return nil
+}
 
 // The one engine of a user. The name derives the pipe, the data folder, the sandbox id and the connection name;
 // a --name flag could come back later without changing any of them.
 const instanceName = "default"
 
 type options struct {
-	share, driver  string
+	share, driver string
+	// shareHandles is --share-handles: short (default, also "") or parked (ADR 0014, gvisor-windows ADR 0036).
+	shareHandles   string
 	timeout, lines int
 	follow, purge  bool
 	force          bool
@@ -49,6 +66,7 @@ func main() {
 	var o options
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.StringVar(&o.share, "share", "", "shared folder")
+	fs.StringVar(&o.shareHandles, "share-handles", "", "short or parked (Windows)")
 	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
 	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
 	fs.IntVar(&o.lines, "n", 50, "log lines")
@@ -60,6 +78,9 @@ func main() {
 	}
 	if o.driver != "overlay" && o.driver != "vfs" {
 		fatal(fmt.Errorf("--storage-driver must be overlay or vfs"))
+	}
+	if err := checkShareHandles(o.shareHandles); err != nil {
+		fatal(err)
 	}
 	home, err := homeDir()
 	if err != nil {

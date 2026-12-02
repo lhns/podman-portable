@@ -18,6 +18,9 @@ One engine per Windows user: all your containers run in one sandbox that behaves
 
 start options:
   --share DIR            Windows folder containers may bind-mount from (appears as /mnt/<drive>/<path>)
+  --share-handles H      short (default): the engine closes a share file's handle after each call, so Windows programs
+                         can always replace or lock it; parked: keeps it open about 1 s after repeated use (faster syncs,
+                         but meanwhile a Windows safe save of that file fails). Databases belong on volumes either way
   --storage-driver D     overlay (default) or vfs; the data folder keeps the driver it was made with
   --timeout SECONDS      how long start waits for the engine (default 300)
 `
