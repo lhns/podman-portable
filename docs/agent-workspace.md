@@ -16,6 +16,7 @@ CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `
 | [46771662469](https://github.com/lhns/podman-portable/actions/runs/46771662469) | ec4bd05 | ci.yml, three modes, with `share-non-root`: green |
 | [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
 | [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes to the end (79 min, every step fails building the image) |
+| [46790276190](https://github.com/lhns/podman-portable/actions/runs/46790276190) | 5cc93c5 | the dispatch form: `exe_run=46783387330`, no harnesses, no modes: build skipped, probe green |
 
 ## Fixes on this branch (ADR 0010)
 
