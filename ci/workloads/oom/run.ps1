@@ -53,9 +53,9 @@ if ((Pull $py) -and (Pull $alp)) {
     $a = Run-Alloc 'wl-oom-a' 1024 @('--memory', '256m') 180 ''
     Check 'memory-limit-accepted' ($a.RunRc -eq 0) "podman run --memory 256m exit $($a.RunRc) $($a.RunOut) HostConfig.Memory=$($a.HostMem)"
     if ($a.RunRc -eq 0) {
-      $killed = ($a.Exit -eq '137' -or $a.Oom -eq 'true') -and $a.PeakMb -lt 400
+      $killed = $a.Exit -eq '137' -and $a.Oom -eq 'true' -and $a.PeakMb -lt 400
       $why = "peak ALLOC $($a.PeakMb) MB, exit $($a.Exit), OOMKilled $($a.Oom), ended $($a.Ended) after $($a.Secs) s"
-      if (-not $killed) { $why += '; the limit is accepted but not applied (engine/containers.conf has cgroups = "disabled", so there is no memory cgroup to enforce it; the sandbox is limited only by the host)' }
+      if (-not $killed) { $why += '; want exit 137 and OOMKilled true below 400 MB (gvisor-windows ADR 0035)' }
       Check 'memory-limit-enforced' $killed $why
     }
     $a.Logs | Set-Content "$Out\oom-a.log"
@@ -87,6 +87,6 @@ if ((Pull $py) -and (Pull $alp)) {
       Check 'oom-reported' $rep "exit $($b.Exit), OOMKilled $($b.Oom), MemoryError in output: $($b.Logs -match 'MEMORYERROR')"
     }
   } finally { & $podman rm -f 'wl-oom-b' *> $null }
-  # Probe for the memory-limit ADR (branch adr-memory-limit only).
-  . "$WorkloadDir\memprobe.ps1"
+  # The other limits of gvisor-windows ADR 0035 (memory accounting, pids, cpu, blkio).
+  . "$WorkloadDir\limits.ps1"
 }
