@@ -17,13 +17,14 @@ flowchart TB
     engine_share_non_root>"✔ Share writable for<br/>non-root users"]
     engine_bind_outside_share>"⚠ Binds outside the<br/>share fail"]
     engine_replace_by_rename_cost[/"✔ Safe saves while a<br/>container reads"/]
-    engine_harness_image_unpack>"⚠ Images with dangling<br/>symlinks fail"]
-    engine_native_exec_enomem>"⚠ Native binaries fail<br/>with ENOMEM"]
-    engine_compose_stdin_eof>"⚠ Compose run ignores<br/>stdin EOF"]
+    engine_harness_image_unpack>"⛔ Images with dangling<br/>symlinks fail"]
+    engine_native_exec_enomem>"⛔ Native binaries fail<br/>with ENOMEM"]
+    engine_compose_stdin_eof>"⛔ Compose run ignores<br/>stdin EOF"]
     engine_linux_bind_non_root>"⚠ Linux non-root users<br/>cannot write binds"]
     engine_healthcheck_scheduler["✔ Engine runs<br/>healthchecks itself"]
-    engine_memory_limit_not_enforced>"⚠ Memory limits not<br/>enforced"]
+    engine_memory_limit_not_enforced>"⚠ Resource limits not<br/>enforced"]
     engine_no_docker_socket>"⚠ No Docker socket<br/>inside the engine"]
+    engine_sqlite_rollback_lock>"⚠ SQLite rollback<br/>journal locks out<br/>writers"]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
     engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
     engine_linux_postgres ~~~ engine_share_non_root
@@ -36,6 +37,9 @@ flowchart TB
     engine_native_exec_enomem ~~~ engine_healthcheck_scheduler
     engine_compose_stdin_eof ~~~ engine_memory_limit_not_enforced
     engine_linux_bind_non_root ~~~ engine_no_docker_socket
+    engine_healthcheck_scheduler ~~~ engine_sqlite_rollback_lock
+    engine_memory_limit_not_enforced ~~~ engine_sqlite_rollback_lock
+    engine_no_docker_socket ~~~ engine_sqlite_rollback_lock
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -52,7 +56,8 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler unrated
-    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket finding
+    class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_sqlite_rollback_lock finding
+    class engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof blocked
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -69,13 +74,14 @@ flowchart TB
 | `engine-share-non-root` | Share writable for non-root users | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46768117044; https://github.com/lhns/podman-portable/actions/runs/46771662469 |
 | `engine-bind-outside-share` | Binds outside the share fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
 | `engine-replace-by-rename-cost` | Safe saves while a container reads | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
-| `engine-harness-image-unpack` | Images with dangling symlinks fail | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
-| `engine-native-exec-enomem` | Native binaries fail with ENOMEM | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
-| `engine-compose-stdin-eof` | Compose run ignores stdin EOF | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
+| `engine-harness-image-unpack` | Images with dangling symlinks fail | defect | windows-ci | blocked | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml |
+| `engine-native-exec-enomem` | Native binaries fail with ENOMEM | defect | windows-ci | blocked | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml |
+| `engine-compose-stdin-eof` | Compose run ignores stdin EOF | defect | windows-ci | blocked | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209; https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds | defect | linux-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209 |
 | `engine-healthcheck-scheduler` | Engine runs healthchecks itself | feature | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | docs/adr/0011-healthchecks-without-systemd.md; https://github.com/lhns/podman-portable/actions/runs/46775254481; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
-| `engine-memory-limit-not-enforced` | Memory limits not enforced | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
-| `engine-no-docker-socket` | No Docker socket inside the engine | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `engine-memory-limit-not-enforced` | Resource limits not enforced | defect | windows-ci | in-progress | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538; docs/isolation.md |
+| `engine-no-docker-socket` | No Docker socket inside the engine | defect | windows-ci | in-progress | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46794922755 |
+| `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers | defect | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md |
 
 ### Details per node
 
@@ -89,13 +95,14 @@ flowchart TB
 | `engine-share-non-root` | Share writable for non-root users |  |  | Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does. | Red in workload run 46768117044 (Permission denied on shared/.launch for agent-workspace's uid 1000); acceptance EXTRA share-non-root green in ci 46771662469. |  |  |  |  |
 | `engine-bind-outside-share` | Binds outside the share fail |  |  | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. | By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays. |  |  |  |  |
 | `engine-replace-by-rename-cost` | Safe saves while a container reads |  |  | A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s. | The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace's run.bat likely hits it too: "Access is denied." on most launches and a stale shared\.last-harness (inferred: its move onto that file). |  |  |  |  |
-| `engine-harness-image-unpack` | Images with dangling symlinks fail |  |  | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). | Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. |  |  |  |  |
-| `engine-native-exec-enomem` | Native binaries fail with ENOMEM |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. | Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. |  |  |  |  |
-| `engine-compose-stdin-eof` | Compose run ignores stdin EOF |  |  | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. | Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. |  |  |  |  |
+| `engine-harness-image-unpack` | Images with dangling symlinks fail |  |  | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). | Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. Cause and fix belong to gvisor-windows node fs-dangling-symlink-owner; this node closes when the pin carries the fix and the agent-workspace harness check passes. |  |  |  |  |
+| `engine-native-exec-enomem` | Native binaries fail with ENOMEM |  |  | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. | Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. Cause and fix belong to gvisor-windows node platform-large-exec-enomem; this node closes when the pin carries the fix and the agent-workspace harness check passes. |  |  |  |  |
+| `engine-compose-stdin-eof` | Compose run ignores stdin EOF |  |  | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. | Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. Cause and fix belong to gvisor-windows node runsc-stdin-eof-compose; this node closes when the pin carries the fix and the agent-workspace harness check passes. |  |  |  |  |
 | `engine-linux-bind-non-root` | Linux non-root users cannot write binds |  |  | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. | Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified. |  |  |  |  |
 | `engine-healthcheck-scheduler` | Engine runs healthchecks itself |  |  | The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none. |  |  |  |  |  |
-| `engine-memory-limit-not-enforced` | Memory limits not enforced |  |  | podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out. | Options: enable cgroups with the Sentry's in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. |  |  |  |  |
-| `engine-no-docker-socket` | No Docker socket inside the engine |  |  | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. | Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true. |  |  |  |  |
+| `engine-memory-limit-not-enforced` | Resource limits not enforced |  |  | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. | Options: enable cgroups with the Sentry's in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. Owner 2026-12-02: build the fix after an ADR (branch adr-memory-limit). See docs/isolation.md. |  |  |  |  |
+| `engine-no-docker-socket` | No Docker socket inside the engine |  |  | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. | Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true. Owner 2026-12-02: add the socket (branch engine-docker-socket). |  |  |  |  |
+| `engine-sqlite-rollback-lock` | SQLite rollback journal locks out writers |  |  | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. | Workloads run 46794922755. Likely one writer starving the other because a commit on host storage takes 15-19 ms. Next: the same test on stock Linux Podman as a control. |  |  |  |  |
 
 ### Folded items per node
 

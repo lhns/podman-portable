@@ -26,6 +26,9 @@ flowchart TB
     ci_wl_oom[/"✔ Containers out of<br/>memory"/]
     ci_wl_cpu[/"✔ AVX and AVX-512 code"/]
     ci_wl_compose[/"✔ Compose stack with<br/>healthchecks"/]
+    ci_isolation_probes[/"▶ Isolation probes<br/>against Linux Podman"/]
+    ci_owner_sleep_resume[/"○ Sleep and resume<br/>with containers<br/>running"/]
+    ci_owner_agent_workspace_menus[/"○ agent-workspace<br/>menus on a real<br/>terminal"/]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
@@ -43,6 +46,9 @@ flowchart TB
     ci_wl_chromium ~~~ ci_wl_oom
     ci_wl_testcontainers ~~~ ci_wl_cpu
     ci_wl_soak ~~~ ci_wl_compose
+    ci_wl_oom ~~~ ci_isolation_probes
+    ci_wl_cpu ~~~ ci_owner_sleep_resume
+    ci_wl_compose ~~~ ci_owner_agent_workspace_menus
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     ci_workloads --> ci_wl_node
@@ -71,6 +77,8 @@ flowchart TB
     class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose unrated
     class ci_own_tech_tree decided
     class ci_workload_agent_workspace mixed
+    class ci_isolation_probes inprog
+    class ci_owner_sleep_resume,ci_owner_agent_workspace_menus next
 ```
 <!-- END GENERATED: track-ci -->
 
@@ -96,6 +104,9 @@ flowchart TB
 | `ci-wl-soak` | Engine up for 90 minutes | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46779756414; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
 | `ci-wl-oom` | Containers out of memory | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
 | `ci-wl-cpu` | AVX and AVX-512 code | experiment | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 | ci-workloads |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/46762996736; https://github.com/lhns/podman-portable/actions/runs/46782600538 |
+| `ci-isolation-probes` | Isolation probes against Linux Podman | experiment | windows-ci | in-progress | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `ci-owner-sleep-resume` | Sleep and resume with containers running | experiment | owner | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md |
+| `ci-owner-agent-workspace-menus` | agent-workspace menus on a real terminal | experiment | owner | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
 
 ### Details per node
 
@@ -118,6 +129,9 @@ flowchart TB
 | `ci-wl-soak` | Engine up for 90 minutes |  |  | A 90-minute soak with periodic disk, network and HTTP work passes with no failed request and no memory climb (runsc.exe 0.3-0.5 GB); 20 minutes in the rewrite modes, where memory moved between 0.4 and 0.65 GB. | Sleep and resume and a network change are owner checks on a real PC. |  |  |  |  |
 | `ci-wl-oom` | Containers out of memory |  |  | The engine survives a container allocating 11 GB and keeps working, but --memory limits are accepted without being enforced. |  |  |  |  |  |
 | `ci-wl-cpu` | AVX and AVX-512 code |  |  | AVX2 and AVX-512 binaries and numpy/OpenBLAS give exact results under vector-clobbering signals in all three modes on an AVX host; CPUID is not virtualized, so rewrite-fxsave hides AVX only in /proc/cpuinfo. | A host without XSAVE (the dev VM) is an owner check. |  |  |  |  |
+| `ci-isolation-probes` | Isolation probes against Linux Podman |  |  | A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed. | Owner 2026-12-02: fix every gap. Branches isolation (both repos). docs/isolation.md lists what is measured, read from config, or untested. |  |  |  |  |
+| `ci-owner-sleep-resume` | Sleep and resume with containers running |  |  | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. | From the workloads run; also a host without XSAVE in rewrite-fxsave (the dev VM), a real out-of-memory end on a small machine, and a 90-minute soak in the rewrite modes. |  |  |  |  |
+| `ci-owner-agent-workspace-menus` | agent-workspace menus on a real terminal |  |  | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. | agent-workspace README: run-agent with no arguments, a folder with an earlier conversation, and --exec cmd /c ver. |  |  |  |  |
 
 ### Folded items per node
 

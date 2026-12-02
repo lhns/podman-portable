@@ -10,6 +10,7 @@ Scope: release assets and how they are cut.
 ```mermaid
 flowchart TB
     release_asset_names{{"✔ Release files<br/>without versions"}}
+    release_next["○ Next podman-portable<br/>release"]
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -25,6 +26,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class release_asset_names decided
+    class release_next next
 ```
 <!-- END GENERATED: track-release -->
 
@@ -34,12 +36,14 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions | owner-decision | owner | done | n/a | 2026-11-28 | 2026-11-28 |  |  |  |  | docs/adr/0006-release-asset-names.md |
+| `release-next` | Next podman-portable release | feature | owner | next | unrated | 2026-12-02 |  |  |  |  |  | README.md |
 
 ### Details per node
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions |  |  | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |  |  |  |  |  |
+| `release-next` | Next podman-portable release |  |  | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. | Open owner call: whether it also waits for the isolation and security-boundary work. |  |  |  |  |
 
 ### Folded items per node
 

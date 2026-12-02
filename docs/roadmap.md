@@ -159,16 +159,21 @@ flowchart TB
 | Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
 | Container logs lost on Linux | ⚠ open | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. |
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
-| Images with dangling symlinks fail | ⚠ open | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
-| Native binaries fail with ENOMEM | ⚠ open | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. |
-| Compose run ignores stdin EOF | ⚠ open | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
+| Images with dangling symlinks fail | ⛔ blocked | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
+| Native binaries fail with ENOMEM | ⛔ blocked | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated. |
+| Compose run ignores stdin EOF | ⛔ blocked | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
 | Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
-| Memory limits not enforced | ⚠ open | podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out. |
+| Resource limits not enforced | ⚠ open | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. |
 | No Docker socket inside the engine | ⚠ open | Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox. |
+| SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
+| Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
+| Isolation probes against Linux Podman | ▶ in progress | A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed. |
+| Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
+| agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -177,22 +182,26 @@ flowchart TB
 **windows-ci**
 
 - `engine-bind-outside-share`: Binds outside the share fail
-- `engine-harness-image-unpack`: Images with dangling symlinks fail
-- `engine-native-exec-enomem`: Native binaries fail with ENOMEM
-- `engine-compose-stdin-eof`: Compose run ignores stdin EOF
-- `engine-memory-limit-not-enforced`: Memory limits not enforced
-- `engine-no-docker-socket`: No Docker socket inside the engine
+- `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
 
 **linux-ci**
 
 - `engine-linux-postgres`: Postgres fails on the Linux engine
 - `engine-linux-bind-non-root`: Linux non-root users cannot write binds
+
+**owner**
+
+- `ci-owner-sleep-resume`: Sleep and resume with containers running
+- `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
+- `release-next`: Next podman-portable release
 <!-- END GENERATED: ready-now -->
 
 ## Running
 
 <!-- BEGIN GENERATED: running -->
-_None._
+**windows-ci**
+
+- `ci-isolation-probes`: Isolation probes against Linux Podman
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -284,7 +293,7 @@ Generated on 2026-12-02.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 15 nodes (6 done, 1 in progress, 8 next)
-- [release - release](roadmap/tracks/release.md): 1 nodes (1 done)
-- [ci - ci](roadmap/tracks/ci.md): 17 nodes (17 done)
+- [engine - engine](roadmap/tracks/engine.md): 16 nodes (6 done, 3 in progress, 4 next, 3 blocked)
+- [release - release](roadmap/tracks/release.md): 2 nodes (1 done, 1 next)
+- [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->
