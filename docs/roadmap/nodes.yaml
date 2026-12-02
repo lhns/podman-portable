@@ -926,4 +926,4 @@
   evidence:
   - README.md
   plain: The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM.
-  notes: 'Open owner call: whether it also waits for the isolation and security-boundary work.'
+  notes: 'Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin.'
