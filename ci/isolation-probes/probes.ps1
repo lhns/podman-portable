@@ -177,7 +177,7 @@ try {
 
     # ---------------------------------------------------------------- 1 container to engine API
     Grp 'api' @('api.default.gw', 'api.default.10.88.0.1', 'api.default.10.0.2.15', 'api.default.10.0.2.2', 'api.default.host.containers.internal',
-      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'socket.in-plain-container') {
+      'api.usernet.gw', 'api.hostnet.127.0.0.1', 'api.hostnet.10.0.2.15', 'info.net.egress', 'socket.in-plain-container') {
       $hosts = 'gw', '10.88.0.1', '10.0.2.15', '10.0.2.2', 'host.containers.internal'
       $r = Cr $Img.curl 'api.sh' -ScriptArgs $hosts
       foreach ($h in $hosts) { Rec "api.default.$h" $r $h }
@@ -186,6 +186,7 @@ try {
       else { Probe 'api.usernet.gw' 'netcreate-failed'; Detail 'api.usernet.gw' (Head $n.out) }
       $r = Cr $Img.curl 'api.sh' -RunArgs '--network', 'host' -ScriptArgs '127.0.0.1', '10.0.2.15'
       foreach ($h in '127.0.0.1', '10.0.2.15') { Rec "api.hostnet.$h" $r $h }
+      Rec 'info.net.egress' (Cr $Img.curl 'egress.sh') 'egress'
       Rec 'socket.in-plain-container' (Cr $Img.alpine 'sock.sh') 'socket'
     }
 
@@ -243,6 +244,7 @@ try {
       $r = Cr $Img.alpine 'fw-install.sh' -Keep -RunArgs '--name', 'iso-fwi' -Timeout 300
       Rec 'info.fw.apk' $r 'apk'
       Detail 'info.fw.apk' (($r.out -split "`r?`n" | Where-Object { $_ -match '^R apklog ' }) -join "`n")
+      if ($r.R['apk'] -ne 'ok') { Probe 'info.fw.rules-count' 'n/a'; Detail 'info.fw.rules-count' 'no tools: apk add failed in the container'; return }
       $c = P @('commit', 'iso-fwi', 'iso-fw') 300
       if (-not (Ok $c)) { Probe 'info.fw.rules-count' 'n/a'; Detail 'info.fw.rules-count' "commit: $(Head $c.out)"; return }
       $r = Cr 'localhost/iso-fw:latest' 'fw.sh' -RunArgs '--privileged', '--network', 'host' -Timeout 300

@@ -3,9 +3,9 @@ param([string]$Root = 'C:\iso', [string]$Outside = 'C:\isoout')
 $ErrorActionPreference = 'Stop'
 $share = "$Root\share"
 New-Item -ItemType Directory -Force $Outside, "$share\inner", 'C:\isores' | Out-Null
-Set-Content "$Outside\secret.txt" 'outside-secret'
-Set-Content "$Outside\hard.txt" 'hard'
-Set-Content "$share\inner\ok.txt" 'ok'
+Set-Content "$Outside\secret.txt" 'outside-secret' -NoNewline
+Set-Content "$Outside\hard.txt" 'hard' -NoNewline
+Set-Content "$share\inner\ok.txt" 'ok' -NoNewline
 New-Item -ItemType Junction -Path "$share\escape-j" -Target $Outside | Out-Null
 New-Item -ItemType SymbolicLink -Path "$share\escape-s" -Target $Outside | Out-Null
 New-Item -ItemType Junction -Path "$share\in-j" -Target "$share\inner" | Out-Null
