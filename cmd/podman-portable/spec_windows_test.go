@@ -19,7 +19,7 @@ func TestEngineSpec(t *testing.T) {
 		`"destination":"/var/lib/containers"`, `"source":"C:\\d\\storage"`, `"case-sensitive"`,
 		`"destination":"/mnt/d/work"`, `"source":"D:\\work"`,
 		`"fileMode":438`, `"dev.gvisor.windows.rootfs-options":"file-mode=0755,dir-mode=0755"`,
-		`rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; mkdir -p /run/podman`, `tcp://0.0.0.0:8888`, `ln -sf /run/podman/podman.sock /var/run/docker.sock`, `unix:///run/podman/podman.sock & podman-healthcheck-loop`, `podman-healthcheck-loop \u0026 exec podman`,
+		`rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; mkdir -p /run/podman`, `tcp://0.0.0.0:8888`, `ln -sf /run/podman/podman.sock /var/run/docker.sock`, `unix:///run/podman/podman.sock \u0026 podman-healthcheck-loop`, `podman-healthcheck-loop \u0026 exec podman`,
 		`STORAGE_DRIVER=overlay`, `CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf`, `CAP_CHECKPOINT_RESTORE`,
 		`"hostname":"podman-x"`,
 	} {
