@@ -275,22 +275,24 @@
   title: Postgres fails on the Linux engine
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
   depends_on:
   - ci-app-check
+  - engine-linux-owners
   replaced_by: []
   lane: linux-ci
   start: '2026-11-29'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/46277519744
+  - https://github.com/lhns/podman-portable/actions/runs/46939033685
   plain: On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume.
-  notes: 'Seen in the Linux app check (ci/app-check.sh), which prints it as APP KNOWN postgres-linux and does not fail on it. Suspected cause: the rootless engine maps a single uid, so the postgres user cannot be mapped; not verified. Windows runs the same check green in all modes.'
+  notes: 'Cause: the rootless sandbox maps only the host user, so chown to the postgres user was not kept and a non-root user could not create files (engine-linux-owners). Fixed: in the Linux app check (run 46939033685, runsc c23cb4cac) postgres starts, pgbench runs, a restart keeps 500000 rows and the port answers. Still printed as APP KNOWN postgres-linux, only because the engine restart step cannot run: /opt/ci/linux-engine-ctl.sh gives Permission denied (not executable), a CI script problem; fix it and switch the gate on.'
 - id: engine-linux-container-logs
   title: Container logs lost on Linux
   track: engine
@@ -549,7 +551,30 @@
   title: Linux non-root users cannot write binds
   track: engine
   kind: defect
-  state: next
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - engine-linux-owners
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/agent-workspace.md
+  - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  - https://github.com/lhns/podman-portable/actions/runs/46935296785
+  - https://github.com/lhns/podman-portable/actions/runs/46936596180
+  plain: On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches.
+  notes: 'Same cause as engine-linux-postgres (engine-linux-owners). Isolation probes, a non-root user creating files and directories in a bind (the share) and a volume: EINVAL before (46935296785), ok after (46936596180). agent-workspace itself was not rerun.'
+- id: engine-linux-owners
+  title: Owners on Linux engine binds
+  track: engine
+  kind: defect
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -557,14 +582,16 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   evidence:
-  - docs/agent-workspace.md
-  - https://github.com/lhns/podman-portable/actions/runs/46777886209
-  plain: On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches.
-  notes: Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified.
+  - https://github.com/lhns/podman-portable/actions/runs/46935296785
+  - https://github.com/lhns/podman-portable/actions/runs/46935299654
+  - https://github.com/lhns/podman-portable/actions/runs/46936596180
+  - https://github.com/lhns/podman-portable/actions/runs/46939044157
+  plain: The rootless Linux engine kept no owner other than root on volumes and binds and a non-root user could not create files there; owners now persist in a hidden host xattr (runsc side in lhns/gvisor-windows sentry-linux-owner-xattr, ADR 0041).
+  notes: 'Probe rows owner.* on the Linux engine: ok-not-kept and EINVAL before, ok after, and the forged owner stays 1000 once the application cannot touch the xattr. Still different from rootful Linux: a symlink created or chowned by a non-root user keeps the default owner. The reference column of isolation-probes (linux-podman) fails on the runner ("fuse-overlayfs: no such file"), so the table job fails regardless; not from this work.'
 - id: ci-workloads
   title: Real-workload runs in CI
   track: ci

@@ -32,6 +32,7 @@ gantt
     Programs linked at a low address fail :engine_native_exec_enomem, 2026-12-02, 2026-12-02
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
+    Owners on Linux engine binds :engine_linux_owners, 2026-12-02, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Resource limits not enforced :active, engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
     No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
