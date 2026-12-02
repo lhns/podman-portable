@@ -1,6 +1,6 @@
 # Isolation compared with Podman on Linux
 
-Verdict: the engine is not isolated like Podman on Linux. On Windows it is not a security boundary; resource limits are not enforced on either OS; container-to-engine and container-to-container isolation is largely untested. The owner decided on 2026-12-02 that every gap is fixed, not only reported.
+Verdict: containers are isolated from each other and from the engine as with Podman 6.2 on Linux; the probe suite finds no gap on any target (run 46951803105, section below). On Windows the engine is still not a security boundary toward the host, and resource limits are not enforced on either OS. The owner decided on 2026-12-02 that every gap is fixed, not only reported.
 
 Review of 2026-12-02 (coordinator with Fable). Each line says whether it was measured, read from config or docs, or untested.
 
@@ -28,7 +28,7 @@ Review of 2026-12-02 (coordinator with Fable). Each line says whether it was mea
 
 ## Probe results against Podman on Linux
 The probe suite (`.github/workflows/isolation-probes.yml`, dispatch only, `ci/isolation-probes/`) runs one driver against rootful Podman on real Linux and against our engines. The table job fails on any gated row where a target differs from the baseline.
-- Baseline: the Podman the engine ships (6.2 with netavark 2.1), run from the engine image, nested and privileged on the runner, with the engine's containers.conf and storage.conf. The runner's Podman 5.7 is a reference column only.
+- Baseline: the Podman the engine ships (6.2 with netavark 2.1), run from the engine image, nested and privileged on the runner, with the engine's containers.conf and storage.conf. Its container root filesystems still use fuse-overlayfs (the image's binary is needed there); volumes and the share are plain host folders, as for ours. The runner's Podman 5.7 is a reference column only.
 - Both jobs set the runner's iptables FORWARD policy to accept. Docker sets it to drop, and netavark 2.x keeps its rules in its own nftables table, so with the drop no nested container had any traffic (run 46932608385).
 
 Networks match Linux. Podman 6.2 blocks traffic between two user networks and from a user network to the default network, and so do all our targets. Only the 5.7 reference forwards it (run 46933029409). The row is no longer an accepted difference.
@@ -50,4 +50,4 @@ What stays different from Linux:
 - Linux engine, by design (accepted rows): a symlink a non-root user creates, or any lchown of a symlink, keeps the default owner. A host symlink cannot carry the owner xattr. The same holds for device nodes, and for files only reachable through an O_PATH handle.
 - keyctl: no thread or process keyrings, keyrings hold no keys, add_key is ENOSYS.
 - mount_setattr: no id-mapped mounts (MOUNT_ATTR_IDMAP gives EINVAL, and Podman falls back), NOSYMFOLLOW cannot be set, NODIRATIME is ignored.
-- Info rows that are not gated: `--pid container:` fails with cgroups disabled (also in the 6.2 baseline, which uses the engine's containers.conf). HTTPS from Windows containers in the rewrite modes fails at times (TLS handshake; separate fix on gvisor-windows `tls-rewrite-fix`). Firewall tools cannot be installed in Windows containers.
+- Info rows that are not gated: `--pid container:` fails with cgroups disabled (also in the 6.2 baseline, which uses the engine's containers.conf). HTTPS from Windows containers fails at times (curl TLS handshake error, rc 35): in run 46951803105 the second try failed on native and rewrite, and the http-to-https fetch on rewrite and rewrite-fxsave, while raw TCP worked everywhere; a separate fix is on gvisor-windows `tls-rewrite-fix`.
