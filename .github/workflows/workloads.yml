@@ -8,6 +8,7 @@ on:
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
+      share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
 env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
@@ -30,6 +31,7 @@ jobs:
           MODES: ${{ inputs.modes }}
           EXE_RUN: ${{ inputs.exe_run }}
           SOAK: ${{ inputs.soak_minutes }}
+          HANDLES: ${{ inputs.share_handles }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -39,7 +41,9 @@ jobs:
           bad = [x for x in w if x not in allw]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
-          m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90')} for x in w for y in modes]
+          hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
+          if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
+          m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90'), 'handles': h} for x in w for y in modes for h in hs]
           print('matrix=' + json.dumps(m))
           print('exe_run=' + str(sel.get('exe_run') or ''))
           print('soak_minutes=' + str(sel.get('soak_minutes') or '90'))
@@ -119,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: "podman-portable-windows-amd64.exe", path: out, compression-level: 0, retention-days: 7}
   workload:
-    name: ${{ matrix.workload }} (${{ matrix.mode }})
+    name: ${{ matrix.workload }} (${{ matrix.mode }}, ${{ matrix.handles }})
     needs: [plan, launcher]
     if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
@@ -155,7 +159,7 @@ jobs:
         continue-on-error: true
         run: |
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-ShareHandles','${{ matrix.handles }}' `
             -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
       - name: Verdict
         shell: pwsh
@@ -166,7 +170,7 @@ jobs:
         run: ci/collect-engine-logs.ps1 -Out C:\wl\out\engine
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "wl-${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
+        with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
   # The workload x mode table of this run, from every job's results.txt.
   table:
     needs: workload

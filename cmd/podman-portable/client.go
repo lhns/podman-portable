@@ -89,7 +89,7 @@ func runClient(tool string, args []string) int {
 	return execClient(path, "podman", args, env)
 }
 
-// autoStartOptions are those of the engine's last start: its storage driver and its share, so that a client call after a stop
+// autoStartOptions are those of the engine's last start: its storage driver, its share and the share's handles (--share-handles), so that a client call after a stop
 // or a reboot starts the engine the user started (a compose file's bind mounts need the share). A share folder that is gone
 // is left out with a note.
 func autoStartOptions(in *instance) *options {
@@ -104,6 +104,7 @@ func autoStartOptions(in *instance) *options {
 			fmt.Fprintf(os.Stderr, "podman-portable: %s, the share of the last start, is not a folder any more; starting without a share\n", sh)
 		}
 	}
+	o.shareHandles = in.setting("share-handles")
 	return o
 }
 

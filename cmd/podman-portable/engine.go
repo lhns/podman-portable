@@ -15,14 +15,16 @@ import (
 
 // engineState is what start leaves in <data>\engine.json for stop, status and uninstall.
 type engineState struct {
-	PID     int    `json:"pid"`
-	ID      string `json:"id"`
-	Pipe    string `json:"pipe,omitempty"`
-	Sock    string `json:"sock"`
-	Driver  string `json:"driver"`
-	Share   string `json:"share,omitempty"`
-	Runsc   string `json:"runsc"`
-	Version string `json:"version"`
+	PID    int    `json:"pid"`
+	ID     string `json:"id"`
+	Pipe   string `json:"pipe,omitempty"`
+	Sock   string `json:"sock"`
+	Driver string `json:"driver"`
+	Share  string `json:"share,omitempty"`
+	// ShareHandles is --share-handles of the start; "" (also an engine.json of an older build) is short (ADR 0014).
+	ShareHandles string `json:"shareHandles,omitempty"`
+	Runsc        string `json:"runsc"`
+	Version      string `json:"version"`
 	// Linux: the supervisor (PID) relays Sock into the sandbox with runsc exec; Flags are runsc's global flags.
 	Flags []string `json:"flags,omitempty"`
 }
