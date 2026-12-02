@@ -41,16 +41,74 @@ $o = Run-Sh $alp "$WorkloadDir\pids.sh" @('--pids-limit', '20')
 $n = if ($o -match 'PIDS (\d+)') { [int]$Matches[1] } else { -1 }
 Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleeps started with --pids-limit 20; $($o.Trim())"
 
-# --- cpu: --cpus 0.5 caps the work done in 6 s of wall time, with 1 and with 4 processes. The cap is checked in cores of
-# work: capped work / the work of one uncapped process (one core), 0.15 to 0.75 (a cap near zero would freeze the container). Four processes need not give four
-# cores of work uncapped (hyperthreads), so their uncapped ratio is shown, not checked.
-$cores = [int](& $podman run --rm $alp nproc 2>&1 | Out-String).Trim()
-$one = [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @('1', '6')), 'WORK (\d+)').Groups[1].Value
+# --- cpu (gvisor-windows ADR 0038: a Windows job per cgroup over the stub processes). A container's CPU is measured as the
+# CPU time of the winstub-*.exe processes that appeared after it started, sampled every 100 ms (a stub that ends keeps its last
+# value), over a window inside the busy time. cpuwork.py N SECS runs N busy processes; WORK counts their loop rounds.
+$cpuB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork.py") -replace "`r", '')))
+$sysB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\syswork.py") -replace "`r", '')))
+$nvcpu = [Environment]::ProcessorCount
+function Get-Stubs { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'winstub-*' }) }
+function Get-RunscCpu { $t = 0.0; foreach ($p in @(Get-Process runsc -ErrorAction SilentlyContinue)) { try { $t += $p.TotalProcessorTime.TotalSeconds } catch {} }; $t }
+
+# Runs a container detached ($b64 is the script, $scriptArgs its arguments), samples the stubs while it lives, and returns the
+# stub CPU rate in cores over [$w0, $w1] seconds after the start, the whole stub CPU, the runsc.exe CPU and the container's log.
+function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [string]$scriptArgs, [double]$w0, [double]$w1) {
+  & $podman rm -f $name *> $null
+  $base = @{}; foreach ($s in Get-Stubs) { $base[$s.Id] = $true }
+  $r0 = Get-RunscCpu
+  & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $series = New-Object Collections.Generic.List[object]
+  while ($sw.Elapsed.TotalSeconds -lt 90) {
+    foreach ($s in Get-Stubs) { if (-not $base.ContainsKey($s.Id)) { try { $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} } }
+    $sum = 0.0; foreach ($v in $cpu.Values) { $sum += $v }
+    $series.Add([pscustomobject]@{ T = $sw.Elapsed.TotalSeconds; Sum = $sum })
+    if ($sw.Elapsed.TotalSeconds -gt $w1 + 1 -and (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim() -eq 'exited') { break }
+    Start-Sleep -Milliseconds 100
+  }
+  $r1 = Get-RunscCpu
+  $a = $series | Where-Object { $_.T -ge $w0 } | Select-Object -First 1
+  $b = $series | Where-Object { $_.T -ge $w1 } | Select-Object -First 1
+  $cores = if ($a -and $b -and $b.T -gt $a.T) { ($b.Sum - $a.Sum) / ($b.T - $a.T) } else { -1 }
+  $log = & $podman logs $name 2>&1 | Out-String
+  & $podman rm -f $name *> $null
+  [pscustomobject]@{ Cores = $cores; StubCpu = $series[$series.Count - 1].Sum; RunscCpu = $r1 - $r0; Log = $log; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count }
+}
+
+# N busy processes for 14 s under --cpus C: the container gets min(C, N) cores, within 10 %.
 foreach ($procs in 1, 4) {
-  $free = if ($procs -eq 1) { $one } else { [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @("$procs", '6')), 'WORK (\d+)').Groups[1].Value }
-  $capd = [double][regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @('--cpus', '0.5') @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
-  $used = if ($one -gt 0) { $capd / $one } else { -1 }
-  Check "cpu-limit-$procs" ($one -gt 0 -and $used -ge 0.15 -and $used -le 0.75) "--cpus 0.5 with $procs processes did $([math]::Round($used, 3)) cores of work (one process uncapped = 1 core; want 0.15 to 0.75); uncapped $procs processes did $([math]::Round($free / [math]::Max($one, 1), 2)) cores; $cores vCPUs"
+  foreach ($c in 0.5, 1.5) {
+    $m = Measure-Container 'wl-cpu' @('--cpus', "$c") $cpuB64 "$procs 14" 5 11
+    $want = [math]::Min($c, $procs)
+    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU (want $want +-10%; $($m.Stubs) stubs, runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim())"
+  }
+}
+
+# --cpuset-cpus 0: one CPU for nproc (the Sentry sets the tasks' masks) and for the stubs (the job's affinity).
+$o = (& $podman run --rm --cpuset-cpus 0 $alp nproc 2>&1 | Out-String).Trim()
+Check 'cpuset-nproc' ($o -eq '1') "--cpuset-cpus 0: nproc prints [$o] ($nvcpu vCPUs)"
+$m = Measure-Container 'wl-cpu' @('--cpuset-cpus', '0') $cpuB64 '2 14' 5 11
+Check 'cpuset-cores' ($m.Cores -ge 0 -and $m.Cores -le 1.1) "--cpuset-cpus 0 with 2 busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU (want at most 1.1); $($m.Log.Trim())"
+
+# --cpu-shares 512 against 1024, 8 busy processes each (all vCPUs saturated), started together for 15 s: the loop rounds of the
+# smaller over the larger (a Windows job weight 1 against 2).
+& $podman rm -f wl-cpu-s wl-cpu-l *> $null
+foreach ($x in @(@('wl-cpu-s', '512'), @('wl-cpu-l', '1024'))) {
+  & $podman run -d --name $x[0] --cpu-shares $x[1] $py sh -c "echo $cpuB64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 8 15" *> $null
+}
+$done = Wait-Until 120 { (@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() }) -notcontains 'running' }
+$ws = [double][regex]::Match((& $podman logs wl-cpu-s 2>&1 | Out-String), 'WORK (\d+)').Groups[1].Value
+$wl = [double][regex]::Match((& $podman logs wl-cpu-l 2>&1 | Out-String), 'WORK (\d+)').Groups[1].Value
+& $podman rm -f wl-cpu-s wl-cpu-l *> $null
+$ratio = if ($wl -gt 0) { $ws / $wl } else { -1 }
+Check 'cpu-shares' ($done -and $ratio -ge 0.35 -and $ratio -le 0.65) "--cpu-shares 512 against 1024, 8 busy processes each: work $ws against $wl, ratio $([math]::Round($ratio, 2)) (want 0.35 to 0.65; $nvcpu vCPUs)"
+
+# Not a check: the Sentry's system-call work runs on runsc.exe threads outside the job, so a system-call loop is not capped
+# like compute is. Stub CPU against runsc.exe CPU over the whole run, uncapped and under --cpus 0.5.
+foreach ($c in @($null, '0.5')) {
+  $extra = if ($c) { @('--cpus', $c) } else { @() }
+  $m = Measure-Container 'wl-cpu' $extra $sysB64 '12' 3 9
+  $calls = [regex]::Match($m.Log, 'CALLS (\d+)').Groups[1].Value
+  Skip "syscall-gap-$(if ($c) { $c } else { 'free' })" "getppid loop for 12 s$(if ($c) { " under --cpus $c" } else { ' uncapped' }): $calls calls, stub CPU $([math]::Round($m.Cores, 2)) cores in the window, whole run: stubs $([math]::Round($m.StubCpu, 1)) s, runsc.exe $([math]::Round($m.RunscCpu, 1)) s over $([math]::Round($m.Wall, 1)) s"
 }
 
 # --- blkio: --blkio-weight starts (stored, not enforced); device limits are refused by Podman (no block devices)
