@@ -29,11 +29,6 @@ $seen = Wait-Until 90 { (& $podman logs wl-oom-stats 2>&1 | Out-String) -match '
 $st = (& $podman stats --no-stream --format '{{.MemUsage}}' wl-oom-stats 2>&1 | Out-String).Trim()
 $mb = if ($st -match '^([\d.]+)(MB|MiB|GB|GiB)') { [double]$Matches[1] * $(if ($Matches[2] -like 'G*') { 1024 } else { 1 }) } else { 0 }
 Check 'memory-stats' ($seen -and $mb -ge 400) "podman stats MemUsage [$st] with 512 MB held (reached: $seen)"
-# Not a check: where podman looks for the container's cgroup, and what is there.
-$ins = (& $podman inspect --format '{{.State.Pid}}|{{.State.CgroupPath}}|{{.State.ConmonPid}}|{{.HostConfig.CgroupParent}}' wl-oom-stats 2>&1 | Out-String).Trim()
-$cpid = ($ins -split '\|')[0]
-$dg = (& $podman run --rm --pid host --privileged -v /sys/fs/cgroup:/h:ro $alp sh -c "cat /proc/$cpid/cgroup; find /h/libpod_parent -maxdepth 3 -name 'memory.*' | head -40; for f in /h/libpod_parent/libpod-*/memory.current /h/libpod_parent/libpod-*/container/memory.current; do echo `$f; cat `$f; done; cat /h/libpod_parent/cgroup.subtree_control" 2>&1 | Out-String) -replace "`r?`n", ' / '
-Skip 'memory-stats-diag' "inspect [$ins]; $dg"
 & $podman rm -f wl-oom-stats *> $null
 
 # --- no charge left behind: /libpod_parent's memory.current after the containers above are gone
@@ -48,8 +43,6 @@ Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleep
 
 # --- cpu: --cpus 0.5 cuts the work done in 6 s of wall time, with 1 and with 4 processes
 $cores = [int](& $podman run --rm $alp nproc 2>&1 | Out-String).Trim()
-$dc = (& $podman run --rm --cpus 0.5 $alp sh -c 'cat /sys/fs/cgroup/cpu.max; i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done; cat /sys/fs/cgroup/cpu.stat' 2>&1 | Out-String) -replace "`r?`n", ' / '
-Skip 'cpu-diag' "--cpus 0.5 busy shell: $dc"
 foreach ($procs in 1, 4) {
   $free = [regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @() @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
   $capd = [regex]::Match((Run-Py "$WorkloadDir\cpuwork.py" @('--cpus', '0.5') @("$procs", '6')), 'WORK (\d+)').Groups[1].Value
