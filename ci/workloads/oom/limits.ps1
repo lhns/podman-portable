@@ -65,8 +65,8 @@ function Time-Start([int]$n) { (1..$n | ForEach-Object { $t = Get-Date; $null = 
 
 # returned: the commit before, at the container's exit and 15, 30, 60 s later; PASS if within 100 MB of before at 60 s
 & $podman volume rm -f wl-oom-pc *> $null
-Start-Sleep 30
 $ms0 = Time-Start 3
+Start-Sleep 30
 $c0 = Get-CommitMb
 $o = (& $podman run --rm -v wl-oom-pc:/d $alp sh -c $fileCmd 2>&1 | Out-String).Trim()
 $pts = @("end:$(Get-CommitMb)"); $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -76,6 +76,13 @@ Check 'file-cache-returned' ($o -match 'done' -and $c60 -le $c0 + 100) "host com
 $ms1 = Time-Start 3
 Skip 'cold-start-after-eviction' "podman run --rm alpine true, ms: before the 2 GB container $ms0; after its cache was evicted $ms1 (first is the cold one)"
 & $podman volume rm -f wl-oom-pc *> $null
+
+# dirty: pages the guest wrote in the cache are written back before they are evicted. A 64 MB file is read (cached), 16 MB of
+# it overwritten in place (dirty in the cache), then the container idles 40 s (the engine evicts) and checks the file again.
+$dirty = 'dd if=/dev/urandom of=/d/g bs=1M count=64 2>/dev/null; cat /d/g >/dev/null; dd if=/dev/urandom of=/d/g bs=1M count=16 seek=8 conv=notrunc 2>/dev/null; a=$(md5sum /d/g | cut -c1-32); sleep 40; b=$(md5sum /d/g | cut -c1-32); [ $a = $b ] && echo DIRTYOK $a || echo DIRTYLOST $a $b'
+$o = (& $podman run --rm -v wl-oom-pcd:/d $alp sh -c $dirty 2>&1 | Out-String).Trim()
+Check 'file-cache-dirty-kept' ($o -match 'DIRTYOK') "written back before eviction: [$o]"
+& $podman volume rm -f wl-oom-pcd *> $null
 
 # bound: with RUNSC_FILE_CACHE_MAX at 512 MB, reading a 2 GB file keeps the growth of host commit under about 700 MB while the
 # container runs (the engine is restarted with the variable, then without it)
