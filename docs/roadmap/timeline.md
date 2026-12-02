@@ -33,10 +33,12 @@ gantt
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
     Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
-    Memory limits not enforced :engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
-    No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
+    Resource limits not enforced :active, engine_memory_limit_not_enforced, 2026-12-02, 2026-12-02
+    No Docker socket inside the engine :active, engine_no_docker_socket, 2026-12-02, 2026-12-02
+    SQLite rollback journal locks out write… :engine_sqlite_rollback_lock, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
+    Next podman-portable release :release_next, 2026-12-02, 2026-12-02
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -55,5 +57,8 @@ gantt
     Engine up for 90 minutes :ci_wl_soak, 2026-12-02, 2026-12-02
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
+    Isolation probes against Linux Podman :active, ci_isolation_probes, 2026-12-02, 2026-12-02
+    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-02
+    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-02
 ```
 <!-- END GENERATED: timeline -->

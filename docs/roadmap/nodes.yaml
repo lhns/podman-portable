@@ -484,7 +484,7 @@
   title: Images with dangling symlinks fail
   track: engine
   kind: defect
-  state: next
+  state: blocked
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -498,13 +498,14 @@
   evidence:
   - docs/agent-workspace.md
   - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml
   plain: 'Pulling agent-workspace''s harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share).'
-  notes: Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images.
+  notes: Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images. Cause and fix belong to gvisor-windows node fs-dangling-symlink-owner; this node closes when the pin carries the fix and the agent-workspace harness check passes.
 - id: engine-native-exec-enomem
   title: Native binaries fail with ENOMEM
   track: engine
   kind: defect
-  state: next
+  state: blocked
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -518,13 +519,14 @@
   evidence:
   - docs/agent-workspace.md
   - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml
   plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated.
-  notes: Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image.
+  notes: Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image. Cause and fix belong to gvisor-windows node platform-large-exec-enomem; this node closes when the pin carries the fix and the agent-workspace harness check passes.
 - id: engine-compose-stdin-eof
   title: Compose run ignores stdin EOF
   track: engine
   kind: defect
-  state: next
+  state: blocked
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -538,8 +540,9 @@
   evidence:
   - docs/agent-workspace.md
   - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/roadmap/nodes.yaml
   plain: '"echo hello | docker compose run -T" prints hello and never ends, while "echo hello | docker run -i" (the podman client) ends at EOF.'
-  notes: Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0.
+  notes: Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0. Cause and fix belong to gvisor-windows node runsc-stdin-eof-compose; this node closes when the pin carries the fix and the agent-workspace harness check passes.
 - id: engine-linux-bind-non-root
   title: Linux non-root users cannot write binds
   track: engine
@@ -789,10 +792,10 @@
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
   plain: The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
 - id: engine-memory-limit-not-enforced
-  title: Memory limits not enforced
+  title: Resource limits not enforced
   track: engine
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -806,13 +809,14 @@
   evidence:
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46782600538
-  plain: podman run --memory is accepted but not enforced, because the engine has cgroups disabled; a container can take host memory until the host runs out.
-  notes: 'Options: enable cgroups with the Sentry''s in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision.'
+  - docs/isolation.md
+  plain: Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
+  notes: 'Options: enable cgroups with the Sentry''s in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. Owner 2026-12-02: build the fix after an ADR (branch adr-memory-limit). See docs/isolation.md.'
 - id: engine-no-docker-socket
   title: No Docker socket inside the engine
   track: engine
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -827,4 +831,99 @@
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
   plain: Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) find none, because Podman listens on TCP 8888 inside the sandbox.
-  notes: 'Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true.'
+  notes: 'Possible fix: a second podman system service on /run/podman/podman.sock linked as /var/run/docker.sock (costs one more Podman process). Needs an owner decision; workaround TESTCONTAINERS_RYUK_DISABLED=true. Owner 2026-12-02: add the socket (branch engine-docker-socket).'
+- id: ci-isolation-probes
+  title: Isolation probes against Linux Podman
+  track: ci
+  kind: experiment
+  state: in-progress
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/isolation.md
+  plain: A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed.
+  notes: 'Owner 2026-12-02: fix every gap. Branches isolation (both repos). docs/isolation.md lists what is measured, read from config, or untested.'
+- id: engine-sqlite-rollback-lock
+  title: SQLite rollback journal locks out writers
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  plain: With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost.
+  notes: 'Workloads run 46794922755. Likely one writer starving the other because a commit on host storage takes 15-19 ms. Next: the same test on stock Linux Podman as a control.'
+- id: ci-owner-sleep-resume
+  title: Sleep and resume with containers running
+  track: ci
+  kind: experiment
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads.md
+  plain: Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine.
+  notes: From the workloads run; also a host without XSAVE in rewrite-fxsave (the dev VM), a real out-of-memory end on a small machine, and a 90-minute soak in the rewrite modes.
+- id: ci-owner-agent-workspace-menus
+  title: agent-workspace menus on a real terminal
+  track: ci
+  kind: experiment
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/agent-workspace.md
+  plain: The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them.
+  notes: 'agent-workspace README: run-agent with no arguments, a folder with an earlier conversation, and --exec cmd /c ver.'
+- id: release-next
+  title: Next podman-portable release
+  track: release
+  kind: feature
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - README.md
+  plain: The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, after Stage 1 and Stage 2 are green in CI and on the dev VM.
+  notes: 'Open owner call: whether it also waits for the isolation and security-boundary work.'
