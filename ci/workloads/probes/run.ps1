@@ -10,7 +10,7 @@ if (Pull $img) {
       & $podman run -d --name $c @da $img sh -c 'echo hello-from-detached; sleep 4' *> $null
       $box = @{ l = '' }
       $live = Wait-Until 10 { $box.l = (& $podman logs $c 2>&1 | Out-String).Trim(); $box.l -match 'hello-from-detached' }
-      $cfg = (& $podman inspect --format '{{.HostConfig.LogConfig.Type}} path={{.LogPath}}' $c 2>&1 | Out-String).Trim()
+      $cfg = (& $podman inspect --format '{{.HostConfig.LogConfig.Type}} path={{.HostConfig.LogConfig.Path}}' $c 2>&1 | Out-String).Trim()
       & $podman wait $c *> $null
       $after = (& $podman logs $c 2>&1 | Out-String).Trim()
       [pscustomobject]@{ Ok = [bool]$live; Text = "$(if ($driver) { $driver } else { 'default' }): running=$(if ($live) { 'line seen' } else { "empty [$($box.l)]" }), after exit=[$after], config [$cfg]" }

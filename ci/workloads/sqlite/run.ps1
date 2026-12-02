@@ -8,7 +8,7 @@ if (Pull $img) {
   New-Item -ItemType Directory -Force $dir | Out-Null
   Copy-Item "$WorkloadDir\sqlw.py", "$WorkloadDir\tmpfs.sh" $dir
   $n = 2000
-  $tools = @('-v', "$ShareGuest/sqlite:/tools:ro")
+  $toolMount = @('-v', "$ShareGuest/sqlite:/tools:ro")
   # Verdict of one run from the writers' output lines, the exit codes and the check output.
   function Report([string]$cn, [string[]]$rc, [string]$logs, [string]$chk, [double]$secs) {
     $count = if ($chk -match 'COUNT (\d+)') { [int]$Matches[1] } else { -1 }
@@ -25,7 +25,7 @@ if (Pull $img) {
     $names = 'wl-sqlw-a', 'wl-sqlw-b'
     try {
       & $podman rm -f @names *> $null
-      $base = $tools + $dbArgs
+      $base = $toolMount + $dbArgs
       $o = & $podman run --rm @base $img python /tools/sqlw.py init "/d/$db" $mode 2>&1 | Out-String
       if ($LASTEXITCODE -ne 0) { Check $cn $false "init exit ${LASTEXITCODE}: $($o.Trim())"; return }
       $t = Get-Date
@@ -44,7 +44,7 @@ if (Pull $img) {
   }
   function Test-Tmpfs([string]$cn, [string]$mode, [string]$txn) {
     $t = Get-Date
-    $o = & $podman run --rm @tools --tmpfs /d:size=256m,exec $img sh /tools/tmpfs.sh /d/t.db $mode $txn $n 2>&1 | Out-String
+    $o = & $podman run --rm @toolMount --tmpfs /d:size=256m,exec $img sh /tools/tmpfs.sh /d/t.db $mode $txn $n 2>&1 | Out-String
     $secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
     $rc = [regex]::Matches($o, 'EXIT (\d+)') | ForEach-Object { $_.Groups[1].Value }
     Report $cn $rc $o $o $secs

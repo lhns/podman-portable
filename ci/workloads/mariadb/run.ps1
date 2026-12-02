@@ -78,7 +78,7 @@ if (Pull $img) {
       Check 'slap' ($rc -eq 0) "exit $rc in $secs s, average per iteration $avg s$errTail"
 
       # Durability: 10000 rows, then a restart, then a stop and a start of the same volume.
-      $s = Maria 'CREATE DATABASE IF NOT EXISTS wl; CREATE TABLE wl.t (id INT PRIMARY KEY, v VARCHAR(100)); INSERT INTO wl.t SELECT seq, REPEAT("x", 100) FROM seq_1_to_10000;'
+      $s = Maria 'CREATE DATABASE IF NOT EXISTS wl; USE wl; CREATE TABLE t (id INT PRIMARY KEY, v VARCHAR(100)); INSERT INTO t SELECT seq, REPEAT("x", 100) FROM seq_1_to_10000;'
       if ($LASTEXITCODE -ne 0) { Check 'durability-load' $false $s.Trim() }
       else {
         function Verify([string]$check, [string]$what) {
