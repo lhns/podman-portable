@@ -47,34 +47,58 @@ Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleep
 $cpuB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork.py") -replace "`r", '')))
 $sysB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\syswork.py") -replace "`r", '')))
 $nvcpu = [Environment]::ProcessorCount
-function Get-Stubs { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'winstub-*' }) }
+function Get-Stubs { @([Diagnostics.Process]::GetProcesses() | Where-Object { $_.ProcessName -like 'winstub-*' }) }
 function Get-RunscCpu { $t = 0.0; foreach ($p in @(Get-Process runsc -ErrorAction SilentlyContinue)) { try { $t += $p.TotalProcessorTime.TotalSeconds } catch {} }; $t }
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class JobQ {
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint a, bool i, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsProcessInJob(IntPtr p, IntPtr job, out bool r);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static bool InJob(int pid) {
+    var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return false;
+    bool r; bool ok = IsProcessInJob(h, IntPtr.Zero, out r); CloseHandle(h); return ok && r;
+  }
+}
+'@
 
 # Runs a container detached ($b64 is the script, $scriptArgs its arguments), samples the stubs while it lives, and returns the
-# stub CPU rate in cores over [$w0, $w1] seconds after the start, the whole stub CPU, the runsc.exe CPU and the container's log.
+# stub CPU rate in cores over [$w0, $w1] seconds after the start (all stubs, and the ones in a job apart), the whole stub CPU,
+# the runsc.exe CPU and the container's log. A stub that exists before the container starts (a spare) counts from a baseline.
 function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [string]$scriptArgs, [double]$w0, [double]$w1) {
   & $podman rm -f $name *> $null
-  # A stub the container takes from the spare pool exists before it starts: count every stub's CPU since this baseline.
-  $base = @{}; foreach ($s in Get-Stubs) { try { $base["$($s.Id)/$($s.StartTime.Ticks)"] = $s.TotalProcessorTime.TotalSeconds } catch {} }
+  $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
   & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $jobStat = ''
-  $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $series = New-Object Collections.Generic.List[object]
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
-    foreach ($s in Get-Stubs) { try { $k = "$($s.Id)/$($s.StartTime.Ticks)"; $cpu[$k] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($k)) { $base[$k] } else { 0 }) } catch {} }
+    $t0 = $sw.Elapsed.TotalSeconds
+    foreach ($s in Get-Stubs) {
+      try {
+        $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($s.Id)) { $base[$s.Id] } else { 0 })
+        if (-not $inJob[$s.Id]) { $inJob[$s.Id] = [JobQ]::InJob($s.Id) }
+      } catch {}
+    }
+    $snaps.Add([pscustomobject]@{ T = ($t0 + $sw.Elapsed.TotalSeconds) / 2; Cpu = $cpu.Clone() })
     if (-not $jobStat -and $sw.Elapsed.TotalSeconds -gt $w0) { $jobStat = ((& $podman exec $name grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat 2>&1 | Out-String) -replace '\s+', ' ').Trim(); if (-not $jobStat) { $jobStat = '-' } }
-    $sum = 0.0; foreach ($v in $cpu.Values) { $sum += $v }
-    $series.Add([pscustomobject]@{ T = $sw.Elapsed.TotalSeconds; Sum = $sum })
     if ($sw.Elapsed.TotalSeconds -gt $w1 + 1 -and (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim() -eq 'exited') { break }
-    Start-Sleep -Milliseconds 100
+    Start-Sleep -Milliseconds 50
   }
   $r1 = Get-RunscCpu
-  $a = $series | Where-Object { $_.T -ge $w0 } | Select-Object -First 1
-  $b = $series | Where-Object { $_.T -ge $w1 } | Select-Object -First 1
-  $cores = if ($a -and $b -and $b.T -gt $a.T) { ($b.Sum - $a.Sum) / ($b.T - $a.T) } else { -1 }
+  $a = $snaps | Where-Object { $_.T -ge $w0 } | Select-Object -First 1
+  $b = $snaps | Where-Object { $_.T -ge $w1 } | Select-Object -First 1
+  $cores = -1; $jobCores = -1; $top = ''
+  if ($a -and $b -and $b.T -gt $a.T) {
+    $dt = $b.T - $a.T; $tot = 0.0; $jt = 0.0; $d = @{}
+    foreach ($k in $b.Cpu.Keys) { $v = $b.Cpu[$k] - $(if ($a.Cpu.ContainsKey($k)) { $a.Cpu[$k] } else { 0 }); $d[$k] = $v; $tot += $v; if ($inJob[$k]) { $jt += $v } }
+    $cores = $tot / $dt; $jobCores = $jt / $dt
+    $top = (($d.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key):$([math]::Round($_.Value / $dt, 2))$(if ($inJob[$_.Key]) { 'j' } else { '' })" }) -join ' ')
+  }
   $log = & $podman logs $name 2>&1 | Out-String
   & $podman rm -f $name *> $null
-  [pscustomobject]@{ Cores = $cores; StubCpu = $series[$series.Count - 1].Sum; RunscCpu = $r1 - $r0; Log = $log; Job = $jobStat; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count }
+  $whole = 0.0; foreach ($v in $cpu.Values) { $whole += $v }
+  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = $jobStat; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
 }
 
 # N busy processes for 14 s under --cpus C: the container gets min(C, N) cores, within 10 %.
@@ -82,7 +106,7 @@ foreach ($procs in 1, 4) {
   foreach ($c in 0.5, 1.5) {
     $m = Measure-Container 'wl-cpu' @('--cpus', "$c") $cpuB64 "$procs 14" 5 11
     $want = [math]::Min($c, $procs)
-    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU (want $want +-10%; $($m.Stubs) stubs, runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
+    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU, $([math]::Round($m.JobCores, 3)) of it in a job (want $want +-10%; $($m.Stubs) stubs, $($m.Samples) samples, top [$($m.Top)], runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
   }
 }
 
@@ -98,7 +122,7 @@ Check 'cpuset-cores' ($m.Cores -ge 0 -and $m.Cores -le 1.1) "--cpuset-cpus 0 wit
 foreach ($x in @(@('wl-cpu-s', '400'), @('wl-cpu-l', '800'))) {
   & $podman run -d --name $x[0] --cpu-shares $x[1] $py sh -c "echo $cpuB64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 8 15" *> $null
 }
-$null = Wait-Until 60 { (@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() }) -notcontains 'created' }; Start-Sleep 3
+$null = Wait-Until 60 { @(@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() } | Where-Object { $_ -ne 'running' }).Count -eq 0 }; Start-Sleep 2
 $wts = (& $podman exec wl-cpu-s cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim(); $wtl = (& $podman exec wl-cpu-l cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim(); $jst = (& $podman exec wl-cpu-s grep -E 'job_' /sys/fs/cgroup/cpu.stat 2>&1 | Out-String) -replace '\s+', ' '
 $done = Wait-Until 120 { (@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() }) -notcontains 'running' }
 $ws = [double][regex]::Match((& $podman logs wl-cpu-s 2>&1 | Out-String), 'WORK (\d+)').Groups[1].Value
