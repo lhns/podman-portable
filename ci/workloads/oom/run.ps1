@@ -87,4 +87,6 @@ if ((Pull $py) -and (Pull $alp)) {
       Check 'oom-reported' $rep "exit $($b.Exit), OOMKilled $($b.Oom), MemoryError in output: $($b.Logs -match 'MEMORYERROR')"
     }
   } finally { & $podman rm -f 'wl-oom-b' *> $null }
+  # Probe for the memory-limit ADR (branch adr-memory-limit only).
+  . "$WorkloadDir\memprobe.ps1"
 }
