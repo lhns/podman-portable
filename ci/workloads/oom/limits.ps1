@@ -55,13 +55,13 @@ function Get-RunscCpu { $t = 0.0; foreach ($p in @(Get-Process runsc -ErrorActio
 function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [string]$scriptArgs, [double]$w0, [double]$w1) {
   & $podman rm -f $name *> $null
   # A stub the container takes from the spare pool exists before it starts: count every stub's CPU since this baseline.
-  $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
+  $base = @{}; foreach ($s in Get-Stubs) { try { $base["$($s.Id)/$($s.StartTime.Ticks)"] = $s.TotalProcessorTime.TotalSeconds } catch {} }
   $r0 = Get-RunscCpu
   & $podman run -d --name $name @runArgs $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
   $jobStat = ''
   $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = @{}; $series = New-Object Collections.Generic.List[object]
   while ($sw.Elapsed.TotalSeconds -lt 90) {
-    foreach ($s in Get-Stubs) { try { $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($s.Id)) { $base[$s.Id] } else { 0 }) } catch {} }
+    foreach ($s in Get-Stubs) { try { $k = "$($s.Id)/$($s.StartTime.Ticks)"; $cpu[$k] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($k)) { $base[$k] } else { 0 }) } catch {} }
     if (-not $jobStat -and $sw.Elapsed.TotalSeconds -gt $w0) { $jobStat = ((& $podman exec $name grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat 2>&1 | Out-String) -replace '\s+', ' ').Trim(); if (-not $jobStat) { $jobStat = '-' } }
     $sum = 0.0; foreach ($v in $cpu.Values) { $sum += $v }
     $series.Add([pscustomobject]@{ T = $sw.Elapsed.TotalSeconds; Sum = $sum })
