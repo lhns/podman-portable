@@ -868,7 +868,7 @@
   title: Isolation probes against Linux Podman
   track: ci
   kind: experiment
-  state: in-progress
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -876,13 +876,14 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   plain: A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed.
-  notes: 'Owner 2026-12-02: fix every gap. Branches isolation (both repos). docs/isolation.md lists what is measured, read from config, or untested.'
+  notes: 'Probe run 46951803105 (runsc gvisor-windows isolation 1f22605bc0, all modes and the Linux engine): no gaps; accepted only the symlink owners on the Linux engine. Baseline is Podman 6.2 from the engine image on Linux, 5.7 a reference column. docs/isolation.md has the before/after table.'
 - id: engine-api-reachable-from-containers
   title: Containers reached the engine API
   track: engine
@@ -983,9 +984,10 @@
   title: Containers cannot see each other
   track: engine
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   verdict_quote: ''
   headline: ''
@@ -993,18 +995,19 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   plain: A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux.
-  notes: Probed by ci-isolation-probes (branch isolation); fixed there if it differs from Linux.
+  notes: 'Probe run 46951803105: pid.cross and IPC rows hidden as on Linux on all targets.'
 - id: engine-network-separation
   title: Separate container networks
   track: engine
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   verdict_quote: ''
   headline: ''
@@ -1012,18 +1015,19 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   plain: Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux.
-  notes: Probed by ci-isolation-probes (branch isolation).
+  notes: 'Probe run 46951803105: net.cross.default, net.cross.isolate and cross-to-default blocked as in Podman 6.2 on Linux (netavark 2.1), which is the version the engine ships; Podman 5.7 forwarded between networks (run 46933029409), so the row is no longer an accepted difference. No engine change.'
 - id: engine-seccomp-and-capabilities
   title: Seccomp and capabilities as on Linux
   track: engine
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   verdict_quote: ''
   headline: ''
@@ -1031,18 +1035,19 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   plain: crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux.
-  notes: Probed by ci-isolation-probes (branch isolation).
+  notes: 'Probe run 46951803105: no gaps. Fixed on the way: keyctl errors (gvisor-windows sentry-keyctl-linux-errors), POSIX ACL reads give ENODATA, --uidmap through mount_setattr (sentry-mount-setattr), ip link add type dummy (sentry-dummy-link); setuid and raw sockets per ADR 0015.'
 - id: engine-share-escape
   title: No escape out of the shared folder
   track: engine
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   verdict_quote: ''
   headline: ''
@@ -1050,18 +1055,19 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   plain: A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it.
-  notes: Probed by ci-isolation-probes (branch isolation); a fix would land in gvisor-windows winhost.
+  notes: 'Probe run 46951803105: junctions and symlinks out of the share, .. traversal, cross-share hard links and reserved names give the same values as Podman on Linux on all targets.'
 - id: engine-ulimits-and-disk-full
   title: ulimits and a full disk
   track: engine
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/46951803105
   - docs/isolation.md
   verdict_quote: ''
   headline: ''
@@ -1069,8 +1075,8 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-02'
   folded: []
   overview: false
   plain: --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working.
-  notes: Probed by ci-isolation-probes (branch isolation).
+  notes: 'Probe run 46951803105: nofile and nproc limits and the disk-fill rows (ENOSPC, engine alive, recovery) match Podman on Linux.'

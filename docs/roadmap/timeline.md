@@ -64,7 +64,7 @@ gantt
     Engine up for 90 minutes :ci_wl_soak, 2026-12-02, 2026-12-02
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
-    Isolation probes against Linux Podman :active, ci_isolation_probes, 2026-12-02, 2026-12-02
+    Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
     Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-02
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-02
 ```
