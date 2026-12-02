@@ -15,11 +15,15 @@ flowchart TB
     ci_gaps["✔ CI gaps closed"]
     ci_clean_machine_hang_evidence["✔ Keep evidence of CI<br/>hangs"]
     ci_cleanup_repo["✔ Clean up the whole<br/>repo"]
+    ci_workload_agent_workspace[/"✔ agent-workspace on<br/>the docker shim"/]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
     ci_app_check ~~~ ci_clean_machine_hang_evidence
     ci_app_check ~~~ ci_cleanup_repo
+    ci_gaps ~~~ ci_workload_agent_workspace
+    ci_clean_machine_hang_evidence ~~~ ci_workload_agent_workspace
+    ci_cleanup_repo ~~~ ci_workload_agent_workspace
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -38,6 +42,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo unrated
     class ci_own_tech_tree decided
+    class ci_workload_agent_workspace mixed
 ```
 <!-- END GENERATED: track-ci -->
 
@@ -52,6 +57,7 @@ flowchart TB
 | `ci-gaps` | CI gaps closed | feature | windows-ci | done | unrated | 2026-11-30 | 2026-11-30 | ci-app-check |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46489872014 |
 | `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46664594797; https://github.com/lhns/podman-portable/actions/runs/46668482610 |
 | `ci-cleanup-repo` | Clean up the whole repo | tooling | windows-ci | done | unrated | 2026-12-01 | 2026-12-01 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46668482610; https://github.com/lhns/podman-portable/actions/runs/46668509636; https://github.com/lhns/podman-portable/actions/runs/46663067704 |
+| `ci-workload-agent-workspace` | agent-workspace on the docker shim | experiment | windows-ci | done | mixed | 2026-12-01 | 2026-12-02 | engine-compose-windows-bind-paths, engine-share-non-root, launcher-autostart-keeps-share |  |  |  | docs/agent-workspace.md; https://github.com/lhns/podman-portable/actions/runs/46777886209; https://github.com/lhns/podman-portable/actions/runs/46771464990 |
 
 ### Details per node
 
@@ -63,6 +69,7 @@ flowchart TB
 | `ci-gaps` | CI gaps closed |  |  | Every push runs native, rewrite and rewrite-fxsave; the app check sends a real SELECT 1 over the published port and checks that the data and the port survive an engine restart. | ci.yml modes default to all three (the dispatch input still narrows it); pin moved to gvisor-windows 672bf65 (ADR 0029/0030 fixes, nat Dump port fix, host-folder watch fix). app-check uses the postgres wire protocol from the existing socket code (PowerShell TcpClient, python3 on Linux), trust auth for the test container. The engine-restart part needs postgres to start, so it does not run on Linux until engine-linux-postgres is fixed. |  |  |  |  |
 | `ci-clean-machine-hang-evidence` | Keep evidence of CI hangs |  |  | When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s. | ci/collect-engine-logs.ps1 runs as the admin after the test and copies from the left-over profile (C:\Users\ci-std*), so it works when run-as-standard-user killed the script. clean-machine-test.ps1 sets RUNSC_HANG_DUMP=<logs>\runsc-hang-dump.txt:300 (a one-shot timer from runsc start, not hang detection; a passing engine there lives about 100 s). Run 46664594797 was a probe that failed on purpose: artifact logs-clean-machine held the engine logs and an 87 KB runsc-hang-dump.txt. Correction to gvisor-windows results 3e: line 155 (docker.exe run) is the launcher as docker shim, which runs the embedded podman.exe over the unix socket (runsc --unix-forward), not docker.exe over the named pipe; the launcher creates no pipe of its own. Cause of run 46514590915 still open (platform-docker-run-hang-clean-machine in gvisor-windows). |  |  |  |  |
 | `ci-cleanup-repo` | Clean up the whole repo |  |  | A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes. | Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. Done on branch cleanup: pipeExists looked at \.\pipe\ (a path on the current drive), so the second-engine guard never fired (TestPipeExists red on the old path in 46663067704); the EXTRA checks of acceptance.ps1, go vet and the runsc.exe build could not fail a job; the socket folder ACL now names the token SID instead of %USERNAME%; runsc kill and delete are bounded to 30 s; run-as-standard-user quotes with ArgumentList and lost -Environment; start, stop, uninstall and the test helpers are no longer duplicated. Gates: ci 46668482610 (three modes, Linux matrix, clean-machine) and release dry run 46668509636 (v0.4.1-ci) green. |  |  |  |  |
+| `ci-workload-agent-workspace` | agent-workspace on the docker shim | With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps. |  | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. | docker info -f {{.OSType}} exits 125 on Podman (no such field), so the launcher picks Linux by its fallback. AGENTS_DOCKER=remote-docker falls back in one line without a token; a real session needs a remote-docker account (not verified, and it does not use this engine). Launch time of run-agent --exec true (claude): about 5 s warm, 8 to 10 s when the call auto-starts the engine, in all three modes (results page). |  |  |  |  |
 
 ### Folded items per node
 
@@ -70,4 +77,6 @@ flowchart TB
   - Fedora VM falls back to software emulation (2026-11-28, commit dd78ffd)
   - Fix fedora summary step (2026-11-28, commit a6e674e)
   - README: tested Linux distributions (2026-11-28, commit e844d7d)
+- `ci-workload-agent-workspace`: agent-workspace on the docker shim
+  - Linux leg of the workload, claude only, allowed to fail (2026-12-02, commit ec4bd05)
 <!-- END GENERATED: table-ci -->

@@ -27,9 +27,9 @@ func TestEngineSpec(t *testing.T) {
 			t.Errorf("spec lacks %s", want)
 		}
 	}
-	// cache=watched is on the store bind only, not on the shared folder.
+	// cache=watched is on the store bind only, not on the shared folder; the share's default modes are rwx for all.
 	store := `"options":["rbind","rw","case-sensitive","cache=watched"],"source":"C:\\d\\storage"`
-	share := `"options":["rbind","rw","case-sensitive"],"source":"D:\\work"`
+	share := `"options":["rbind","rw","case-sensitive","dir-mode=0777","file-mode=0777"],"source":"D:\\work"`
 	if !strings.Contains(s, store) || !strings.Contains(s, share) || strings.Count(s, "cache=watched") != 1 {
 		t.Errorf("cache=watched must be on the store bind only: %s", s)
 	}

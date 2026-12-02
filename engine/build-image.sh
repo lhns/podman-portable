@@ -38,8 +38,10 @@ sudo sed 's/^driver = .*/driver = "vfs"/' "$here/storage.conf" | sudo tee /tmp/r
 sudo mkdir -p /tmp/root/etc/containers/registries.conf.d
 sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf.d/50-podman-portable.conf
 # Marker that makes Podman ask the gateway to expose published ports (libpod/networking_machine.go);
-# the windows-nat gateway answers at gateway.containers.internal (10.0.2.2:80).
-echo qemu | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null
+# the windows-nat gateway answers at gateway.containers.internal (10.0.2.2:80). The type hyperv also makes the API server
+# translate Windows bind sources (C:\a\b, /c/a/b) to /mnt/c/a/b (pkg/specgen/winpath_linux.go), as for docker compose,
+# which sends them untranslated (ADR 0010).
+echo hyperv | sudo tee /tmp/root/etc/containers/podman-machine >/dev/null
 echo "10.0.2.2 gateway.containers.internal host.containers.internal" | sudo tee -a /tmp/root/etc/hosts >/dev/null
 echo "nameserver 10.0.2.3" | sudo tee /tmp/root/etc/resolv.conf >/dev/null
 # Guards: the helpers start inside the root (with /proc and /dev of the runner), and every library of every ELF file is in it.

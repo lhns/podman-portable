@@ -1,0 +1,78 @@
+# Workload: agent-workspace on the docker shim
+
+**Verdict:** With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps.
+
+In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and in the locally built images native binaries fail to execute with ENOMEM (claude, cline, hermes' Python; cause not isolated).
+
+CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `ci/workloads/agent-workspace/`. agent-workspace at 7d66d0b, as a fresh standard user, `C:\aw` as the share, the checkout at `C:\aw\agent-workspace` and also the workspace (as in agent-workspace's own Windows CI). No API keys.
+
+| run | head | what it shows |
+|---|---|---|
+| [46765548998](https://github.com/lhns/podman-portable/actions/runs/46765548998) | 1ea5e43 (main's engine) | every compose bind fails (`statfs /C:\aw\...`), auto-start loses the share |
+| [46765616168](https://github.com/lhns/podman-portable/actions/runs/46765616168) | 1ea5e43 | ci.yml, native: acceptance EXTRA `compose-bind-windows-path` and `autostart-keeps-share` FAIL, all else green |
+| [46768117044](https://github.com/lhns/podman-portable/actions/runs/46768117044) | 3ed76bf (marker, share kept) | compose binds pass; uid 1000 cannot write the share (`Permission denied` on `shared/.launch`) |
+| [46768740146](https://github.com/lhns/podman-portable/actions/runs/46768740146) | 3ed76bf | ci.yml, three modes: green |
+| [46771464990](https://github.com/lhns/podman-portable/actions/runs/46771464990) | ec4bd05 (share modes) | the harness results below; hermes cancelled by the next push after about 45 min |
+| [46771662469](https://github.com/lhns/podman-portable/actions/runs/46771662469) | ec4bd05 | ci.yml, three modes, with `share-non-root`: green |
+| [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
+| [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes to the end (79 min, every step fails building the image) |
+| [46790276190](https://github.com/lhns/podman-portable/actions/runs/46790276190) | 5cc93c5 | the dispatch form: `exe_run=46783387330`, no harnesses, no modes: build skipped, probe green |
+
+## Fixes on this branch (ADR 0010)
+
+1. **Compose bind paths.** docker-compose.exe sends `C:\aw\agent-workspace\agents` to the Docker API untranslated; the engine answered `statfs /C:\aw\...: no such file or directory` (long syntax) or `incorrect volume format` (short syntax). The engine image's machine marker is now `hyperv` instead of `qemu`, so Podman's API server maps Windows paths to `/mnt/c/...` (port forwarding stays on). All five spellings pass (long absolute, long relative, `create_host_path: false`, short relative, short absolute).
+2. **Share writable by non-root users.** The host-folder backend showed Windows-made files as root's, 0644/0755; agent-workspace's agent (uid 1000) got `Permission denied`. The share is now mounted with `dir-mode=0777,file-mode=0777` (Docker Desktop's view); a mode the guest sets is kept (`umask 077; touch` gives 600).
+3. **Auto-start keeps the share.** A `docker` call that starts a stopped engine started it without the share (`statfs /mnt/c/aw/cb/d`); `start` now records its share and the auto-start uses it.
+
+Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non-root`, `autostart-keeps-share`) and in the workload's probe job.
+
+## What works
+
+- **Platform:** `docker info -f "{{.OSType}}"` exits 125 (`can't evaluate field OSType in type system.infoReport`; Podman's info has no such field) and prints nothing on stdout; run.bat treats anything but `windows` as Linux, so Linux is picked by its fallback. `{{.Host.OS}}` gives `linux`. `{{json .SecurityOptions}}` fails the same way (run.sh's rootless check finds nothing).
+- **Launcher core and harness containers** (`docker compose run` of `base` and the harness), the workspace at its host path (`/c/aw/agent-workspace`), uid 1000 writing into it (`ls -ln`: the checkout shows as `0 0 drwxrwxrwx`), files both ways, `git status` (`HEAD detached at 7d66d0b, nothing to commit`), agent-workspace's `start.test.sh` and `launch.test.sh`, the remote-docker client in the image.
+- **pi**: agent-workspace's smoke test passes (version, self-update off, state and cache writable, the TUI stays up 25 s in a pty).
+- **AGENTS_DOCKER=remote-docker**: without a token it prints one line (`agent-workspace docker: not enrolled; continuing without Docker. ...`) and runs the command (`Docker version 29.9.2, build remote-docker 0.16.5`, empty `DOCKER_HOST`). A real session needs a remote-docker account and token, which CI does not have: not verified. It does not use podman-portable's engine at all.
+
+## What fails, and whose it is
+
+| finding | evidence | owner |
+|---|---|---|
+| **Every published harness image fails to unpack**: `lchown /home/agent/.npm-global/bin/<harness>: no such file or directory` (claude, cline, opencode, pi), for hermes `lchown .../uv/sdists-v10/.../hermes_agent-0.0.0-0.editable-py3-none-any`; the base image unpacks. The launcher then builds the image locally. Probe: `chown -h` of a dangling symlink fails with ENOENT on a volume (the storage folder) and is silently dropped on the share. | probe `lchown-symlink-*`, harness logs | gvisor-windows (host-folder lchown follows the link) |
+| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container; hermes' build fails when uv runs the Python it downloaded (`Failed to query Python interpreter ... python3.14: Cannot allocate memory (os error 12)`), so every hermes step fails after a 5-minute build. claude fails the same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows; the common factor is not isolated (two of the binaries are large, 377 and 161 MB) |
+| **Piped stdin does not end a `docker compose run`**: `echo hello \| docker compose run -T` prints `hello` and keeps running; `echo hello \| docker run -i` (podman client, unix socket) ends. agent-workspace's "piped stdin reaches the harness" hangs the same way. | probe `stdin-eof-*` | suspected: half-close not relayed by runsc's `--pipe-forward` (compose uses the named pipe); not isolated |
+| **A bind outside the share** fails with `statfs /mnt/c/Users/.../aw-outside: no such file or directory` (compose and docker run): the engine sees only the share. | probe | by design (gvisor-windows ADR 0018); the error does not name the share |
+| **run.bat prints "Access is denied." on most launches, and `shared\.last-harness` stays at an earlier run's** (its timestamp lags the last launch; the launch dir is still removed). Inferred: its `move` onto `.last-harness` fails because the launcher core read that file less than a second before (gvisor-windows ADR 0032, parked handles). | harness and time `leftovers-*` | ADR 0032's accepted cost; agent-workspace can retry |
+| **Linux leg** (claude): the uid-remapped launcher core cannot create files in the bind mount (`last-harness: Invalid argument`), so nothing launches. | job `linux` | podman-portable Linux engine, likely the single mapped uid (`engine-linux-postgres`) |
+
+## Replace by rename while a container reads (gvisor-windows ADR 0032)
+
+From Windows, `MoveFileExW(tmp, f.txt, MOVEFILE_REPLACE_EXISTING)` (an editor's safe save), 20 saves 250 ms apart, each retried every 50 ms for up to 5 s, while a container `cat`s the file in a loop (run 46777886209; 46768117044, 46771464990 and 46783387330 agree):
+
+| reader | saves failing the first try | time until the save succeeds |
+|---|---|---|
+| none | 0 of 20 | - |
+| every 0.5 s | 20 of 20 | never within 5 s (ERROR_ACCESS_DENIED, 5) |
+| every 2 s | 5 or 6 of 20 | at most 1.0 to 1.3 s per run (averages 0.8 to 1.2 s) |
+| reader stopped | the first try right after `rm -f` fails | 0.5 to 0.9 s (five runs) |
+
+After a successful save the container reads the new content. So a file a container reads at least once a second cannot be replaced by rename at all; with slower reads about a quarter of the saves wait up to 1.3 s.
+
+## Launch time
+
+`run-agent.bat --harness claude --exec true` (the launcher core container, then the harness container), seconds, run 46777886209 (46771464990 and 46783387330 agree within 1 s, apart from one 12.7 s warm run):
+
+| mode | first (pulls base, builds claude) | warm (3 runs) | after `stop` (auto-start) | warm again |
+|---|---|---|---|---|
+| native | 107 | 4.8, 5.4, 4.7 | 10.2 | 8.2 |
+| rewrite | 89 | 4.8, 4.5, 4.5 | 8.1 | 4.3 |
+| rewrite-fxsave | 107 | 6.0, 5.7, 6.0 | 9.6 | 5.5 |
+
+`docker compose run --rm --entrypoint true base` alone takes 1.3 to 1.6 s; `docker run --rm alpine true` 3.2 to 7.2 s. The first launch includes a local build of the claude image because the published one does not unpack (above).
+
+## What agent-workspace would need (not changed here)
+
+- Nothing for the platform: Linux is picked by the fallback. A check of `{{.Host.OS}}` (Podman) besides `{{.OSType}}` (Docker) would make it explicit.
+- The checkout and the workspace must both be under podman-portable's `--share`; its README could say so (one share, e.g. `podman-portable start --share C:\code` with the checkout and projects under it).
+- `run.bat`: retry the `move /y ... shared\.last-harness` (or delete, then move) for a second, as Windows editors do; the parked handle closes within about 1 s.
+- Piped stdin: until the EOF gap is fixed, `run-agent` with piped stdin does not end.
+- Images: none, once gvisor-windows unpacks symlinks and executes large binaries; until then claude, cline and opencode cannot run.

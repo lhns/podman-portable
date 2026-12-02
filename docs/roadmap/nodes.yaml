@@ -337,3 +337,198 @@
   - https://github.com/lhns/podman-portable/actions/runs/46663067704
   plain: 'A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.'
   notes: 'Plan from Fable, 2026-12-01: an Opus reviewer lists findings, the coordinator sorts them, a Sonnet worker applies them on branch cleanup with a failing CI test first for each bug fix; gates ci (three modes, Linux matrix, clean-machine) and a release dry run. Lands before the final Stage 2 run and the next release. Done on branch cleanup: pipeExists looked at \.\pipe\ (a path on the current drive), so the second-engine guard never fired (TestPipeExists red on the old path in 46663067704); the EXTRA checks of acceptance.ps1, go vet and the runsc.exe build could not fail a job; the socket folder ACL now names the token SID instead of %USERNAME%; runsc kill and delete are bounded to 30 s; run-as-standard-user quotes with ArgumentList and lost -Environment; start, stop, uninstall and the test helpers are no longer duplicated. Gates: ci 46668482610 (three modes, Linux matrix, clean-machine) and release dry run 46668509636 (v0.4.1-ci) green.'
+- id: ci-workload-agent-workspace
+  title: agent-workspace on the docker shim
+  track: ci
+  kind: experiment
+  state: done
+  outcome: mixed
+  verdict_quote: "With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps."
+  headline: ''
+  depends_on: [engine-compose-windows-bind-paths, engine-share-non-root, launcher-autostart-keeps-share]
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: '2026-12-02'
+  folded:
+  - Linux leg of the workload, claude only, allowed to fail (2026-12-02, commit ec4bd05)
+  overview: true
+  evidence:
+  - docs/agent-workspace.md
+  - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  - https://github.com/lhns/podman-portable/actions/runs/46771464990
+  plain: lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps.
+  notes: 'docker info -f {{.OSType}} exits 125 on Podman (no such field), so the launcher picks Linux by its fallback. AGENTS_DOCKER=remote-docker falls back in one line without a token; a real session needs a remote-docker account (not verified, and it does not use this engine). Launch time of run-agent --exec true (claude): about 5 s warm, 8 to 10 s when the call auto-starts the engine, in all three modes (results page).'
+- id: engine-compose-windows-bind-paths
+  title: Compose binds of Windows paths
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0010-engine-translates-windows-bind-paths.md
+  - https://github.com/lhns/podman-portable/actions/runs/46765616168
+  - https://github.com/lhns/podman-portable/actions/runs/46768740146
+  plain: docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
+  notes: Red in ci 46765616168 (acceptance EXTRA compose-bind-windows-path), green in 46768740146. Ports keep working (hyperv is gvproxy-based like qemu).
+- id: engine-share-non-root
+  title: Share writable for non-root users
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0010-engine-translates-windows-bind-paths.md
+  - https://github.com/lhns/podman-portable/actions/runs/46768117044
+  - https://github.com/lhns/podman-portable/actions/runs/46771662469
+  plain: Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
+  notes: Red in workload run 46768117044 (Permission denied on shared/.launch for agent-workspace's uid 1000); acceptance EXTRA share-non-root green in ci 46771662469.
+- id: launcher-autostart-keeps-share
+  title: Auto-start keeps the share
+  track: launcher
+  kind: defect
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-01'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0010-engine-translates-windows-bind-paths.md
+  - https://github.com/lhns/podman-portable/actions/runs/46765616168
+  - https://github.com/lhns/podman-portable/actions/runs/46768740146
+  plain: A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
+  notes: Red in ci 46765616168 (acceptance EXTRA autostart-keeps-share), green in 46768740146; unit test TestAutoStartOptionsFollowLastStart.
+- id: engine-bind-outside-share
+  title: Binds outside the share fail
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence: [docs/agent-workspace.md]
+  plain: 'A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible.'
+  notes: By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays.
+- id: engine-replace-by-rename-cost
+  title: Safe saves while a container reads
+  track: engine
+  kind: experiment
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/agent-workspace.md
+  - https://github.com/lhns/podman-portable/actions/runs/46777886209
+  plain: A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
+  notes: 'The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace''s run.bat likely hits it too: "Access is denied." on most launches and a stale shared\.last-harness (inferred: its move onto that file).'
+- id: engine-harness-image-unpack
+  title: Images with dangling symlinks fail
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
+  plain: 'Pulling agent-workspace''s harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share).'
+  notes: Owner gvisor-windows (host-folder lchown follows the link). Untried lever - the emulate-symlinks option of the host-folder backend on the storage bind (changes the storage format, so it needs a full ci gate). Done when a pinned gvisor-windows unpacks the published agent-workspace harness images.
+- id: engine-native-exec-enomem
+  title: Native binaries fail with ENOMEM
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
+  plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the common cause is not isolated.
+  notes: Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image.
+- id: engine-compose-stdin-eof
+  title: Compose run ignores stdin EOF
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
+  plain: '"echo hello | docker compose run -T" prints hello and never ends, while "echo hello | docker run -i" (the podman client) ends at EOF.'
+  notes: Suspected cause, not isolated - the half-close of docker-compose's named-pipe connection is not relayed by runsc --pipe-forward to the guest TCP connection. Done when the probe's stdin-eof-compose-run exits 0.
+- id: engine-linux-bind-non-root
+  title: Linux non-root users cannot write binds
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-02'
+  end: ''
+  folded: []
+  overview: false
+  evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
+  plain: On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches.
+  notes: Likely the same cause as engine-linux-postgres (the rootless engine maps a single uid); not verified.

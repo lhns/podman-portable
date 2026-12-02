@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-01. Open bars end on that date.
+Generated on 2026-12-02. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -18,11 +18,20 @@ gantt
     Engine pipe name per user :launcher_pipe_name_per_user, 2026-11-28, 2026-11-28
     Smaller first-run unpack :launcher_first_run_unpack, 2026-11-28, 2026-11-29
     Easy upgrades :launcher_easy_upgrades, 2026-11-29, 2026-11-29
+    Auto-start keeps the share :launcher_autostart_keeps_share, 2026-12-01, 2026-12-02
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
-    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-01
-    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-01
+    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-02
+    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-02
+    Compose binds of Windows paths :engine_compose_windows_bind_paths, 2026-12-01, 2026-12-02
+    Share writable for non-root users :engine_share_non_root, 2026-12-01, 2026-12-02
+    Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-02
+    Safe saves while a container reads :engine_replace_by_rename_cost, 2026-12-02, 2026-12-02
+    Images with dangling symlinks fail :engine_harness_image_unpack, 2026-12-02, 2026-12-02
+    Native binaries fail with ENOMEM :engine_native_exec_enomem, 2026-12-02, 2026-12-02
+    Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-02
+    Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     section ci - ci
@@ -32,5 +41,6 @@ gantt
     CI gaps closed :ci_gaps, 2026-11-30, 2026-11-30
     Keep evidence of CI hangs :ci_clean_machine_hang_evidence, 2026-12-01, 2026-12-01
     Clean up the whole repo :ci_cleanup_repo, 2026-12-01, 2026-12-01
+    agent-workspace on the docker shim :ci_workload_agent_workspace, 2026-12-01, 2026-12-02
 ```
 <!-- END GENERATED: timeline -->
