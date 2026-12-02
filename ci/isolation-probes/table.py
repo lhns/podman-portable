@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Isolation table: python3 table.py <dir with results.txt files below it>.
+Rows are probe ids, columns the targets; a gated row (not info.*) whose value differs from linux-podman is a gap.
+Prints markdown; exits 1 on a gap, a harness-error or a missing value."""
+import os, sys
+COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave']
+FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill jobs run these only
+
+data, details = {}, {}
+for root, _, files in os.walk(sys.argv[1]):
+    if 'results.txt' not in files:
+        continue
+    target = None
+    for line in open(os.path.join(root, 'results.txt'), encoding='utf-8', errors='replace'):
+        p = line.rstrip('\n').split(' ', 2)
+        if p[0] == 'TARGET':
+            target = p[1]
+        elif p[0] == 'PROBE' and target and len(p) == 3:
+            data.setdefault(p[1], {})[target] = p[2]
+        elif p[0] == 'DETAIL' and target and len(p) == 3:
+            details.setdefault(p[1], {}).setdefault(target, []).append(p[2])
+
+def group(i):
+    s = i.split('.')
+    return s[1] if s[0] == 'info' and len(s) > 1 else s[0]
+
+ids = sorted(data, key=lambda i: (group(i), i.startswith('info.'), i))
+gaps, problems = [], []
+lines = ['| probe | ' + ' | '.join(COLS) + ' | gap |', '|' + '---|' * (len(COLS) + 2)]
+last = None
+for i in ids:
+    if group(i) != last:
+        last = group(i)
+        lines.append(f'| **{last}** |' + ' |' * (len(COLS) + 1))
+    gated = not i.startswith('info.')
+    exp = FILL_COLS if group(i) == 'fill' else COLS
+    row, base, diff = data[i], data[i].get('linux-podman'), []
+    cells = []
+    for c in COLS:
+        v = row.get(c)
+        if v is None:
+            if c in exp:
+                problems.append(f'{i}: no value for {c}')
+                v = 'MISSING'
+            else:
+                v = ''
+        elif v == 'harness-error':
+            problems.append(f'{i}: harness-error on {c}')
+        elif gated and c != 'linux-podman' and v != 'n/a' and base not in (None, 'n/a') and v != base:
+            diff.append(c)
+            v = f'**{v}**'
+        cells.append(v.replace('|', '\|'))
+    if diff:
+        gaps.append(f'{i}: linux-podman={base} vs ' + ', '.join(f'{c}={row[c]}' for c in diff))
+    lines.append(f'| {i} | ' + ' | '.join(cells) + f' | {"GAP" if diff else ""} |')
+print('\n'.join(lines))
+print('\n### Gaps (ours differs from linux-podman)\n')
+print('\n'.join(f'- {g}' for g in gaps) or 'none')
+print('\n### Problems (harness errors, missing values)\n')
+print('\n'.join(f'- {p}' for p in problems) or 'none')
+sys.exit(1 if gaps or problems else 0)

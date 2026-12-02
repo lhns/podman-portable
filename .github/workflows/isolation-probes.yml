@@ -1,0 +1,377 @@
+# Container isolation of our engine measured against rootful Podman on real Linux (not a release gate, dispatch only).
+# One driver, ci/isolation-probes/probes.ps1, runs on five targets; the table job lines the results up and fails on any row where
+# a target differs from linux-podman. Gaps are expected; the run is useful when every cell has an observed value.
+name: isolation-probes
+on:
+  workflow_dispatch:
+    inputs:
+      modes: {description: 'comma list of Windows modes: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
+      exe_run: {description: 'take the Windows exe and Linux launcher from this earlier ci or workloads run instead of building (run ID); ignored when runsc_ref is set', default: ''}
+      runsc_ref: {description: 'gvisor-windows ref to build runsc from (empty: GVISOR_WINDOWS_REF); forces a build', default: ''}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      exe_run: ${{ steps.p.outputs.exe_run }}
+      ref: ${{ steps.p.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          MODES: ${{ inputs.modes }}
+          EXE_RUN: ${{ inputs.exe_run }}
+          RUNSC_REF: ${{ inputs.runsc_ref }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          modes = [x.strip() for x in (os.environ['MODES'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
+          bad = [m for m in modes if m not in ('native', 'rewrite', 'rewrite-fxsave')]
+          if bad: raise SystemExit(f'unknown modes {bad}')
+          ref = os.environ['RUNSC_REF'].strip() or open('GVISOR_WINDOWS_REF').read().strip()
+          exe_run = '' if os.environ['RUNSC_REF'].strip() else os.environ['EXE_RUN'].strip()
+          print('matrix=' + json.dumps([{'mode': m} for m in modes]))
+          print('exe_run=' + exe_run)
+          print('ref=' + ref)
+          PY
+          cat "$GITHUB_OUTPUT"
+  # ---- Windows exe, as workloads.yml builds it (skipped when exe_run names an earlier run)
+  runsc:
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ needs.plan.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc.exe
+        shell: pwsh
+        working-directory: gvisor-windows
+        env: {CGO_ENABLED: "0", GOOS: windows}
+        run: |
+          New-Item -ItemType Directory -Force ..\out | Out-Null
+          go build -o ..\out\runsc.exe ./runsc
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
+  image:
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+      - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
+  pack:
+    needs: [runsc, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc, path: runsc}
+      - run: |
+          bash ci/fetch-clients.sh windows clients
+          bash ci/pack.sh runsc/runsc.exe podman.erofs pack clients
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-payload, path: pack/payload, compression-level: 0, retention-days: 1}
+  launcher:
+    needs: pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-payload, path: cmd/podman-portable/assets}
+      - name: Build with the payload embedded (single exe)
+        shell: pwsh
+        working-directory: cmd/podman-portable
+        run: |
+          $v = "dev-$("$env:GITHUB_SHA".Substring(0, 8))"
+          New-Item -ItemType Directory -Force ..\..\out | Out-Null
+          go build -ldflags "-X main.version=$v" -o "..\..\out\podman-portable-$v-windows-amd64.exe" .
+      - uses: actions/upload-artifact@v4
+        with: {name: "podman-portable-windows-amd64.exe", path: out, compression-level: 0, retention-days: 7}
+  # ---- Linux launcher, as workloads-agent-workspace.yml builds it
+  runsc-linux:
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ needs.plan.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - run: |
+          set -euo pipefail
+          SIDECARS=$(tr -d '[:space:]' < GVISOR_SIDECARS_RELEASE)
+          mkdir -p out/gvisor-bin x
+          (cd gvisor-windows && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/runsc ./runsc && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/gvisor-bin/gvisor_sentry ./runsc/cmd/sentry)
+          url=https://storage.googleapis.com/gvisor/releases/release/$SIDECARS/x86_64
+          (cd x && curl -fsSLO "$url/gvisor.tar.bz2" -O "$url/gvisor.tar.bz2.sha512" && sha512sum -c gvisor.tar.bz2.sha512 && tar -xjf gvisor.tar.bz2)
+          for f in gvisor-sentry-prewarmer gvisor-proc-umounter runsc-fd-parking; do
+            p=$(find x -type f -name "$f" | head -1)
+            if [ -n "$p" ]; then cp "$p" out/gvisor-bin/; else [ "$f" = runsc-fd-parking ] || exit 1; fi
+          done
+          chmod +x out/runsc out/gvisor-bin/*
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc-linux, path: out, compression-level: 1, retention-days: 1}
+  launcher-linux:
+    needs: [runsc-linux, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: podman-image-v3-${{ hashFiles('engine/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc-linux, path: runsc}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - run: |
+          bash ci/fetch-clients.sh linux clients
+          bash ci/pack-linux.sh runsc rootfs.tar pack clients
+          mkdir -p cmd/podman-portable/assets out && cp -r pack/payload/. cmd/podman-portable/assets/
+          v=dev-${GITHUB_SHA::8}
+          cd cmd/podman-portable && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -p 1 -ldflags "-X main.version=$v" -o ../../out/podman-portable-$v-linux-amd64 .
+      - uses: actions/upload-artifact@v4
+        with: {name: "podman-portable-linux-amd64", path: out, compression-level: 0, retention-days: 7}
+  # ---- targets
+  windows:
+    name: windows (${{ matrix.mode }})
+    needs: [plan, launcher]
+    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wl\dl'
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Exe and fixtures (as admin)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\wl\bin | Out-Null
+          Copy-Item (Get-ChildItem C:\wl\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wl\bin\podman-portable.exe
+          & ci/isolation-probes/prepare-windows.ps1 -Root C:\iso -Outside C:\isoout
+      - name: Probes as a standard user
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Target','windows-${{ matrix.mode }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Share','C:\iso\share','-Outside','C:\isoout','-Out','C:\isores' `
+            -GrantPath C:\wl\bin,$PWD -WritablePath C:\iso,C:\isoout,C:\isores -TimeoutSeconds 6300
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\isores\engine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "iso-windows-${{ matrix.mode }}", path: 'C:\isores', retention-days: 14}
+
+  linux-engine:
+    needs: [plan, launcher-linux]
+    if: always() && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*linux-amd64'
+          path: dl
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Probes as a fresh user
+        continue-on-error: true
+        run: |
+          sudo install -d -m755 /opt/iso
+          sudo install -m755 "$(find dl -type f -name 'podman-portable-*linux-amd64' | head -1)" /opt/iso/podman-portable
+          sudo cp -r ci/isolation-probes /opt/iso/probes && sudo chmod -R a+rX /opt/iso
+          sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
+            POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Target linux-engine -Exe /opt/iso/podman-portable \
+            -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
+      - name: Engine logs
+        if: always()
+        run: |
+          sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs /tmp/isores/engine-logs || true
+          sudo chmod -R a+rX /tmp/isores || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-linux-engine, path: /tmp/isores, retention-days: 14}
+
+  linux-podman:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probes against rootful podman
+        continue-on-error: true
+        run: |
+          sudo install -d -m777 /tmp/iso /tmp/isoout /tmp/isores
+          pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Target linux-podman -Podman podman -Sudo -Share /tmp/iso/share -Outside /tmp/isoout -Out /tmp/isores
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-linux-podman, path: /tmp/isores, retention-days: 14}
+
+  # ---- disk fill, separate jobs on a 4 GB volume so a full disk cannot mask other rows
+  fill-linux-podman:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill a small volume under rootful podman
+        continue-on-error: true
+        run: |
+          sudo truncate -s 4G /mnt/small.img && sudo mkfs.ext4 -q -m 0 /mnt/small.img
+          sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
+          sudo install -d -m777 /mnt/small/share /tmp/isores
+          pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Group fill -Target linux-podman -Podman podman -Sudo \
+            -PodmanExtra '--root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-fill-linux-podman, path: /tmp/isores, retention-days: 14}
+  fill-linux-engine:
+    needs: [plan, launcher-linux]
+    if: always() && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*linux-amd64'
+          path: dl
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Fill a small volume under our engine
+        continue-on-error: true
+        run: |
+          sudo install -d -m755 /opt/iso
+          sudo install -m755 "$(find dl -type f -name 'podman-portable-*linux-amd64' | head -1)" /opt/iso/podman-portable
+          sudo cp -r ci/isolation-probes /opt/iso/probes && sudo chmod -R a+rX /opt/iso
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo truncate -s 4G /mnt/small.img && sudo mkfs.ext4 -q -m 0 /mnt/small.img
+          sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
+          sudo install -d -o ci -g ci /mnt/small/share /mnt/small/xdg
+          sudo install -d -m777 /tmp/isores
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
+            POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 XDG_DATA_HOME=/mnt/small/xdg \
+            "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Group fill -Target linux-engine -Exe /opt/iso/podman-portable \
+            -Share /mnt/small/share -Out /tmp/isores
+      - name: Engine logs
+        if: always()
+        run: |
+          sudo cp -r /mnt/small/xdg/podman-portable/instances/default/logs /tmp/isores/engine-logs || true
+          sudo chmod -R a+rX /tmp/isores || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-fill-linux-engine, path: /tmp/isores, retention-days: 14}
+  fill-windows:
+    name: fill-windows (native)
+    needs: [plan, launcher]
+    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wl\dl'
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Exe and a 4 GB NTFS volume (as admin)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\wl\bin, C:\isores | Out-Null
+          Copy-Item (Get-ChildItem C:\wl\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wl\bin\podman-portable.exe
+          @'
+          create vdisk file=C:\small.vhdx maximum=4096 type=fixed
+          select vdisk file=C:\small.vhdx
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick label=small
+          assign letter=S
+          '@ | ForEach-Object { $_ -replace '(?m)^\s+', '' } | Set-Content C:\small.txt -Encoding ascii
+          diskpart /s C:\small.txt
+          if (-not (Test-Path S:\)) { throw 'S: was not created' }
+          New-Item -ItemType Directory -Force S:\lad, S:\share | Out-Null
+          icacls S:\ /grant 'Users:(OI)(CI)M' | Out-Null
+          Get-Volume S | Format-List DriveLetter, Size, SizeRemaining
+      - name: Fill as a standard user
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Group','fill','-Target','windows-native','-Mode','native','-Exe','C:\wl\bin\podman-portable.exe','-Share','S:\share','-LocalAppData','S:\lad','-Out','C:\isores' `
+            -GrantPath C:\wl\bin,$PWD -WritablePath C:\isores -TimeoutSeconds 6300
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: |
+          ci/collect-engine-logs.ps1 -Out C:\isores\engine
+          if (Test-Path S:\lad) { Get-ChildItem S:\lad\podman-portable\instances\default\logs -ErrorAction SilentlyContinue | Copy-Item -Destination C:\isores -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iso-fill-windows-native, path: 'C:\isores', retention-days: 14}
+
+  table:
+    needs: [windows, linux-engine, linux-podman, fill-linux-podman, fill-linux-engine, fill-windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'iso-*', path: iso}
+      - name: Table (fails on a gap or a missing value)
+        run: |
+          rc=0
+          python3 ci/isolation-probes/table.py iso > table.md || rc=$?
+          cat table.md
+          cat table.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: isotable, path: table.md, retention-days: 14}
