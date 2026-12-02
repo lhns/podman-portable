@@ -160,7 +160,7 @@ flowchart TB
 | Container logs lost on Linux | ⚠ open | On the Linux engine `podman logs` prints nothing because the log driver is journald and there is no journal. |
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
 | Images with dangling symlinks fail | ⚠ open | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
-| Large executables fail to start | ⚠ open | The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary. |
+| Large executables fail to start | ⚠ open | The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the size is a suspected cause, not isolated. |
 | Compose run ignores stdin EOF | ⚠ open | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
 | Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |

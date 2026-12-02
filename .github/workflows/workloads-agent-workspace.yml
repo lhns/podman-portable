@@ -2,7 +2,6 @@
 # Dispatch only: a workload check, not a gate of main. Scripts: ci/workloads/agent-workspace. Results: docs/agent-workspace.md.
 name: workloads-agent-workspace
 on:
-  push: {branches: [workloads-agent-workspace]}  # TEMP: iteration only, removed before merge
   workflow_dispatch:
     inputs:
       exe_run: {description: 'reuse the Windows exe of this run id (skips the build)', default: ''}

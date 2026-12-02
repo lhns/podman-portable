@@ -459,7 +459,7 @@
   - docs/agent-workspace.md
   - https://github.com/lhns/podman-portable/actions/runs/46777886209
   plain: A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
-  notes: The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace's run.bat hits it too - its move onto shared\.last-harness fails ("Access is denied.") on every launch after the first.
+  notes: 'The cost accepted in gvisor-windows ADR 0032 (parked host handles), measured with MoveFileExW(REPLACE_EXISTING). agent-workspace''s run.bat likely hits it too: "Access is denied." on most launches and a stale shared\.last-harness (inferred: its move onto that file).'
 - id: engine-harness-image-unpack
   title: Images with dangling symlinks fail
   track: engine
@@ -494,7 +494,7 @@
   folded: []
   overview: false
   evidence: [docs/agent-workspace.md, 'https://github.com/lhns/podman-portable/actions/runs/46777886209']
-  plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary.
+  plain: The native claude (a 377 MB ELF) and cline (161 MB) binaries fail to execute with ENOMEM in a container, and opencode's install finds no working binary; the size is a suspected cause, not isolated.
   notes: Owner gvisor-windows. claude --version exits 126 in native, rewrite and rewrite-fxsave alike (run 46783387330). Done when claude --version runs in agent-workspace's image.
 - id: engine-compose-stdin-eof
   title: Compose run ignores stdin EOF

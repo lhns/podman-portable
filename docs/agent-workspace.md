@@ -2,7 +2,7 @@
 
 **Verdict:** With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline and opencode do not start, because of two gvisor-windows gaps.
 
-In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and the locally built native harness binaries fail with ENOMEM.
+In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and the locally built native harness binaries of claude and cline fail with ENOMEM (cause not isolated).
 
 CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `ci/workloads/agent-workspace/`. agent-workspace at 7d66d0b, as a fresh standard user, `C:\aw` as the share, the checkout at `C:\aw\agent-workspace` and also the workspace (as in agent-workspace's own Windows CI). No API keys.
 
@@ -12,7 +12,7 @@ CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `
 | [46765616168](https://github.com/lhns/podman-portable/actions/runs/46765616168) | 1ea5e43 | ci.yml, native: acceptance EXTRA `compose-bind-windows-path` and `autostart-keeps-share` FAIL, all else green |
 | [46768117044](https://github.com/lhns/podman-portable/actions/runs/46768117044) | 3ed76bf (marker, share kept) | compose binds pass; uid 1000 cannot write the share (`Permission denied` on `shared/.launch`) |
 | [46768740146](https://github.com/lhns/podman-portable/actions/runs/46768740146) | 3ed76bf | ci.yml, three modes: green |
-| [46771464990](https://github.com/lhns/podman-portable/actions/runs/46771464990) | ec4bd05 (share modes) | the harness results below; hermes cancelled after 60 min |
+| [46771464990](https://github.com/lhns/podman-portable/actions/runs/46771464990) | ec4bd05 (share modes) | the harness results below; hermes cancelled by the next push after about 45 min |
 | [46771662469](https://github.com/lhns/podman-portable/actions/runs/46771662469) | ec4bd05 | ci.yml, three modes, with `share-non-root`: green |
 | [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
 | [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes |
@@ -37,10 +37,10 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 | finding | evidence | owner |
 |---|---|---|
 | **Every published harness image fails to unpack**: `lchown /home/agent/.npm-global/bin/<harness>: no such file or directory` (claude, cline, opencode, pi; the base image unpacks). The launcher then builds the image locally. Probe: `chown -h` of a dangling symlink fails with ENOENT on a volume (the storage folder) and is silently dropped on the share. | probe `lchown-symlink-*`, harness logs | gvisor-windows (host-folder lchown follows the link) |
-| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container. The same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows (exec of large executables) |
+| **Native harness binaries do not start**: `claude --version` exits 126 (`Cannot allocate memory`; a 377 MB ELF), cline's `spawnSync .../bin/.cline ENOMEM` (a 161 MB file); opencode's postinstall finds no working binary package, also in a plain container. The same in native, rewrite and rewrite-fxsave (run 46783387330). pi (plain JavaScript) works. | harness `binary-*`, `opencode-diag` | gvisor-windows; suspected: exec of large executables (a size correlation over two binaries, not isolated) |
 | **Piped stdin does not end a `docker compose run`**: `echo hello \| docker compose run -T` prints `hello` and keeps running; `echo hello \| docker run -i` (podman client, unix socket) ends. agent-workspace's "piped stdin reaches the harness" hangs the same way. | probe `stdin-eof-*` | suspected: half-close not relayed by runsc's `--pipe-forward` (compose uses the named pipe); not isolated |
 | **A bind outside the share** fails with `statfs /mnt/c/Users/.../aw-outside: no such file or directory` (compose and docker run): the engine sees only the share. | probe | by design (gvisor-windows ADR 0018); the error does not name the share |
-| **run.bat's `move` onto `shared\.last-harness` fails** ("Access is denied.") on every launch after the first: the launcher core read the file less than a second before (gvisor-windows ADR 0032, parked handles). The launch dir is still removed; `.last-harness` keeps the first run's harness. | harness and time `leftovers-*` | ADR 0032's accepted cost; agent-workspace can retry |
+| **run.bat prints "Access is denied." on most launches, and `shared\.last-harness` stays at an earlier run's** (its timestamp lags the last launch; the launch dir is still removed). Inferred: its `move` onto `.last-harness` fails because the launcher core read that file less than a second before (gvisor-windows ADR 0032, parked handles). | harness and time `leftovers-*` | ADR 0032's accepted cost; agent-workspace can retry |
 | **Linux leg** (claude): the uid-remapped launcher core cannot create files in the bind mount (`last-harness: Invalid argument`), so nothing launches. | job `linux` | podman-portable Linux engine, likely the single mapped uid (`engine-linux-postgres`) |
 
 ## Replace by rename while a container reads (gvisor-windows ADR 0032)

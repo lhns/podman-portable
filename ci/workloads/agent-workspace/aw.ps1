@@ -9,7 +9,7 @@
 #                  hermes: state tests
 #   -Part time     run-agent --exec true: first (with pulls), warm, after an engine stop (auto-start)
 param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Part,
-  [string]$Harness = 'claude', [string]$Mode = 'native', [string]$AwRef = 'main', [string]$Outside = '')
+  [string]$Harness = 'claude', [string]$Mode = 'native', [string]$AwRef = 'main')
 $ErrorActionPreference = 'Continue'
 $results = "$Root\results"; New-Item -ItemType Directory -Force $results | Out-Null
 $out = "$results\aw.txt"
@@ -90,7 +90,7 @@ if ($Part -eq 'probe') {
   # 2. Bind mounts: a folder under the share and one outside it, every spelling compose and docker run take.
   $cb = "$Root\cb"; New-Item -ItemType Directory -Force "$cb\d" | Out-Null
   [IO.File]::WriteAllText("$cb\d\x.txt", "bind-ok`n")
-  $outsideDir = if ($Outside) { $Outside } else { "$env:TEMP\aw-outside" }
+  $outsideDir = "$env:TEMP\aw-outside"  # in the user's profile, outside the share
   New-Item -ItemType Directory -Force $outsideDir | Out-Null
   [IO.File]::WriteAllText("$outsideDir\x.txt", "bind-ok`n")
   $unix = '/' + $cb.Substring(0, 1).ToLower() + $cb.Substring(2).Replace('\', '/') + '/d'
