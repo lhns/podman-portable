@@ -33,6 +33,9 @@ sudo mkdir -p /tmp/root/dev /tmp/root/proc /tmp/root/sys /tmp/root/root /tmp/roo
 # Engine settings baked into the read-only image (the files of gvisor-windows' Linux harness).
 sudo mkdir -p /tmp/root/etc/containers /tmp/root/run /tmp/root/tmp /tmp/root/var/lib/containers
 sudo cp "$here/containers.conf" /tmp/root/etc/containers/containers.conf
+# Also as the last drop-in: the image's /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald" and
+# drop-ins override containers.conf, so `podman logs` of a container with the default driver was empty (there is no journal).
+sudo install -D -m644 "$here/containers.conf" /tmp/root/etc/containers/containers.conf.d/99-podman-portable.conf
 sudo sed 's/^driver = .*/driver = "vfs"/' "$here/storage.conf" | sudo tee /tmp/root/etc/containers/storage.conf >/dev/null
 # Short names resolve to docker.io (ADR 0005); the image's own 000-shortnames.conf aliases stay.
 sudo mkdir -p /tmp/root/etc/containers/registries.conf.d
