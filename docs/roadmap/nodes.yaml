@@ -1144,3 +1144,23 @@
   - https://github.com/lhns/podman-portable/actions/runs/46939044157
   plain: The rootless Linux engine kept no owner other than root on volumes and binds and a non-root user could not create files there; owners now persist in a hidden host xattr (runsc side in lhns/gvisor-windows sentry-linux-owner-xattr, ADR 0041).
   notes: 'Probe rows owner.* on the Linux engine: ok-not-kept and EINVAL before, ok after, and the forged owner stays 1000 once the application cannot touch the xattr. Still different from rootful Linux: a symlink created or chowned by a non-root user keeps the default owner. The reference column of isolation-probes (linux-podman) fails on the runner ("fuse-overlayfs: no such file"), so the table job fails regardless; not from this work.'
+- id: engine-run-stdin-hang
+  title: docker run -i sometimes never ended
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3u-unix-forward-eof.md
+  - https://github.com/lhns/podman-portable/actions/runs/47140467302
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-03'
+  end: '2026-12-03'
+  folded: []
+  overview: false
+  plain: 'Acceptance step 8''s docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine''s unix socket forward in runsc lost the client''s end of input. Fixed in gvisor-windows (results 3u).'
+  notes: 'Cause and fix belong to gvisor-windows node runsc-unix-forward-eof: on Windows AF_UNIX a receive already waiting when the client shuts down its sending side is sometimes not woken; the forward now polls the socket before each receive. Red: ci 47140467302 attempt 2 (rewrite-fxsave), 47017655080 (native), train-5d 47159947168. Pin 0693162cd; green ci in results 3u.'

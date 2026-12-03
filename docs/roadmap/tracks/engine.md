@@ -33,6 +33,7 @@ flowchart TB
     engine_linux_postgres>"✔ Postgres fails on<br/>the Linux engine"]
     engine_linux_bind_non_root>"✔ Linux non-root users<br/>cannot write binds"]
     engine_limits_linux_measured[/"○ Limits measured on<br/>Linux"/]
+    engine_run_stdin_hang>"✔ docker run -i<br/>sometimes never ended"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -54,6 +55,9 @@ flowchart TB
     engine_share_escape ~~~ engine_linux_postgres
     engine_ulimits_and_disk_full ~~~ engine_linux_bind_non_root
     engine_linux_owners ~~~ engine_limits_linux_measured
+    engine_linux_postgres ~~~ engine_run_stdin_hang
+    engine_linux_bind_non_root ~~~ engine_run_stdin_hang
+    engine_limits_linux_measured ~~~ engine_run_stdin_hang
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -70,7 +74,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root succ
+    class engine_short_names_need_tty,engine_compose_windows_bind_paths,engine_share_non_root,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_run_stdin_hang succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full unrated
     class engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_compose_stdin_eof,engine_sqlite_rollback_lock finding
     class engine_native_exec_enomem blocked
@@ -107,6 +111,7 @@ flowchart TB
 | `engine-ulimits-and-disk-full` | ulimits and a full disk | feature | windows-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46951803105; docs/isolation.md |
 | `engine-limits-linux-measured` | Limits measured on Linux | experiment | windows-ci | next | unrated | 2026-12-03 |  |  |  |  |  | docs/isolation.md |
 | `engine-linux-owners` | Owners on Linux engine binds | defect | linux-ci | done | unrated | 2026-12-02 | 2026-12-02 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46935296785; https://github.com/lhns/podman-portable/actions/runs/46935299654; https://github.com/lhns/podman-portable/actions/runs/46936596180; https://github.com/lhns/podman-portable/actions/runs/46939044157 |
+| `engine-run-stdin-hang` | docker run -i sometimes never ended | defect | windows-ci | done | unrated | 2026-12-03 | 2026-12-03 |  |  |  |  | https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3u-unix-forward-eof.md; https://github.com/lhns/podman-portable/actions/runs/47140467302 |
 
 ### Details per node
 
@@ -136,6 +141,7 @@ flowchart TB
 | `engine-ulimits-and-disk-full` | ulimits and a full disk |  |  | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. | Probe run 46951803105: nofile and nproc limits and the disk-fill rows (ENOSPC, engine alive, recovery) match Podman on Linux. |  |  |  |  |
 | `engine-limits-linux-measured` | Limits measured on Linux |  |  | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. | Only Windows is measured so far. |  |  |  |  |
 | `engine-linux-owners` | Owners on Linux engine binds |  |  | The rootless Linux engine kept no owner other than root on volumes and binds and a non-root user could not create files there; owners now persist in a hidden host xattr (runsc side in lhns/gvisor-windows sentry-linux-owner-xattr, ADR 0041). | Probe rows owner.* on the Linux engine: ok-not-kept and EINVAL before, ok after, and the forged owner stays 1000 once the application cannot touch the xattr. Still different from rootful Linux: a symlink created or chowned by a non-root user keeps the default owner. The reference column of isolation-probes (linux-podman) fails on the runner ("fuse-overlayfs: no such file"), so the table job fails regardless; not from this work. |  |  |  |  |
+| `engine-run-stdin-hang` | docker run -i sometimes never ended |  |  | Acceptance step 8's docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine's unix socket forward in runsc lost the client's end of input. Fixed in gvisor-windows (results 3u). | Cause and fix belong to gvisor-windows node runsc-unix-forward-eof: on Windows AF_UNIX a receive already waiting when the client shuts down its sending side is sometimes not woken; the forward now polls the socket before each receive. Red: ci 47140467302 attempt 2 (rewrite-fxsave), 47017655080 (native), train-5d 47159947168. Pin 0693162cd; green ci in results 3u. |  |  |  |  |
 
 ### Folded items per node
 

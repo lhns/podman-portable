@@ -44,6 +44,7 @@ gantt
     ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-02
     Limits measured on Linux :engine_limits_linux_measured, 2026-12-03, 2026-12-03
     Owners on Linux engine binds :engine_linux_owners, 2026-12-02, 2026-12-02
+    docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
