@@ -13,7 +13,7 @@ public static class JW {
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool QueryInformationJobObject(IntPtr j, int c, out RATE i, uint l, IntPtr r);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint a, bool i, int pid);
-  public static IntPtr New() { var j = CreateJobObject(IntPtr.Zero, IntPtr.Zero); if (j == IntPtr.Zero) throw new Exception("create " + Marshal.GetLastWin32Error()); return j; }
+  public static IntPtr Make() { var j = CreateJobObject(IntPtr.Zero, IntPtr.Zero); if (j == IntPtr.Zero) throw new Exception("create " + Marshal.GetLastWin32Error()); return j; }
   public static string Rate(IntPtr j, uint flags, uint value) {
     var r = new RATE(); r.Flags = flags; r.Value = value;
     if (!SetInformationJobObject(j, 15, ref r, 8)) return "set " + Marshal.GetLastWin32Error();
@@ -61,26 +61,26 @@ foreach ($cfg in @(@{ n = 2; mask = 1; label = 'one CPU' }, @{ n = 8; mask = 0; 
   $n = $cfg.n; $m = [uint64]$cfg.mask; $l = $cfg.label
   Run "$l, no jobs" $n $m { param($a, $b) 'baseline' }
   Run "$l, top-level jobs, hard cap A 10% of the machine" $n $m { param($a, $b)
-    $ja = [JW]::New(); $r = [JW]::Rate($ja, $ENABLE -bor $HARD, 1000); "A: $r $(Into $ja $a)" }
+    $ja = [JW]::Make(); $r = [JW]::Rate($ja, $ENABLE -bor $HARD, 1000); "A: $r $(Into $ja $a)" }
   Run "$l, top-level jobs, weights A 2 B 8" $n $m { param($a, $b)
-    $ja = [JW]::New(); $jb = [JW]::New()
+    $ja = [JW]::Make(); $jb = [JW]::Make()
     "A: $([JW]::Rate($ja, $ENABLE -bor $WEIGHT, 2)) $(Into $ja $a); B: $([JW]::Rate($jb, $ENABLE -bor $WEIGHT, 8)) $(Into $jb $b)" }
   Run "$l, parent (no rate) with child weights A 2 B 8" $n $m { param($a, $b)
-    $p = [JW]::New(); $ja = [JW]::New(); $jb = [JW]::New()
+    $p = [JW]::Make(); $ja = [JW]::Make(); $jb = [JW]::Make()
     $x = "parent: $(Into $p ($a + $b))"
     "$x; A: $([JW]::Rate($ja, $ENABLE -bor $WEIGHT, 2)) $(Into $ja $a); B: $([JW]::Rate($jb, $ENABLE -bor $WEIGHT, 8)) $(Into $jb $b)" }
   Run "$l, parent weight 5 with child weights A 2 B 8" $n $m { param($a, $b)
-    $p = [JW]::New(); $px = [JW]::Rate($p, $ENABLE -bor $WEIGHT, 5); $ja = [JW]::New(); $jb = [JW]::New()
+    $p = [JW]::Make(); $px = [JW]::Rate($p, $ENABLE -bor $WEIGHT, 5); $ja = [JW]::Make(); $jb = [JW]::Make()
     $x = "parent: $px $(Into $p ($a + $b))"
     "$x; A: $([JW]::Rate($ja, $ENABLE -bor $WEIGHT, 2)) $(Into $ja $a); B: $([JW]::Rate($jb, $ENABLE -bor $WEIGHT, 8)) $(Into $jb $b)" }
   Run "$l, top-level jobs, weights set before assignment are the same; weights A 1 B 9" $n $m { param($a, $b)
-    $ja = [JW]::New(); $jb = [JW]::New(); $ra = [JW]::Rate($ja, $ENABLE -bor $WEIGHT, 1); $rb = [JW]::Rate($jb, $ENABLE -bor $WEIGHT, 9)
+    $ja = [JW]::Make(); $jb = [JW]::Make(); $ra = [JW]::Rate($ja, $ENABLE -bor $WEIGHT, 1); $rb = [JW]::Rate($jb, $ENABLE -bor $WEIGHT, 9)
     "A: $ra $(Into $ja $a); B: $rb $(Into $jb $b)" }
   Run "$l, top-level jobs, min/max A min 5% B min 20% of the machine" $n $m { param($a, $b)
-    $ja = [JW]::New(); $jb = [JW]::New()
+    $ja = [JW]::Make(); $jb = [JW]::Make()
     "A: $([JW]::Rate($ja, $ENABLE -bor $MINMAX, (MinMax 500 10000))) $(Into $ja $a); B: $([JW]::Rate($jb, $ENABLE -bor $MINMAX, (MinMax 2000 10000))) $(Into $jb $b)" }
   Run "$l, job affinity instead of process affinity, weights A 2 B 8" $n 0 { param($a, $b)
-    $ja = [JW]::New(); $jb = [JW]::New()
+    $ja = [JW]::Make(); $jb = [JW]::Make()
     $aff = if ($m -ne 0) { "aff $([JW]::Affinity($ja, $m)) $([JW]::Affinity($jb, $m))" } else { 'all' }
     "A: $([JW]::Rate($ja, $ENABLE -bor $WEIGHT, 2)) $(Into $ja $a); B: $([JW]::Rate($jb, $ENABLE -bor $WEIGHT, 8)) $(Into $jb $b); $aff" }
 }
