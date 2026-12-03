@@ -156,27 +156,19 @@ flowchart TB
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
-| Postgres fails on the Linux engine | ⚠ open | On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume. |
 | Container logs lost on Linux | ⚠ open | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. |
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
 | Images with dangling symlinks fail | ⚠ open | Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share). |
 | Programs linked at a low address fail | ⛔ blocked | The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary: they are non-PIE programs fixed at 0x200000 (the Python at 0x1ff000), below the engine's guest range, which starts at 0x400000 because Windows puts each stub process's PEB and TEB there (gvisor-windows results 3k). |
 | Compose run ignores stdin EOF | ⚠ open | "echo hello \| docker compose run -T" prints hello and never ends, while "echo hello \| docker run -i" (the podman client) ends at EOF. |
-| Linux non-root users cannot write binds | ⚠ open | On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches. |
 | Resource limits not enforced | ⚠ open | Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled. |
 | SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
-| Containers cannot see each other | ○ next | A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux. |
-| Separate container networks | ○ next | Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux. |
-| Seccomp and capabilities as on Linux | ○ next | crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux. |
-| No escape out of the shared folder | ○ next | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. |
-| ulimits and a full disk | ○ next | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. |
 | Limits measured on Linux | ○ next | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
-| Isolation probes against Linux Podman | ▶ in progress | A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
 | Long run with limits set | ○ next | The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak. |
@@ -191,18 +183,8 @@ flowchart TB
 - `engine-harness-image-unpack`: Images with dangling symlinks fail
 - `engine-compose-stdin-eof`: Compose run ignores stdin EOF
 - `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
-- `engine-container-process-isolation`: Containers cannot see each other
-- `engine-network-separation`: Separate container networks
-- `engine-seccomp-and-capabilities`: Seccomp and capabilities as on Linux
-- `engine-share-escape`: No escape out of the shared folder
-- `engine-ulimits-and-disk-full`: ulimits and a full disk
 - `engine-limits-linux-measured`: Limits measured on Linux
 - `ci-soak-with-limits`: Long run with limits set
-
-**linux-ci**
-
-- `engine-linux-postgres`: Postgres fails on the Linux engine
-- `engine-linux-bind-non-root`: Linux non-root users cannot write binds
 
 **owner**
 
@@ -214,9 +196,7 @@ flowchart TB
 ## Running
 
 <!-- BEGIN GENERATED: running -->
-**windows-ci**
-
-- `ci-isolation-probes`: Isolation probes against Linux Podman
+_None._
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -242,10 +222,11 @@ Generated on 2026-12-03.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 21 done</summary>
+<details><summary><b>Dec 2026</b>: 30 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
+- `ci-isolation-probes`: Isolation probes against Linux Podman (✔ done · unrated). A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed.
 - `ci-wl-chromium`: Headless Chromium (✔ done · unrated). Chromium from the playwright image renders a local page, runs JS (JIT) and takes a screenshot in all modes, with the default /dev/shm, and its user-namespace sandbox works as a non-root user.
 - `ci-wl-compose`: Compose stack with healthchecks (✔ done · unrated). App, postgres and redis with service_healthy dependencies come up in about 11 s and come back with their data after an engine restart, once the engine runs healthchecks itself.
 - `ci-wl-cpu`: AVX and AVX-512 code (✔ done · unrated). AVX2 and AVX-512 binaries and numpy/OpenBLAS give exact results under vector-clobbering signals in all three modes on an AVX host; CPUID is not virtualized, so rewrite-fxsave hides AVX only in /proc/cpuinfo.
@@ -260,10 +241,18 @@ Generated on 2026-12-03.
 - `ci-workloads`: Real-workload runs in CI (✔ done · unrated). A dispatch-only workflow runs real workloads, one job per workload and mode, as a fresh standard user against the single exe, and prints a workload x mode table; not a release gate.
 - `engine-api-reachable-from-containers`: Containers reached the engine API (✔ fixed). Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
 - `engine-compose-windows-bind-paths`: Compose binds of Windows paths (✔ fixed). docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
+- `engine-container-process-isolation`: Containers cannot see each other (✔ done · unrated). A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux.
 - `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
+- `engine-linux-bind-non-root`: Linux non-root users cannot write binds (✔ fixed). On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches.
+- `engine-linux-owners`: Owners on Linux engine binds (✔ fixed). The rootless Linux engine kept no owner other than root on volumes and binds and a non-root user could not create files there; owners now persist in a hidden host xattr (runsc side in lhns/gvisor-windows sentry-linux-owner-xattr, ADR 0041).
+- `engine-linux-postgres`: Postgres fails on the Linux engine (✔ fixed). On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume.
+- `engine-network-separation`: Separate container networks (✔ done · unrated). Containers on two different podman networks cannot reach each other, and the default bridge behaves as on Linux.
 - `engine-no-docker-socket`: No Docker socket inside the engine (✔ fixed). Containers that mount the Docker socket (Testcontainers Ryuk, Traefik, Portainer) now find it at /var/run/docker.sock, and Testcontainers with Ryuk passes in all three modes; the API on TCP 8888 is also reachable from any container.
 - `engine-replace-by-rename-cost`: Safe saves while a container reads (✔ done · unrated). A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
+- `engine-seccomp-and-capabilities`: Seccomp and capabilities as on Linux (✔ done · unrated). crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux.
+- `engine-share-escape`: No escape out of the shared folder (✔ done · unrated). A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it.
 - `engine-share-non-root`: Share writable for non-root users (✔ fixed). Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
+- `engine-ulimits-and-disk-full`: ulimits and a full disk (✔ done · unrated). --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working.
 - `launcher-autostart-keeps-share`: Auto-start keeps the share (✔ fixed). A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
 - `release-next`: Release v0.6.0 (✔ done · successful). The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
 
@@ -311,7 +300,7 @@ Generated on 2026-12-03.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 23 nodes (8 done, 2 in progress, 12 next, 1 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 24 nodes (16 done, 2 in progress, 5 next, 1 blocked)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
-- [ci - ci](roadmap/tracks/ci.md): 21 nodes (17 done, 1 in progress, 3 next)
+- [ci - ci](roadmap/tracks/ci.md): 21 nodes (18 done, 3 next)
 <!-- END GENERATED: tracks -->

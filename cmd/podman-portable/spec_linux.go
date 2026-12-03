@@ -63,6 +63,7 @@ func engineSpec(id, root, storage, share, driver string) m {
 func runscFlags(state string, natDNS string) []string {
 	f := []string{"--rootless", "--ignore-cgroups", "--platform=systrap", "--root", filepath.Clean(state),
 		"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
+	f = append(f, linuxParityFlags...)
 	if natDNS != "" {
 		f = append(f, "--nat-dns="+natDNS)
 	}

@@ -22,7 +22,7 @@ gantt
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
-    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-03
+    Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-02
     Container logs lost on Linux :active, engine_linux_container_logs, 2026-11-29, 2026-12-03
     Compose binds of Windows paths :engine_compose_windows_bind_paths, 2026-12-01, 2026-12-02
     Share writable for non-root users :engine_share_non_root, 2026-12-01, 2026-12-02
@@ -31,18 +31,19 @@ gantt
     Images with dangling symlinks fail :engine_harness_image_unpack, 2026-12-02, 2026-12-03
     Programs linked at a low address fail :engine_native_exec_enomem, 2026-12-02, 2026-12-03
     Compose run ignores stdin EOF :engine_compose_stdin_eof, 2026-12-02, 2026-12-03
-    Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-03
+    Linux non-root users cannot write binds :engine_linux_bind_non_root, 2026-12-02, 2026-12-02
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Resource limits not enforced :active, engine_memory_limit_not_enforced, 2026-12-02, 2026-12-03
     No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
     Containers reached the engine API :engine_api_reachable_from_containers, 2026-12-02, 2026-12-02
     SQLite rollback journal locks out write… :engine_sqlite_rollback_lock, 2026-12-02, 2026-12-03
-    Containers cannot see each other :engine_container_process_isolation, 2026-12-02, 2026-12-03
-    Separate container networks :engine_network_separation, 2026-12-02, 2026-12-03
-    Seccomp and capabilities as on Linux :engine_seccomp_and_capabilities, 2026-12-02, 2026-12-03
-    No escape out of the shared folder :engine_share_escape, 2026-12-02, 2026-12-03
-    ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-03
+    Containers cannot see each other :engine_container_process_isolation, 2026-12-02, 2026-12-02
+    Separate container networks :engine_network_separation, 2026-12-02, 2026-12-02
+    Seccomp and capabilities as on Linux :engine_seccomp_and_capabilities, 2026-12-02, 2026-12-02
+    No escape out of the shared folder :engine_share_escape, 2026-12-02, 2026-12-02
+    ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-02
     Limits measured on Linux :engine_limits_linux_measured, 2026-12-03, 2026-12-03
+    Owners on Linux engine binds :engine_linux_owners, 2026-12-02, 2026-12-02
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
@@ -65,7 +66,7 @@ gantt
     Engine up for 90 minutes :ci_wl_soak, 2026-12-02, 2026-12-02
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
-    Isolation probes against Linux Podman :active, ci_isolation_probes, 2026-12-02, 2026-12-03
+    Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
     Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-03
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-03
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-03

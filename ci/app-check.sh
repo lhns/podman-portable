@@ -7,8 +7,8 @@ PODMAN=${PODMAN:-podman}
 JAVA_DIR=${JAVA_DIR:-$(dirname "$0")/../tests/apps}
 PG=docker.io/library/postgres:16
 failed=0
-pgbad=0; pgfirst=; pgdiagf=$(mktemp)
-pgf() { echo "APP pg-problem $*"; pgbad=1; [ -n "$pgfirst" ] || pgfirst=$*; }
+pgbad=0; pgdiagf=$(mktemp)
+pgf() { pgbad=1; fail "$*"; }  # a postgres failure also skips the engine-restart part
 fail() { echo "APP FAIL $*"; failed=1; }
 t0=0
 begin() { t0=$(date +%s); echo "APP BEGIN $1"; }
@@ -139,9 +139,6 @@ if [ "$pgbad" = 0 ]; then
   fi
 fi
 "$PODMAN" rm -f pg >/dev/null; "$PODMAN" volume rm -f pgvol >/dev/null
-# Postgres does not gate on Linux yet (tech tree: "Postgres fails on the Linux engine"); a pass must be noticed.
-if [ "$pgbad" = 1 ]; then echo "APP KNOWN postgres-linux: $(grep -m1 -E 'error|not permitted' "$pgdiagf" 2>/dev/null || echo "$pgfirst")"
-else echo "APP UNEXPECTED-PASS postgres-linux"; fi
 
 # --- nginx
 http_ok() { # seconds

@@ -3,3 +3,4 @@ cmd/podman-portable/assets/*
 *.exe
 *.erofs
 *.zst
+__pycache__/
