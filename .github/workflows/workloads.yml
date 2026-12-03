@@ -8,6 +8,7 @@ on:
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
+      soak_limits: {description: 'soak: run its containers with --memory 256m --cpus 0.5 and record their cgroup charge', default: 'false'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
       linux_exe_run: {description: 'sqlite-linux: also run the Linux engine, its exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
@@ -33,6 +34,7 @@ jobs:
           MODES: ${{ inputs.modes }}
           EXE_RUN: ${{ inputs.exe_run || (inputs.exe_release != '' && 'release' || '') }}
           SOAK: ${{ inputs.soak_minutes }}
+          SOAK_LIMITS: ${{ inputs.soak_limits }}
           HANDLES: ${{ inputs.share_handles }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -47,7 +49,7 @@ jobs:
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
           # A release exe before --share-handles (v0.5.0 and older) gets no flag.
           if sel['exe_run'] == 'release': hs = ['none']
-          m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90'), 'handles': h} for x in w for y in modes for h in hs]
+          m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90'), 'soak_limits': os.environ.get('SOAK_LIMITS') or 'false', 'handles': h} for x in w for y in modes for h in hs]
           print('matrix=' + json.dumps(m))
           print('exe_run=' + str(sel.get('exe_run') or ''))
           print('soak_minutes=' + str(sel.get('soak_minutes') or '90'))
@@ -169,7 +171,7 @@ jobs:
         continue-on-error: true
         run: |
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-ShareHandles','${{ matrix.handles }}' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}' `
             -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
       - name: Verdict
         shell: pwsh
