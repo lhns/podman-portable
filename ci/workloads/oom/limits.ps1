@@ -153,7 +153,8 @@ foreach ($c in @($null, '0.5')) {
 
 # --- blkio: --blkio-weight starts (stored, not enforced); device limits are refused by Podman (no block devices)
 $o = (& $podman run --rm --blkio-weight 300 $alp echo ok 2>&1 | Out-String).Trim()
-Check 'blkio-weight-starts' ($o -match 'ok$') "podman run --blkio-weight 300 -> [$o]"
+# The warning (stderr) and ok (stdout) may come in either order.
+Check 'blkio-weight-starts' ($o -match '(?m)^ok\s*$') "podman run --blkio-weight 300 -> [$o]"
 
 # --- the file cache (gvisor-windows ADR 0038): the page cache a container filled is evicted when the engine goes quiet and
 # bounded by RUNSC_FILE_CACHE_MAX. A volume's data is served by the gofer, which caches what the guest reads in the memory file.
