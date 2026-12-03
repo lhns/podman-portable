@@ -4,11 +4,13 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all)', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
+      linux_exe_run: {description: 'sqlite-linux: also run the Linux engine, its exe from this ci run (run ID)', default: ''}
+      exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
@@ -29,7 +31,7 @@ jobs:
         env:
           WORKLOADS: ${{ inputs.workloads }}
           MODES: ${{ inputs.modes }}
-          EXE_RUN: ${{ inputs.exe_run }}
+          EXE_RUN: ${{ inputs.exe_run || (inputs.exe_release != '' && 'release' || '') }}
           SOAK: ${{ inputs.soak_minutes }}
           HANDLES: ${{ inputs.share_handles }}
         run: |
@@ -38,11 +40,13 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw]
+          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
+          # A release exe before --share-handles (v0.5.0 and older) gets no flag.
+          if sel['exe_run'] == 'release': hs = ['none']
           m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90'), 'handles': h} for x in w for y in modes for h in hs]
           print('matrix=' + json.dumps(m))
           print('exe_run=' + str(sel.get('exe_run') or ''))
@@ -135,7 +139,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The exe of this run, or of the run named by exe_run (ci's artifact carries the version in its name, ours does not).
+      - name: The exe of release ${{ inputs.exe_release }}
+        if: needs.plan.outputs.exe_run == 'release'
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download '${{ inputs.exe_release }}' -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wl\dl
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.exe_run != 'release'
         with:
           pattern: 'podman-portable-*windows-amd64.exe'
           path: 'C:\wl\dl'
@@ -171,6 +181,50 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
+  # The Linux control of sqlitediag (node engine-sqlite-rollback-lock): the sqlite cases with stock rootless Podman on the
+  # runner, and with podman-portable's Linux engine when linux_exe_run names a ci run; plus an strace of SQLite's commit.
+  sqlite-linux:
+    needs: plan
+    if: contains(format(',{0},', inputs.workloads), ',sqlitediag,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stock Podman
+        run: |
+          mkdir -p out; podman --version | tee out/stock.txt
+          bash ci/workloads/sqlite/linux.sh stock-podman "$HOME/sqshare" 2>&1 | tee -a out/stock.txt
+      - name: SQLite's file operations of one rollback-journal commit (strace, host python)
+        run: |
+          sudo apt-get install -y -qq strace >/dev/null
+          d=$(mktemp -d); python3 ci/workloads/sqlite/sqlw.py init $d/s.db DELETE
+          strace -f -tt -T -e trace=openat,close,unlink,unlinkat,fsync,fdatasync,fcntl,pwrite64,pread64,newfstatat,fstat,ftruncate -o out/strace.txt python3 ci/workloads/sqlite/sqlw.py write $d/s.db DELETE 3 A immediate
+          grep -n 's.db' out/strace.txt | tail -60
+      - uses: actions/download-artifact@v4
+        if: inputs.linux_exe_run != ''
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl, merge-multiple: true, run-id: '${{ inputs.linux_exe_run }}', github-token: '${{ github.token }}'}
+      - name: podman-portable's Linux engine, as a fresh user
+        if: inputs.linux_exe_run != ''
+        run: |
+          set -x
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          sudo cp -r ci/workloads/sqlite /opt/ci/sqlite; sudo chmod -R a+rX /opt/ci
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci; sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo -u ci -H env -i HOME=/home/ci USER=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/bin:/bin bash -c '
+            mkdir -p ~/share; /opt/ci/bin/podman-portable start --share ~/share || exit 1
+            export CONTAINER_HOST=unix://$(/opt/ci/bin/podman-portable status | sed -n "s/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p" | head -1)
+            PODMAN=/opt/ci/tools/podman bash /opt/ci/sqlite/linux.sh linux-engine ~/share
+            /opt/ci/bin/podman-portable stop' 2>&1 | tee out/engine.txt
+      - name: Summary
+        if: always()
+        run: grep -h '^SQL ' out/*.txt | cut -c1-900 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"; cat out/*.txt | grep '^SQL '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: sqlite-linux, path: out, retention-days: 14}
   # The workload x mode table of this run, from every job's results.txt.
   table:
     needs: workload

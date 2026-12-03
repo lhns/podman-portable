@@ -158,7 +158,6 @@ flowchart TB
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Container logs lost on Linux | ⚠ open | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. |
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
-| SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
 | Limits measured on Linux | ○ next | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. |
 | Linux engine recovers from a full store | ⚠ open | On the Linux engine, after the store's volume is full the engine stops answering and does not recover after space is freed, while Podman on Linux recovers. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
@@ -177,7 +176,6 @@ flowchart TB
 **windows-ci**
 
 - `engine-bind-outside-share`: Binds outside the share fail
-- `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
 - `engine-limits-linux-measured`: Limits measured on Linux
 - `ci-soak-with-limits`: Long run with limits set
 
@@ -221,7 +219,7 @@ Generated on 2026-12-03.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 34 done</summary>
+<details><summary><b>Dec 2026</b>: 35 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -257,6 +255,7 @@ Generated on 2026-12-03.
 - `engine-harness-image-unpack`: Images with dangling symlinks fail (✔ fixed). Pulling agent-workspace's harness images fails with "lchown .../bin/claude: no such file or directory": chown -h of a dangling symlink fails on the storage folder (and is dropped on the share).
 - `engine-memory-limit-not-enforced`: Resource limits not enforced (✔ fixed). Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
 - `engine-native-exec-enomem`: Programs linked at a low address fail (✔ fixed). The native claude (a 377 MB ELF) and cline (161 MB) binaries and the Python that uv downloads for hermes fail to execute with ENOMEM in a container, and opencode's install finds no working binary: they are non-PIE programs fixed at 0x200000 (the Python at 0x1ff000), below the engine's guest range, which starts at 0x400000 because Windows puts each stub process's PEB and TEB there (gvisor-windows results 3k).
+- `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers (✔ fixed). With SQLite in its rollback-journal mode, a second writer on a volume or share got database is locked after its 10 s busy timeout. Windows Python on the same disk gets the same errors, so the cause is the host's flush cost, not the engine; a check keeps the engine's commit within 1.5x of Windows Python's.
 - `release-next`: Release v0.6.0 (✔ done · successful). The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
 
 </details>
@@ -303,7 +302,7 @@ Generated on 2026-12-03.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 25 nodes (20 done, 1 in progress, 4 next)
+- [engine - engine](roadmap/tracks/engine.md): 25 nodes (21 done, 1 in progress, 3 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 21 nodes (18 done, 3 next)
 <!-- END GENERATED: tracks -->

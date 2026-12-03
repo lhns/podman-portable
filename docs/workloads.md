@@ -1,8 +1,14 @@
 # Real workloads
 
-Verdict: seven of ten workloads pass in all three modes (node, compose, mariadb, chromium, soak, cpu, probes); three fail for named causes in all modes: sqlite (rollback-journal busy timeouts with two writers on host-backed storage, likely slow commits), testcontainers (works with Ryuk disabled; Ryuk never starts) and oom (`--memory` not enforced; the engine survives). Two engine-config bugs were found and fixed here: healthchecks never ran, and `podman logs` was empty by default. No failure was traced to a bug in the gVisor port; the sqlite one points at its host-backed sync cost.
+Verdict: seven of ten workloads pass in all three modes (node, compose, mariadb, chromium, soak, cpu, probes); three fail for named causes in all modes: sqlite (rollback-journal busy timeouts with two writers on host-backed storage; Windows Python on the runner's disk gets the same, so the cause is the host's flush cost, not the engine: [sqlite-rollback-journal.md](sqlite-rollback-journal.md)), testcontainers (works with Ryuk disabled; Ryuk never starts) and oom (`--memory` not enforced; the engine survives). Two engine-config bugs were found and fixed here: healthchecks never ran, and `podman logs` was empty by default. No failure was traced to a bug in the gVisor port.
 
 These checks are not release gates. Workflow `.github/workflows/workloads.yml` (dispatch only) runs one job per workload and mode on a fresh Windows runner, as a fresh standard user, against the single exe. The scripts are in `ci/workloads/<name>/`. Each job writes `WL <workload> <check> PASS|FAIL|INFRA|SKIP` lines; the `table` job renders them.
+
+Two diagnoses run only by name and are not in `all`:
+- `sqlitediag`: SQLite's commit cost against Windows Python on the same disk; with job `sqlite-linux`, the Linux controls. See [sqlite-rollback-journal.md](sqlite-rollback-journal.md).
+- `layerkill`: pulls killed mid-unpack, an engine restart after each image removal. See gvisor-windows results 3s.
+
+Input `exe_release` takes the exe of a release tag instead of a build.
 
 The rows come from different exes (column run): mariadb, chromium, soak, oom and cpu ran before the log-driver fix (exe of ci run 46775254481), the others with both fixes.
 
@@ -11,7 +17,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | node (npm ci, watchers on a share) | pass | pass | pass | 46799071693 |
 | compose (app + postgres + redis, healthchecks, engine restart) | pass | pass | pass | 46794922755 |
 | mariadb (O_DIRECT, native AIO, slap, durability) | pass | pass | pass | 46779341886 |
-| sqlite on a share (two writers) | WAL pass; DELETE: busy timeouts | same | same | 46794922755 |
+| sqlite on a share (two writers) | WAL pass; DELETE: busy timeouts, as under Windows Python | same | same | 46794922755, 47100662513 |
 | chromium (playwright image, JIT, screenshot, /dev/shm) | pass | pass | pass | 46782600538 |
 | testcontainers (Windows JVM over the pipe) | pass with and without Ryuk (ADR 0012) | same | same | 46849379927 |
 | soak (90 min native, 20 min others) | pass | pass | pass | 46782600538 |
@@ -42,7 +48,12 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 - **SQLite rollback-journal mode with two writers hits `database is locked` on host-backed storage.**
   - Where it happens: on the share, on a named volume, and with two processes in one container on a volume. On a tmpfs it never happens.
   - No data is lost: integrity is ok, and the only missing rows are the counted failed inserts.
-  - Likely cause (inferred, no stock-Linux control yet): a commit there costs 15 to 19 ms (one writer: 2000 commits in 30 to 39 s), the other writer holds the lock almost continuously, and SQLite's polling busy handler gives up after 10 s. One writer typically finishes in single-writer time while the other waits, which fits busy-handler starvation but would also fit a slow lock handover. Open: the same script on stock Docker on Linux with a slow disk.
+  - Cause (controls in [sqlite-rollback-journal.md](sqlite-rollback-journal.md)): the host's flush cost, not the engine.
+    - A rollback-journal commit flushes three times, which costs 16 to 25 ms on the runners' disk.
+    - SQLite's polling busy handler gives up after 10 s while the other writer holds the lock almost continuously.
+    - Windows Python on the same disk, without a container, gets the same errors.
+    - An engine commit costs 0.77x to 1.08x a Windows Python commit.
+    - With a 15 ms hold per transaction, stock Linux Podman fails the same way.
   - WAL mode is fine with two writers in separate containers sharing the mmap'd `-shm`: 4000/4000 rows in about 12 s, on the share and on a volume.
 - **CPU.**
   - rewrite-fxsave hides AVX in `/proc/cpuinfo`, but CPUID is not virtualized, so numpy still dispatches AVX2/AVX-512 kernels.
