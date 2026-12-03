@@ -205,17 +205,21 @@ else {
   Start-Sleep 20
   $k0 = Get-CacheMb; $c0 = Get-CommitMb; $peak = $c0; $kPeak = $k0
   & $podman run -d --name wl-oom-bound -v wl-oom-pcb:/d $alp sh -c $fileCmd *> $null
-  $sw = [Diagnostics.Stopwatch]::StartNew(); $st = ''
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $st = ''; $nextK = 0
   while ($sw.Elapsed.TotalSeconds -lt 300) {
-    $peak = [math]::Max($peak, (Get-CommitMb)); $kPeak = [math]::Max($kPeak, (Get-CacheMb))
+    # memdump is work in the Sentry: sampled every 5 s, not every pass.
+    $peak = [math]::Max($peak, (Get-CommitMb))
+    if ($sw.Elapsed.TotalSeconds -ge $nextK) { $kPeak = [math]::Max($kPeak, (Get-CacheMb)); $nextK = $sw.Elapsed.TotalSeconds + 5 }
     $st = (& $podman inspect --format '{{.State.Status}}' wl-oom-bound 2>&1 | Out-String).Trim()
     if ($st -in 'exited', 'stopped', 'dead') { break }
   }
   $kEnd = Get-CacheMb
   $o = (& $podman logs wl-oom-bound 2>&1 | Out-String).Trim()
   & $podman rm -f wl-oom-bound *> $null
-  $kQuiet = -1; $d = (Get-Date).AddSeconds(90)
-  do { Start-Sleep 5; $kQuiet = Get-CacheMb } while ($kQuiet -gt $k0 + 64 -and (Get-Date) -lt $d)
+  # The eviction runs once the engine has been quiet a while (ADR 0033's detector); a memdump is activity, so the engine is
+  # left alone 30 s between looks, up to 150 s.
+  $kQuiet = -1; $d = (Get-Date).AddSeconds(150)
+  do { Start-Sleep 30; $kQuiet = Get-CacheMb } while ($kQuiet -gt $k0 + 64 -and (Get-Date) -lt $d)
   $ok = $o -match 'done' -and $k0 -ge 0 -and $kEnd -ge 0 -and $kEnd -le 512 + 64 -and $kQuiet -le $k0 + 64 -and $peak - $c0 -lt 1500
   Check 'file-cache-bound' $ok "RUNSC_FILE_CACHE_MAX=512 MB, a container wrote and read 2 GB: Sentry file cache before $k0 MB, peak $kPeak MB, at the container's exit $kEnd MB (want at most 576), when quiet $kQuiet MB (want within 64 MB of before); host commit +$($peak - $c0) MB at the peak (sanity bound +1500); ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
   & $podman volume rm -f wl-oom-pcb *> $null
