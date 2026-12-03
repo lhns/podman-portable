@@ -6,6 +6,7 @@ set -u
 label=$1; share=$2; P=${PODMAN:-podman}
 img=docker.io/library/python:3.12-slim
 here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
 mkdir -p "$share/sq/db" && cp "$here"/sqlw.py "$here"/tmpfs.sh "$here"/steps.py "$here"/diag.sh "$share/sq/"
 $P pull -q $img >/dev/null || { echo "SQL $label pull FAILED"; exit 1; }
 tools=(-v "$share/sq:/tools:ro")
@@ -15,10 +16,10 @@ two() { # case db mode txn mount...
   local c=$1 db=$2 mode=$3 txn=$4; shift 4
   $P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py init /d/$db $mode >/dev/null
   local t0=$(date +%s)
-  $P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py write /d/$db $mode 2000 A $txn > /tmp/wa.txt 2>&1 & local a=$!
-  $P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py write /d/$db $mode 2000 B $txn > /tmp/wb.txt 2>&1 & local b=$!
+  $P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py write /d/$db $mode 2000 A $txn > $tmp/wa.txt 2>&1 & local a=$!
+  $P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py write /d/$db $mode 2000 B $txn > $tmp/wb.txt 2>&1 & local b=$!
   wait $a; local ra=$?; wait $b; local rb=$?
-  out "$c" "$(( $(date +%s) - t0 )) s exits $ra,$rb $(cat /tmp/wa.txt) / $(cat /tmp/wb.txt) / $($P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py check /d/$db $mode)"
+  out "$c" "$(( $(date +%s) - t0 )) s exits $ra,$rb $(cat $tmp/wa.txt) / $(cat $tmp/wb.txt) / $($P run --rm "${tools[@]}" "$@" $img python /tools/sqlw.py check /d/$db $mode)"
 }
 two delete-two-writers-share delete.db DELETE immediate -v "$share/sq/db:/d"
 two delete-autocommit-share delete-auto.db DELETE auto -v "$share/sq/db:/d"

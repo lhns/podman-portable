@@ -11,20 +11,28 @@ if (Pull $img) {
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force "$dir\db" | Out-Null
   Copy-Item "$sq\sqlw.py", "$sq\tmpfs.sh", "$sq\steps.py", "$sq\diag.sh" $dir
-  $tools = @('-v', "$ShareGuest/sqlitediag:/tools:ro")
+  $toolMnt = @('-v', "$ShareGuest/sqlitediag:/tools:ro")
   $vol = 'wl-sqd-vol'
   & $podman volume create $vol *> $null
   function Lines([string]$o, [string]$re) { (($o -split "`r?`n") | Where-Object { $_ -match $re }) -join ' / ' }
   # Hold control: 1000 rows each, 15 ms inside each transaction.
   foreach ($h in 0, 15) {
     $t = Get-Date
-    $o = & $podman run --rm @tools --tmpfs /d:size=256m $img sh /tools/tmpfs.sh /d/t.db DELETE immediate 1000 $h 2>&1 | Out-String
+    $o = & $podman run --rm @toolMnt --tmpfs /d:size=256m $img sh /tools/tmpfs.sh /d/t.db DELETE immediate 1000 $h 2>&1 | Out-String
     $ok = ([regex]::Matches($o, 'EXIT 0')).Count -eq 2
     Check "hold-$h-ms-tmpfs-two-writers" $ok ("$([math]::Round(((Get-Date) - $t).TotalSeconds)) s: " + (Lines $o 'WRITER|COUNT'))
   }
+  # A rollback-journal commit in the engine must cost no more than 1.5 times one under Windows Python on the same disk
+  # (prepare.ps1 measured that before the engine started): SQLite's busy timeouts follow from the host's commit cost.
+  $nat = Get-Content "$Out\native.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match '^solo-DELETE .*txn_ms ([\d.]+)/' } | ForEach-Object { [double]$Matches[1] }
   foreach ($c in @(@('share', @('-v', "$ShareGuest/sqlitediag/db:/d")), @('volume', @('-v', "${vol}:/d")), @('tmpfs', @('--tmpfs', '/d:size=256m')))) {
-    $o = & $podman run --rm @tools @($c[1]) $img sh /tools/diag.sh /d 500 2>&1 | Out-String
+    $o = & $podman run --rm @toolMnt @($c[1]) $img sh /tools/diag.sh /d 500 2>&1 | Out-String
     Check "commit-cost-$($c[0])" ($o -match 'STEPS') (Lines $o 'SOLO|STEPS')
+    if ($c[0] -ne 'tmpfs' -and $o -match 'SOLO DELETE WRITER .*txn_ms ([\d.]+)/') {
+      $ms = [double]$Matches[1]
+      $r = if ($nat) { $ms / [math]::Max(0.1, $nat) } else { 0 }
+      Check "delete-commit-vs-native-$($c[0])" ($nat -and $r -le 1.5) ("engine {0} ms, Windows Python {1} ms per rollback-journal commit (median): {2:N2}x" -f $ms, $nat, $r)
+    }
   }
   # Profile: an engine started with GVISOR_PROFSTATS writes its counters to its log at exit.
   $logs = "$env:LOCALAPPDATA\podman-portable\instances\default\logs"
@@ -32,7 +40,7 @@ if (Pull $img) {
   $up = Restart-Engine
   Remove-Item Env:GVISOR_PROFSTATS
   if ($up) {
-    $o = & $podman run --rm @tools -v "${vol}:/d" $img sh -c 'rm -f /d/p.db*; python /tools/sqlw.py init /d/p.db DELETE >/dev/null && python /tools/sqlw.py write /d/p.db DELETE 1000 A immediate' 2>&1 | Out-String
+    $o = & $podman run --rm @toolMnt -v "${vol}:/d" $img sh -c 'rm -f /d/p.db*; python /tools/sqlw.py init /d/p.db DELETE >/dev/null && python /tools/sqlw.py write /d/p.db DELETE 1000 A immediate' 2>&1 | Out-String
     & $Exe stop
     $err = Get-ChildItem $logs -Filter 'engine-*.err' | Sort-Object LastWriteTime | Select-Object -Last 1
     $prof = @(Get-Content $err.FullName | Where-Object { $_ -match '^PROFSTATS' })
