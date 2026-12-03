@@ -46,6 +46,7 @@ gantt
     Owners on Linux engine binds :engine_linux_owners, 2026-12-02, 2026-12-02
     Linux engine recovers from a full store :engine_linux_full_store_recovery, 2026-12-03, 2026-12-03
     Keep disk room for the engine :engine_disk_reserve, 2026-12-03, 2026-12-03
+    docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03

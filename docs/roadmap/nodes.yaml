@@ -1192,3 +1192,23 @@
   overview: false
   plain: When a container fills the disk it gets 'no space left' with 256 MiB still free, which only the engine may use, so Podman keeps answering (info, ps, create, run) and records exit codes; start --disk-reserve <MiB> changes it, 0 turns it off.
   notes: 'gvisor-windows ADR 0044 (mount option reserve=, writers without CAP_SYS_RESOURCE stop at the reserve) and results 3t; node fs-engine-space-reserve-build there. The store and share binds get reserve= on Windows and Linux; the value is recorded like --share. Isolation probes: the fill jobs run with the reserve off (fill.*) and on (reserve.*); the linux-podman baseline gets the same rule from ext4 reserved blocks for uid 65534 (tune2fs). Red 47159916768, green 47159933880.'
+- id: engine-run-stdin-hang
+  title: docker run -i sometimes never ended
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3u-unix-forward-eof.md
+  - https://github.com/lhns/podman-portable/actions/runs/47140467302
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-03'
+  end: '2026-12-03'
+  folded: []
+  overview: false
+  plain: 'Acceptance step 8''s docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine''s unix socket forward in runsc lost the client''s end of input. Fixed in gvisor-windows (results 3u).'
+  notes: 'Cause and fix belong to gvisor-windows node runsc-unix-forward-eof: on Windows AF_UNIX a receive already waiting when the client shuts down its sending side is sometimes not woken; the forward now polls the socket before each receive. Red: ci 47140467302 attempt 2 (rewrite-fxsave), 47017655080 (native), train-5d 47159947168. Pin 0693162cd; green ci in results 3u.'
