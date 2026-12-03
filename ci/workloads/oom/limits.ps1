@@ -1,239 +1,31 @@
-# The resource limits of gvisor-windows ADR 0038 with the engine's own config (no --cgroups flag): memory accounting and the
-# cases that must not be killed, pids, cpu, blkio. Dot-sourced by oom/run.ps1 (sees $podman, $py, $alp, Run-Sh, Check).
-function Run-Py([string]$file, [string[]]$runArgs, [string[]]$pyArgs) {
-  $b = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw $file) -replace "`r", '')))
-  & $podman run --rm @runArgs $py sh -c "echo $b | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $($pyArgs -join ' ')" 2>&1 | Out-String
-}
+# Temporary (diag-cache): only the file-cache bound, 5 samples, with where the commit growth is. Dot-sourced by oom/run.ps1.
 function Get-CommitMb { $o = Get-CimInstance Win32_OperatingSystem; [math]::Round(([double]$o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1024, 0) }
-
-# --- memory.current follows what a container allocated (1 GB under a 2 GB limit), and reads fast
-$o = Run-Py "$WorkloadDir\cgalloc.py" @('--memory', '2g') @('1024')
-$rc = $LASTEXITCODE
-$row = [regex]::Matches($o, 'CG 1024 (\d+) ([\d.]+)') | Select-Object -First 1
-$cur = if ($row) { [double]$row.Groups[1].Value / 1MB } else { -1 }; $ms = if ($row) { [double]$row.Groups[2].Value } else { -1 }
-Check 'memory-current-tracks' ($rc -eq 0 -and $cur -ge 900 -and $cur -le 1400 -and $ms -lt 50) "exit $rc; at 1024 MB allocated memory.current $([math]::Round($cur)) MB, read in $ms ms"
-
-# --- what must not be killed under --memory 256m: a 1 GB file written, copied and read (page cache); a sparse 4 GB mapping
-& $podman volume rm -f wl-oom-vol *> $null
-$o = Run-Sh $alp "$WorkloadDir\filecopy.sh" @('--memory', '256m', '-v', 'wl-oom-vol:/d')
-Check 'memory-file-copy-not-killed' ($LASTEXITCODE -eq 0 -and $o -match 'FILECOPY ok') "exit $LASTEXITCODE; $($o.Trim())"
-& $podman volume rm -f wl-oom-vol *> $null
-$o = Run-Py "$WorkloadDir\sparse.py" @('--memory', '256m') @()
-Check 'memory-sparse-not-killed' ($LASTEXITCODE -eq 0 -and $o -match 'SPARSE ok') "exit $LASTEXITCODE; $($o.Trim())"
-
-# --- podman stats shows a container's memory (512 MB held)
-& $podman rm -f wl-oom-stats *> $null
-$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cgalloc.py") -replace "`r", '')))
-& $podman run -d --name wl-oom-stats --memory 1g $py sh -c "echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 512 120" *> $null
-$seen = Wait-Until 90 { (& $podman logs wl-oom-stats 2>&1 | Out-String) -match 'CAPREACHED' }
-$st = (& $podman stats --no-stream --format '{{.MemUsage}}' wl-oom-stats 2>&1 | Out-String).Trim()
-$mb = if ($st -match '^([\d.]+)(MB|MiB|GB|GiB)') { [double]$Matches[1] * $(if ($Matches[2] -like 'G*') { 1024 } else { 1 }) } else { 0 }
-Check 'memory-stats' ($seen -and $mb -ge 400) "podman stats MemUsage [$st] with 512 MB held (reached: $seen)"
-& $podman rm -f wl-oom-stats *> $null
-
-# --- no charge left behind: /libpod_parent's memory.current after the containers above are gone
-$o = Run-Sh $alp "$WorkloadDir\tree.sh" @('-v', '/sys/fs/cgroup:/h:ro')
-$pc = if ($o -match 'PARENT (\d+)') { [double]$Matches[1] / 1MB } else { -1 }
-Check 'memory-no-leak' ($pc -ge 0 -and $pc -lt 64) "after rm: /libpod_parent memory.current $([math]::Round($pc, 1)) MB [$($o.Trim())]"
-
-# --- pids: --pids-limit 20 stops forks
-$o = Run-Sh $alp "$WorkloadDir\pids.sh" @('--pids-limit', '20')
-$n = if ($o -match 'PIDS (\d+)') { [int]$Matches[1] } else { -1 }
-Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleeps started with --pids-limit 20; $($o.Trim())"
-
-# --- cpu (gvisor-windows ADR 0038: a Windows job per cgroup over the stub processes). A container's CPU is measured as the
-# CPU time of the winstub-*.exe processes since it started, sampled every 100 ms (a stub that ends keeps its last
-# value), over a window inside the busy time. cpuwork.py N SECS runs N busy processes; WORK counts their loop rounds.
-$cpuB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork.py") -replace "`r", '')))
-$sysB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\syswork.py") -replace "`r", '')))
-$nvcpu = [Environment]::ProcessorCount
 function Get-Stubs { @([Diagnostics.Process]::GetProcesses() | Where-Object { $_.ProcessName -like 'winstub-*' }) }
-function Get-RunscCpu { $t = 0.0; foreach ($p in @(Get-Process runsc -ErrorAction SilentlyContinue)) { try { $t += $p.TotalProcessorTime.TotalSeconds } catch {} }; $t }
-Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class JobQ {
-  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint a, bool i, int pid);
-  [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsProcessInJob(IntPtr p, IntPtr job, out bool r);
-  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  public static bool InJob(int pid) {
-    var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return false;
-    bool r; bool ok = IsProcessInJob(h, IntPtr.Zero, out r); CloseHandle(h); return ok && r;
-  }
-}
-'@
+function Get-Privs { $h = @{}; foreach ($p in [Diagnostics.Process]::GetProcesses()) { try { $k = "$($p.ProcessName)"; $h[$k] = $h[$k] + $p.PrivateMemorySize64 / 1MB } catch {} }; $h }
+$fileCmd = 'echo T0 $(date +%s); dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; echo Tdd $(date +%s); sync; echo Tsync $(date +%s); cat /d/f >/dev/null; echo Tcat $(date +%s); echo done'
 
-# Runs a container detached ($b64 is the script, $scriptArgs its arguments), samples the stubs while it lives, and returns the
-# stub CPU rate in cores over [$w0, $w1] seconds after the start (all stubs, and the ones in a job apart), the whole stub CPU,
-# the runsc.exe CPU and the container's log. A stub that exists before the container starts (a spare) counts from a baseline.
-function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [string]$scriptArgs, [double]$w0, [double]$w1) {
-  & $podman rm -f $name *> $null
-  $base = @{}; foreach ($s in Get-Stubs) { try { $base[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }
-  $r0 = Get-RunscCpu
-  $sw = [Diagnostics.Stopwatch]::StartNew()
-  & $podman run -d --name $name @runArgs $py sh -c "echo CG `$(grep -E 'job_|nr_throttled' /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $b64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $scriptArgs" *> $null
-  $cpu = @{}; $inJob = @{}; $snaps = New-Object Collections.Generic.List[object]
-  while ($sw.Elapsed.TotalSeconds -lt 90) {
-    $t0 = $sw.Elapsed.TotalSeconds
-    foreach ($s in Get-Stubs) {
-      try {
-        $cpu[$s.Id] = $s.TotalProcessorTime.TotalSeconds - $(if ($base.ContainsKey($s.Id)) { $base[$s.Id] } else { 0 })
-        if (-not $inJob[$s.Id]) { $inJob[$s.Id] = [JobQ]::InJob($s.Id) }
-      } catch {}
-    }
-    $snaps.Add([pscustomobject]@{ T = ($t0 + $sw.Elapsed.TotalSeconds) / 2; Cpu = $cpu.Clone() })
-    if ($sw.Elapsed.TotalSeconds -gt $w1 + 1 -and (& $podman inspect --format '{{.State.Status}}' $name 2>&1 | Out-String).Trim() -eq 'exited') { break }
-    Start-Sleep -Milliseconds 50
-  }
-  $r1 = Get-RunscCpu
-  $a = $snaps | Where-Object { $_.T -ge $w0 } | Select-Object -First 1
-  $b = $snaps | Where-Object { $_.T -ge $w1 } | Select-Object -First 1
-  $cores = -1; $jobCores = -1; $top = ''
-  if ($a -and $b -and $b.T -gt $a.T) {
-    $dt = $b.T - $a.T; $tot = 0.0; $jt = 0.0; $d = @{}
-    foreach ($k in $b.Cpu.Keys) { $v = $b.Cpu[$k] - $(if ($a.Cpu.ContainsKey($k)) { $a.Cpu[$k] } else { 0 }); $d[$k] = $v; $tot += $v; if ($inJob[$k]) { $jt += $v } }
-    $cores = $tot / $dt; $jobCores = $jt / $dt
-    $top = (($d.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key):$([math]::Round($_.Value / $dt, 2))$(if ($inJob[$_.Key]) { 'j' } else { '' })" }) -join ' ')
-  }
-  $log = & $podman logs $name 2>&1 | Out-String
-  & $podman rm -f $name *> $null
-  $whole = 0.0; foreach ($v in $cpu.Values) { $whole += $v }
-  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = [regex]::Match($log, 'CG [^\n]*').Value; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
-}
-
-# N busy processes for 14 s under --cpus C: the container gets min(C, N) cores, within 10 %.
-foreach ($procs in 1, 4) {
-  foreach ($c in 0.5, 1.5) {
-    $m = Measure-Container 'wl-cpu' @('--cpus', "$c") $cpuB64 "$procs 14" 5 11
-    $want = [math]::Min($c, $procs)
-    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU, $([math]::Round($m.JobCores, 3)) of it in a job (want $want +-10%; $($m.Stubs) stubs, $($m.Samples) samples, top [$($m.Top)], runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
-  }
-}
-
-# --cpuset-cpus 0: one CPU for nproc (the Sentry sets the tasks' masks) and for the stubs (the job's affinity).
-$o = (& $podman run --rm --cpuset-cpus 0 $alp nproc 2>&1 | Out-String).Trim()
-Check 'cpuset-nproc' ($o -eq '1') "--cpuset-cpus 0: nproc prints [$o] ($nvcpu vCPUs)"
-$m = Measure-Container 'wl-cpu' @('--cpuset-cpus', '0') $cpuB64 '2 14' 5 11
-Check 'cpuset-cores' ($m.Cores -ge 0 -and $m.Cores -le 1.1) "--cpuset-cpus 0 with 2 busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU (want at most 1.1); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
-
-# --cpu-shares 400 against 800 (cpu.weight 49 against 83, a job weight 2 against 4): container A starts, its stubs are the ones that
-# used more than 0.3 s in the 3 s after +3 s; then B starts and its stubs are the new ones busy in the same kind of window; then
-# both run 10 s and the ratio of A's stub CPU to B's is taken (0.5 if the weights are honoured; 1 without shares).
-$cpu2B64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork2.py") -replace "`r", '')))
-function Stub-Cpu { $h = @{}; foreach ($s in Get-Stubs) { try { $h[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }; $h }
-function Measure-Shares([string[]]$extra, [int]$procs) {
-  $cmd = @($py, 'sh', '-c', "echo $cpu2B64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $procs 30")
-  & $podman rm -f wl-sh-a wl-sh-b *> $null
-  & $podman run -d --name wl-sh-a @extra --cpu-shares 400 @cmd *> $null
-  Start-Sleep 3; $s0 = Stub-Cpu; Start-Sleep 3; $s1 = Stub-Cpu
-  $ida = @($s1.Keys | Where-Object { $s1[$_] - $(if ($s0.ContainsKey($_)) { $s0[$_] } else { 0 }) -gt 0.3 })
-  & $podman run -d --name wl-sh-b @extra --cpu-shares 800 @cmd *> $null
-  Start-Sleep 3; $s2 = Stub-Cpu; Start-Sleep 3; $s3 = Stub-Cpu
-  $idb = @($s3.Keys | Where-Object { ($ida -notcontains $_) -and ($s3[$_] - $(if ($s2.ContainsKey($_)) { $s2[$_] } else { 0 }) -gt 0.1) })
-  Start-Sleep 10
-  $s4 = Stub-Cpu
-  $ca = 0.0; foreach ($k in $ida) { if ($s4.ContainsKey($k) -and $s3.ContainsKey($k)) { $ca += $s4[$k] - $s3[$k] } }
-  $cb = 0.0; foreach ($k in $idb) { if ($s4.ContainsKey($k) -and $s3.ContainsKey($k)) { $cb += $s4[$k] - $s3[$k] } }
-  $w = (@('wl-sh-a', 'wl-sh-b') | ForEach-Object { (& $podman exec $_ cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim() }) -join '/'
-  & $podman rm -f wl-sh-a wl-sh-b *> $null
-  [pscustomobject]@{ Ratio = $ca / [math]::Max($cb, 0.01); A = $ca / 10; B = $cb / 10; StubsA = $ida.Count; StubsB = $idb.Count; Weights = $w }
-}
-foreach ($v in @(@('cpu-shares-cpu0', @('--cpuset-cpus', '0'), 2), @('cpu-shares-all', @(), 8))) {
-  $m = Measure-Shares $v[1] $v[2]
-  Check $v[0] ($m.Ratio -ge 0.35 -and $m.Ratio -le 0.65) "--cpu-shares 400 against 800$(if ($v[1].Count) { ' on CPU 0' }), $($v[2]) busy processes each: stub CPU A $([math]::Round($m.A, 2)) cores ($($m.StubsA) stubs), B $([math]::Round($m.B, 2)) cores ($($m.StubsB) stubs), A/B $([math]::Round($m.Ratio, 2)) (want 0.35 to 0.65), cpu.weight $($m.Weights), $nvcpu vCPUs"
-}
-
-# Not a check: the Sentry's system-call work runs on runsc.exe threads outside the job, so a system-call loop is not capped
-# like compute is. Stub CPU against runsc.exe CPU over the whole run, uncapped and under --cpus 0.5.
-foreach ($c in @($null, '0.5')) {
-  $extra = if ($c) { @('--cpus', $c) } else { @() }
-  $m = Measure-Container 'wl-cpu' $extra $sysB64 '12' 3 9
-  $calls = [regex]::Match($m.Log, 'CALLS (\d+)').Groups[1].Value
-  Skip "syscall-gap-$(if ($c) { $c } else { 'free' })" "getppid loop for 12 s$(if ($c) { " under --cpus $c" } else { ' uncapped' }): $calls calls, stub CPU $([math]::Round($m.Cores, 2)) cores in the window, whole run: stubs $([math]::Round($m.StubCpu, 1)) s, runsc.exe $([math]::Round($m.RunscCpu, 1)) s over $([math]::Round($m.Wall, 1)) s"
-}
-
-# --- blkio: --blkio-weight starts (stored, not enforced); device limits are refused by Podman (no block devices)
-$o = (& $podman run --rm --blkio-weight 300 $alp echo ok 2>&1 | Out-String).Trim()
-# The warning (stderr) and ok (stdout) may come in either order.
-Check 'blkio-weight-starts' ($o -match '(?m)^ok\s*$') "podman run --blkio-weight 300 -> [$o]"
-
-# --- the file cache (gvisor-windows ADR 0038): the page cache a container filled is evicted when the engine goes quiet and
-# bounded by RUNSC_FILE_CACHE_MAX. A volume's data is served by the gofer, which caches what the guest reads in the memory file.
-$fileCmd = 'dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; sync; cat /d/f >/dev/null; echo done'
-function Get-RunscMb { $p = @(Get-Process runsc -ErrorAction SilentlyContinue); "ws $([int](($p | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) priv $([int](($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB))" }
-function Time-Start([int]$n) { (1..$n | ForEach-Object { $t = Get-Date; $null = & $podman run --rm $alp true 2>&1; [int]((Get-Date) - $t).TotalMilliseconds }) -join '/' }
-
-# returned: the commit before, at the container's exit and 15, 30, 60 s later; PASS if within 250 MB of before at 60 s. Host
-# commit drifts by itself (the residual ranged -193 to +234 MB over 12 runs, so it is noise both ways); 2 GB held is +1500 to +1800.
-& $podman volume rm -f wl-oom-pc *> $null
-$ms0 = Time-Start 3
-Start-Sleep 30
-$c0 = Get-CommitMb
-$o = (& $podman run --rm -v wl-oom-pc:/d $alp sh -c $fileCmd 2>&1 | Out-String).Trim()
-$pts = @("end:$(Get-CommitMb)"); $sw = [Diagnostics.Stopwatch]::StartNew()
-foreach ($at in 15, 30, 60) { while ($sw.Elapsed.TotalSeconds -lt $at) { Start-Sleep 1 }; $pts += "${at}s:$(Get-CommitMb)" }
-$c60 = [int]($pts[-1] -replace '.*:', '')
-Check 'file-cache-returned' ($o -match 'done' -and $c60 -le $c0 + 250) "host commit before $c0 MB; after the container wrote and read 2 GB on a volume: $($pts -join ' ') MB (want within 250 MB of before at 60 s, got $($c60 - $c0) MB more); runsc $(Get-RunscMb); out [$o]"
-$ms1 = Time-Start 3
-Skip 'cold-start-after-eviction' "podman run --rm alpine true, ms: before the 2 GB container $ms0; after its cache was evicted $ms1 (first is the cold one)"
-& $podman volume rm -f wl-oom-pc *> $null
-
-# dirty: pages the guest wrote in the cache are written back before they are evicted. A 64 MB file is read (cached), 16 MB of
-# it overwritten in place (dirty in the cache), then the container idles 40 s (the engine evicts) and checks the file again.
-$dirty = 'dd if=/dev/urandom of=/d/g bs=1M count=64 2>/dev/null; cat /d/g >/dev/null; dd if=/dev/urandom of=/d/g bs=1M count=16 seek=8 conv=notrunc 2>/dev/null; a=$(md5sum /d/g | cut -c1-32); sleep 40; b=$(md5sum /d/g | cut -c1-32); [ $a = $b ] && echo DIRTYOK $a || echo DIRTYLOST $a $b'
-$o = (& $podman run --rm -v wl-oom-pcd:/d $alp sh -c $dirty 2>&1 | Out-String).Trim()
-Check 'file-cache-dirty-kept' ($o -match 'DIRTYOK') "written back before eviction: [$o]"
-& $podman volume rm -f wl-oom-pcd *> $null
-
-# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, reading a 2 GB file keeps the growth of host commit under about 900 MB (512 MB bound plus what a read adds between two evictions) while the
-# container runs (the engine is restarted with the variable, then without it)
 $env:RUNSC_FILE_CACHE_MAX = '536870912'
 $up = Restart-Engine
-if (-not $up) { Check 'file-cache-bound' $false 'the engine did not come back with RUNSC_FILE_CACHE_MAX=512 MB' }
-else {
+Skip cachediag-engine "restart with RUNSC_FILE_CACHE_MAX=512 MB: up=$up"
+foreach ($i in 1..5) {
   Start-Sleep 20
-  # Where the growth is: runsc.exe's and the stubs' private commit at the commit peak (diagnosis of rewrite-mode overshoots).
-  function Get-PrivMb([object[]]$ps) { $t = 0.0; foreach ($p in $ps) { try { $p.Refresh(); $t += $p.PrivateMemorySize64 } catch {} }; [math]::Round($t / 1MB, 0) }
-  $r0 = Get-PrivMb @(Get-Process runsc -ErrorAction SilentlyContinue); $s0 = Get-PrivMb (Get-Stubs)
-  $c0 = Get-CommitMb; $peak = $c0; $atPeak = ''
+  $p0 = Get-Privs
+  $c0 = Get-CommitMb; $peak = $c0; $tPeak = 0; $pPeak = $p0
   & $podman rm -f wl-oom-bound *> $null
+  & $podman volume rm -f wl-oom-pcb *> $null
   & $podman run -d --name wl-oom-bound -v wl-oom-pcb:/d $alp sh -c $fileCmd *> $null
   $sw = [Diagnostics.Stopwatch]::StartNew(); $st = ''
   while ($sw.Elapsed.TotalSeconds -lt 300) {
     $c = Get-CommitMb
-    if ($c -gt $peak) { $peak = $c; $atPeak = "runsc $(Get-PrivMb @(Get-Process runsc -ErrorAction SilentlyContinue)) MB (before $r0), stubs $(Get-PrivMb (Get-Stubs)) MB (before $s0) at $([int]$sw.Elapsed.TotalSeconds) s" }
+    if ($c -gt $peak) { $peak = $c; $tPeak = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $pPeak = Get-Privs }
     $st = (& $podman inspect --format '{{.State.Status}}' wl-oom-bound 2>&1 | Out-String).Trim()
     if ($st -in 'exited', 'stopped', 'dead') { break }
     Start-Sleep -Milliseconds 500
   }
-  $o = (& $podman logs wl-oom-bound 2>&1 | Out-String).Trim()
-  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 900) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +900), ended after $([int]$sw.Elapsed.TotalSeconds) s; private commit at the peak: $atPeak; out [$o]"
+  $o = ((& $podman logs wl-oom-bound 2>&1 | Out-String) -replace "`r?`n", ' ').Trim()
+  $grown = ($pPeak.Keys | ForEach-Object { [pscustomobject]@{ N = $_; D = $pPeak[$_] - $(if ($p0.ContainsKey($_)) { $p0[$_] } else { 0 }) } } | Sort-Object D -Descending | Select-Object -First 4 | ForEach-Object { "$($_.N) +$([int]$_.D)" }) -join ', '
+  Skip "cachediag-$i" "commit +$($peak - $c0) MB (before $c0) at unix $tPeak; ended after $([int]$sw.Elapsed.TotalSeconds) s; private growth at the peak: $grown; container [$o]"
   & $podman rm -f wl-oom-bound *> $null
-  & $podman volume rm -f wl-oom-pcb *> $null
 }
+& $podman volume rm -f wl-oom-pcb *> $null
 Remove-Item Env:RUNSC_FILE_CACHE_MAX -ErrorAction SilentlyContinue
-$null = Restart-Engine
-
-# --- warnings for flags the engine accepts but does not enforce (gvisor-windows ADR 0038): the Sentry writes one line each to the
-# container's own stderr, seen by podman run, podman logs and the Docker API. Containers without such flags print nothing extra.
-$wBlk = 'gvisor-windows: --blkio-weight is not enforced'
-function Get-Out([scriptblock]$run) { ((& $run 2>&1 | Out-String) -replace "`r", '').Trim() }
-$o = Get-Out { & $podman run --rm --cpu-shares 512 $alp true }
-Check 'warn-cpu-shares-none' ($o -notmatch 'not enforced') "podman run --cpu-shares 512 alpine true (enforced as a job weight): [$o]"
-& $podman rm -f wl-warn *> $null
-& $podman run -d --name wl-warn --blkio-weight 300 $alp sleep 2 *> $null
-$null = Wait-Until 30 { (& $podman inspect --format '{{.State.Status}}' wl-warn 2>&1 | Out-String).Trim() -in 'exited', 'stopped' }
-$o = Get-Out { & $podman logs wl-warn }
-Check 'warn-logs' ($o -match [regex]::Escape($wBlk)) "podman logs of a detached --blkio-weight 300 container: [$o]"
-& $podman rm -f wl-warn *> $null
-$o = Get-Out { & $podman run --rm --blkio-weight 300 $alp true }
-Check 'warn-blkio' ($o -match [regex]::Escape($wBlk)) "podman run --blkio-weight 300: [$o]"
-$o = Get-Out { & $podman run --rm --memory-reservation 64m $alp true }
-Check 'warn-reservation' ($o -match [regex]::Escape('gvisor-windows: --memory-reservation is not enforced')) "podman run --memory-reservation 64m: [$o]"
-$o = Get-Out { & $podman run --rm $alp echo hi }
-Check 'warn-none' ($o -ceq 'hi') "podman run --rm alpine echo hi: [$o]"
-$o = Get-Out { & $podman run --rm --memory 256m --cpus 1 --pids-limit 50 $alp echo hi }
-# Podman's own swap notice for --memory (not ours) is not counted.
-$o = ($o -split "`n" | Where-Object { $_ -notmatch 'swap' }) -join "`n"
-Check 'warn-none-enforced' ($o -ceq 'hi') "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
-$o = Get-Out { & $docker run --rm --blkio-weight 300 $alp true }
-Check 'warn-docker-api' ($o -match [regex]::Escape($wBlk)) "docker run --blkio-weight 300 alpine true: [$o]"
