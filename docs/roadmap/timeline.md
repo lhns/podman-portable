@@ -35,7 +35,7 @@ gantt
     Engine runs healthchecks itself :engine_healthcheck_scheduler, 2026-12-02, 2026-12-02
     Resource limits not enforced :engine_memory_limit_not_enforced, 2026-12-02, 2026-12-03
     No Docker socket inside the engine :engine_no_docker_socket, 2026-12-02, 2026-12-02
-    Containers reached the engine API :engine_api_reachable_from_containers, 2026-12-02, 2026-12-02
+    Containers reached the engine API :engine_api_reachable_from_containers, 2026-12-02, 2026-12-03
     SQLite rollback journal locks out write… :engine_sqlite_rollback_lock, 2026-12-02, 2026-12-03
     Containers cannot see each other :engine_container_process_isolation, 2026-12-02, 2026-12-02
     Separate container networks :engine_network_separation, 2026-12-02, 2026-12-02
