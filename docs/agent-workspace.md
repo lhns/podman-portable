@@ -1,6 +1,6 @@
 # Workload: agent-workspace on the docker shim
 
-**Verdict:** With this branch's three fixes, agent-workspace's launcher runs on podman-portable's docker as a standard user and the pi harness passes its smoke test; claude, cline, opencode and hermes do not start, because of two gvisor-windows gaps.
+**Verdict:** On the gvisor-windows pin of the v0.7.0 merge train, agent-workspace's harnesses run on podman-portable's docker as a standard user: the published harness images unpack, `claude --version`, `opencode --version` and hermes (on the Python uv downloads) run in all three modes, and every harness passes agent-workspace's smoke test (runs 47108244730, 47118203318). Still open: the Linux leg (`.claude not writable`) and agent-workspace's own hermes-state script on its Linux image (below).
 
 In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and in the locally built images native binaries fail to execute with ENOMEM (claude, cline, hermes' Python): they are non-PIE programs fixed at 0x200000, below the engine's guest range (gvisor-windows results 3k, ADR 0035).
 
@@ -17,6 +17,8 @@ CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `
 | [46777886209](https://github.com/lhns/podman-portable/actions/runs/46777886209) | af7703f | diagnostics: stdin EOF, lchown, binaries, leftovers |
 | [46783387330](https://github.com/lhns/podman-portable/actions/runs/46783387330) | 1bb1114 | claude --version in each mode; hermes to the end (79 min, every step fails building the image) |
 | [46790276190](https://github.com/lhns/podman-portable/actions/runs/46790276190) | 5cc93c5 | the dispatch form: `exe_run=46783387330`, no harnesses, no modes: build skipped, probe green |
+| [47108244730](https://github.com/lhns/podman-portable/actions/runs/47108244730) | merge train, gvisor-windows 1ac13eafe (ADR 0035, 0040) | harness images unpack; claude, cline, opencode, pi and hermes pass their smoke test (native); `claude --version` 2.1.329 in all three modes; piped stdin ends a compose run; Linux leg and hermes-state fail |
+| [47118203318](https://github.com/lhns/podman-portable/actions/runs/47118203318) | merge train, gvisor-windows ec7f90b65, harness jobs in three modes | opencode 1.19.6 and hermes (Python 3.14.9) `--version` and smoke test in native, rewrite and rewrite-fxsave; hermes-state not counted (agent-workspace issue); Linux leg fails |
 
 ## Fixes on this branch (ADR 0010)
 
@@ -32,6 +34,16 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 - **Launcher core and harness containers** (`docker compose run` of `base` and the harness), the workspace at its host path (`/c/aw/agent-workspace`), uid 1000 writing into it (`ls -ln`: the checkout shows as `0 0 drwxrwxrwx`), files both ways, `git status` (`HEAD detached at 7d66d0b, nothing to commit`), agent-workspace's `start.test.sh` and `launch.test.sh`, the remote-docker client in the image.
 - **pi**: agent-workspace's smoke test passes (version, self-update off, state and cache writable, the TUI stays up 25 s in a pty).
 - **AGENTS_DOCKER=remote-docker**: without a token it prints one line (`agent-workspace docker: not enrolled; continuing without Docker. ...`) and runs the command (`Docker version 29.9.2, build remote-docker 0.16.5`, empty `DOCKER_HOST`). A real session needs a remote-docker account and token, which CI does not have: not verified. It does not use podman-portable's engine at all.
+
+## Fixed on the merge train (2026-12-03)
+
+- Harness images unpack: the dangling-symlink lchown (gvisor-windows `fs-dangling-symlink-owner`).
+- Native binaries based at 0x200000 or 0x1ff000 start (claude, cline, opencode, uv's Python): stubs are created with the low guest range reserved (gvisor-windows ADR 0035, ADR 0043), and opencode in the rewrite modes needs the %fs indirect-branch fix as well.
+- Piped stdin ends a `docker compose run` (probe `stdin-eof-compose-run` exit 0; gvisor-windows `runsc-stdin-eof-compose`).
+
+The rows below are the findings before these fixes.
+
+**agent-workspace issue, not counted:** `tests/hermes-state.test.sh` (agent-workspace 7d66d0b) runs under `set -u` and reads `HERMES_HOME`, which only agent-workspace's Windows image sets (`agents/hermes/Dockerfile.windows`, its ADR 27); on the Linux image every hermes-state step stops with `HERMES_HOME: unbound variable`. The workload records it as INFO.
 
 ## What fails, and whose it is
 
