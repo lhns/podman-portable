@@ -50,6 +50,8 @@ Download the new exe and run `podman-portable upgrade` with it. It stops the eng
 
 `start` from a newer exe does the same when no container runs; if containers run, it refuses, lists them and names `upgrade`. `podman` and `docker` calls never restart the engine; when it is older than the exe they print one line (only on a terminal) that `podman-portable upgrade` upgrades it. Development builds (`dev-...`) never upgrade on `start`; `upgrade` always works. There is no self-download: you download the release yourself ([ADR 0009](docs/adr/0009-upgrades.md)).
 
+The first start of a store also runs Podman's store check once and removes images that v0.5 or v0.6 left half-removed (it prints one line per image; pull them again); a clean store prints nothing ([ADR 0016](docs/adr/0016-store-check-once-after-upgrade.md)).
+
 ## Where data lives
 
 - `%LOCALAPPDATA%\podman-portable\<version>\`: the unpacked `runsc.exe` and engine image.
