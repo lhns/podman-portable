@@ -31,6 +31,7 @@ flowchart TB
     engine_seccomp_and_capabilities["○ Seccomp and<br/>capabilities as on<br/>Linux"]
     engine_share_escape["○ No escape out of the<br/>shared folder"]
     engine_ulimits_and_disk_full["○ ulimits and a full<br/>disk"]
+    engine_limits_linux_measured[/"○ Limits measured on<br/>Linux"/]
     engine_short_names_need_tty ~~~ engine_linux_container_logs
     engine_runsc_pinned ~~~ engine_compose_windows_bind_paths
     engine_linux_postgres ~~~ engine_share_non_root
@@ -50,8 +51,8 @@ flowchart TB
     engine_sqlite_rollback_lock ~~~ engine_seccomp_and_capabilities
     engine_container_process_isolation ~~~ engine_share_escape
     engine_network_separation ~~~ engine_ulimits_and_disk_full
-    engine_seccomp_and_capabilities ~~~ engine_ulimits_and_disk_full
-    engine_share_escape ~~~ engine_ulimits_and_disk_full
+    engine_seccomp_and_capabilities ~~~ engine_limits_linux_measured
+    engine_share_escape ~~~ engine_limits_linux_measured
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -70,7 +71,7 @@ flowchart TB
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler unrated
     class engine_linux_postgres,engine_linux_container_logs,engine_bind_outside_share,engine_harness_image_unpack,engine_compose_stdin_eof,engine_linux_bind_non_root,engine_memory_limit_not_enforced,engine_sqlite_rollback_lock finding
     class engine_native_exec_enomem blocked
-    class engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full next
+    class engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_limits_linux_measured next
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -101,6 +102,7 @@ flowchart TB
 | `engine-seccomp-and-capabilities` | Seccomp and capabilities as on Linux | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
 | `engine-share-escape` | No escape out of the shared folder | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
 | `engine-ulimits-and-disk-full` | ulimits and a full disk | feature | windows-ci | next | unrated | 2026-12-02 |  |  |  |  |  | docs/isolation.md |
+| `engine-limits-linux-measured` | Limits measured on Linux | experiment | windows-ci | next | unrated | 2026-12-03 |  |  |  |  |  | docs/isolation.md |
 
 ### Details per node
 
@@ -128,6 +130,7 @@ flowchart TB
 | `engine-seccomp-and-capabilities` | Seccomp and capabilities as on Linux |  |  | crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux. | Probed by ci-isolation-probes (branch isolation). |  |  |  |  |
 | `engine-share-escape` | No escape out of the shared folder |  |  | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. | Probed by ci-isolation-probes (branch isolation); a fix would land in gvisor-windows winhost. |  |  |  |  |
 | `engine-ulimits-and-disk-full` | ulimits and a full disk |  |  | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. | Probed by ci-isolation-probes (branch isolation). |  |  |  |  |
+| `engine-limits-linux-measured` | Limits measured on Linux |  |  | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. | Only Windows is measured so far. |  |  |  |  |
 
 ### Folded items per node
 

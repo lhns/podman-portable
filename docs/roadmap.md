@@ -170,13 +170,16 @@ flowchart TB
 | Seccomp and capabilities as on Linux | ○ next | crun's default seccomp profile applies, --cap-drop really drops, the default capability set matches Docker's, and --read-only, no-new-privileges, --privileged, --user and user namespaces behave as on Linux. |
 | No escape out of the shared folder | ○ next | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. |
 | ulimits and a full disk | ○ next | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. |
+| Limits measured on Linux | ○ next | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
+| Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Isolation probes against Linux Podman | ▶ in progress | A dispatch-only CI job checks what a container can reach and do (the engine API, other containers and networks, seccomp, capabilities, read-only roots, user namespaces, ulimits, junctions out of the share) against Podman on Linux, and every gap gets fixed. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
+| Long run with limits set | ○ next | The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -193,6 +196,8 @@ flowchart TB
 - `engine-seccomp-and-capabilities`: Seccomp and capabilities as on Linux
 - `engine-share-escape`: No escape out of the shared folder
 - `engine-ulimits-and-disk-full`: ulimits and a full disk
+- `engine-limits-linux-measured`: Limits measured on Linux
+- `ci-soak-with-limits`: Long run with limits set
 
 **linux-ci**
 
@@ -203,6 +208,7 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
+- `release-v070`: Release v0.7.0
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -305,7 +311,7 @@ Generated on 2026-12-03.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 22 nodes (8 done, 2 in progress, 11 next, 1 blocked)
-- [release - release](roadmap/tracks/release.md): 2 nodes (2 done)
-- [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
+- [engine - engine](roadmap/tracks/engine.md): 23 nodes (8 done, 2 in progress, 12 next, 1 blocked)
+- [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
+- [ci - ci](roadmap/tracks/ci.md): 21 nodes (17 done, 1 in progress, 3 next)
 <!-- END GENERATED: tracks -->

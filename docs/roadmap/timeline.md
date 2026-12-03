@@ -42,9 +42,11 @@ gantt
     Seccomp and capabilities as on Linux :engine_seccomp_and_capabilities, 2026-12-02, 2026-12-03
     No escape out of the shared folder :engine_share_escape, 2026-12-02, 2026-12-03
     ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-03
+    Limits measured on Linux :engine_limits_linux_measured, 2026-12-03, 2026-12-03
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
+    Release v0.7.0 :release_v070, 2026-12-03, 2026-12-03
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -66,5 +68,6 @@ gantt
     Isolation probes against Linux Podman :active, ci_isolation_probes, 2026-12-02, 2026-12-03
     Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-03
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-03
+    Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-03
 ```
 <!-- END GENERATED: timeline -->
