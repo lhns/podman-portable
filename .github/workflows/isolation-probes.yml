@@ -345,8 +345,9 @@ jobs:
           sudo install -d -m777 /tmp/isores
           # The engine log off the full volume (it would stop at the first ENOSPC), and a root watcher of free space and
           # of files the engine's processes hold open after they were deleted (they keep their space).
-          sudo install -d -o ci -g ci /mnt/small/xdg/podman-portable/instances/default /tmp/isores/engine-logs
-          sudo chown ci:ci /tmp/isores/engine-logs && sudo -u ci ln -s /tmp/isores/engine-logs /mnt/small/xdg/podman-portable/instances/default/logs
+          sudo install -d -o ci -g ci /tmp/isores/engine-logs
+          sudo -u ci mkdir -p /mnt/small/xdg/podman-portable/instances/default
+          sudo -u ci ln -s /tmp/isores/engine-logs /mnt/small/xdg/podman-portable/instances/default/logs
           sudo sh -c 'while sleep 10; do echo "== $(date +%T) $(df -B1 --output=avail /mnt/small | tail -1)"; for p in $(pgrep -u ci -f runsc); do ls -l /proc/$p/fd 2>/dev/null | grep "(deleted)" | sed "s|^|$p |"; done; done' > /tmp/isores/diag-free.txt 2>&1 &
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
             "RUNSC_EXTRA_FLAGS=${{ inputs.runsc_extra }}" \
