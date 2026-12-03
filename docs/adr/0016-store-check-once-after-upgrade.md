@@ -1,6 +1,6 @@
 # 0016. Store check once after upgrade
 
-- Status: Accepted (owner)
+- Status: Accepted (coordinator, for v0.7.0)
 - Date: 2026-12-03
 
 ## Context
