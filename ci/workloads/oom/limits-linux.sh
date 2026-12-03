@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# The resource-limit checks of limits.ps1 on the Linux engine, plus report-only numbers (cpu caps, file cache). Runs as the
+# fresh unprivileged CI user (see the limits-linux job in ci.yml); starts and stops the engine itself, no share.
+# Result lines "LIM PASS|FAIL|INFO <name> <detail>" go to stdout and $OUT/limits.txt. INFO lines never fail the job.
+# Env: EXE (the launcher), PODMAN (the stock remote client), OUT (results folder); the helper files sit next to this script.
+set -u
+: "${EXE:?}" "${PODMAN:?}" "${OUT:?}"
+D=$(cd "$(dirname "$0")" && pwd)
+PY=mirror.gcr.io/library/python:3.12-slim
+ALP=mirror.gcr.io/library/alpine:3.20
+mkdir -p "$OUT"
+res() { printf 'LIM %s %s %s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\r\n' '  ')" | tee -a "$OUT/limits.txt"; }
+info() { res INFO "$1" "$2"; }
+chk() { if [ "$2" = 1 ]; then res PASS "$1" "$3"; else res FAIL "$1" "$3"; fi; }  # name, 1 = ok, detail
+fl() { awk "BEGIN { exit !($1) }"; }  # float test
+
+cleanup() {
+  for c in wl-oom-a wl-oom-stats wl-cpu wl-warn; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
+  for v in wl-oom-vol wl-oom-pc; do "$PODMAN" volume rm -f "$v" >/dev/null 2>&1; done
+  "$EXE" stop >/dev/null 2>&1
+}
+trap cleanup EXIT
+
+if ! timeout 300 "$EXE" start; then res FAIL engine-start "exit $?"; exit 0; fi
+st=$("$EXE" status); echo "$st"
+sock=$(echo "$st" | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1)
+[ -n "$sock" ] || { res FAIL engine-start "no socket in the status output"; exit 0; }
+export CONTAINER_HOST=unix://$sock
+for c in wl-oom-a wl-oom-stats wl-cpu wl-warn; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
+
+for img in "$PY" "$ALP"; do
+  ok=0; for _ in 1 2 3; do timeout 300 "$PODMAN" pull -q "$img" >/dev/null 2>&1 && { ok=1; break; }; sleep 10; done
+  [ $ok = 1 ] || { res FAIL "pull-$(basename "$img")" "pull of $img failed"; exit 0; }
+done
+
+b64f() { tr -d '\r' < "$D/$1" | base64 -w0; }
+# Helpers go into the container as base64, so no bind mount is needed. run_py <file> <python args> [run args...]
+run_py() { local f=$1 a=$2; shift 2; timeout 300 "$PODMAN" run --rm "$@" "$PY" sh -c "echo $(b64f "$f") | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $a" 2>&1; }
+run_sh() { local f=$1; shift; timeout 300 "$PODMAN" run --rm "$@" "$ALP" sh -c "echo $(b64f "$f") | base64 -d >/tmp/wl.sh && sh /tmp/wl.sh" 2>&1; }
+status_of() { "$PODMAN" inspect --format '{{.State.Status}}' "$1" 2>&1; }
+# wait_exit <name> <seconds>: until the container has stopped; returns 1 on timeout.
+wait_exit() {
+  local d=$(( $(date +%s) + $2 )) s
+  while [ "$(date +%s)" -lt "$d" ]; do
+    s=$(status_of "$1"); case $s in exited|stopped|dead) return 0 ;; esac
+    sleep 2
+  done
+  return 1
+}
+# MemUsage text of podman stats ("512.3MB / 1.074GB") to MB of the first number.
+to_mb() { echo "$1" | awk '{ v = $1 + 0; u = $1; sub(/^[0-9.]+/, "", u); if (u ~ /^[Gg]/) v *= 1024; else if (u ~ /^[Kk]/) v /= 1024; else if (u ~ /^B/) v /= 1048576; printf "%.0f", v }'; }
+
+# --- guest view
+mi=$("$PODMAN" run --rm "$ALP" grep -E '^(MemTotal|MemAvailable)' /proc/meminfo 2>&1 | tr -s ' \n' ' ')
+info guest-meminfo "$mi"
+
+# --- (a) --memory 256m: an allocator past the limit is killed, the engine survives
+b=$(b64f alloc.py)
+"$PODMAN" run -d --name wl-oom-a --log-driver k8s-file --memory 256m "$PY" sh -c "echo $b | base64 -d >/tmp/a.py && exec python -u /tmp/a.py 1024" >/dev/null 2>&1; rc=$?
+if [ $rc != 0 ]; then chk memory-limit-enforced 0 "podman run --memory 256m exit $rc"; else
+  wait_exit wl-oom-a 180; ended=$?
+  logs=$("$PODMAN" logs wl-oom-a 2>&1)
+  ex=$("$PODMAN" inspect --format '{{.State.ExitCode}}' wl-oom-a 2>&1); oom=$("$PODMAN" inspect --format '{{.State.OOMKilled}}' wl-oom-a 2>&1)
+  peak=$(echo "$logs" | sed -n 's/^ALLOC \([0-9]*\).*/\1/p' | sort -n | tail -1); peak=${peak:-0}
+  echo "$logs" > "$OUT/oom-a.log"
+  if [ "$ex" = 137 ] && [ "$oom" = true ] && [ "$peak" -lt 400 ]; then ok=1; else ok=0; fi
+  chk memory-limit-enforced $ok "peak ALLOC $peak MB, exit $ex, OOMKilled $oom, timed out $ended (want exit 137, OOMKilled true, below 400 MB)"
+fi
+"$PODMAN" rm -f wl-oom-a >/dev/null 2>&1
+o=$(timeout 120 "$PODMAN" run --rm "$ALP" echo ok 2>&1)
+[ "$o" = ok ] && ok=1 || ok=0
+chk engine-works-after-oom $ok "podman run --rm alpine echo ok -> [$o]"
+
+# --- memory.current follows what a container allocated (1 GB under 2 GB), and reads fast
+o=$(run_py cgalloc.py 1024 --memory 2g); rc=$?
+row=$(echo "$o" | grep -E '^CG 1024 [0-9]+ [0-9.]+' | head -1)
+cur=$(echo "$row" | awk '{ if (NF >= 4) printf "%.0f", $3 / 1048576; else print -1 }'); ms=$(echo "$row" | awk '{ if (NF >= 4) print $4; else print -1 }')
+if [ $rc = 0 ] && [ "$cur" -ge 900 ] && [ "$cur" -le 1400 ] && fl "$ms >= 0 && $ms < 50"; then ok=1; else ok=0; fi
+chk memory-current-tracks $ok "exit $rc; at 1024 MB allocated memory.current $cur MB, read in $ms ms"
+
+# --- what must not be killed under --memory 256m: file write/copy/read (page cache), a sparse 4 GB mapping
+"$PODMAN" volume rm -f wl-oom-vol >/dev/null 2>&1
+o=$(run_sh filecopy.sh --memory 256m -v wl-oom-vol:/d); rc=$?
+if [ $rc = 0 ] && echo "$o" | grep -q 'FILECOPY ok'; then ok=1; else ok=0; fi
+chk memory-file-copy-not-killed $ok "exit $rc; $o"
+"$PODMAN" volume rm -f wl-oom-vol >/dev/null 2>&1
+o=$(run_py sparse.py "" --memory 256m); rc=$?
+if [ $rc = 0 ] && echo "$o" | grep -q 'SPARSE ok'; then ok=1; else ok=0; fi
+chk memory-sparse-not-killed $ok "exit $rc; $o"
+
+# --- podman stats shows a container's memory (512 MB held)
+b=$(b64f cgalloc.py)
+"$PODMAN" run -d --name wl-oom-stats --memory 1g "$PY" sh -c "echo $b | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 512 120" >/dev/null 2>&1
+seen=0; d=$(( $(date +%s) + 90 ))
+while [ "$(date +%s)" -lt "$d" ]; do "$PODMAN" logs wl-oom-stats 2>&1 | grep -q CAPREACHED && { seen=1; break; }; sleep 2; done
+s=$("$PODMAN" stats --no-stream --format '{{.MemUsage}}' wl-oom-stats 2>&1); mb=$(to_mb "$s")
+[ $seen = 1 ] && [ "${mb:-0}" -ge 400 ] && ok=1 || ok=0
+chk memory-stats $ok "podman stats MemUsage [$s] with 512 MB held (reached: $seen)"
+"$PODMAN" rm -f wl-oom-stats >/dev/null 2>&1
+
+# --- no charge left behind: /libpod_parent's memory.current once the containers above are gone
+o=$(run_sh tree.sh -v /sys/fs/cgroup:/h:ro)
+pc=$(echo "$o" | sed -n 's/^PARENT \([0-9]*\).*/\1/p'); pc=$(awk -v b="${pc:--1}" 'BEGIN { printf "%.1f", b / 1048576 }')
+fl "$pc >= 0 && $pc < 64" && ok=1 || ok=0
+chk memory-no-leak $ok "after rm: /libpod_parent memory.current $pc MB [$o]"
+
+# --- pids: --pids-limit 20 stops forks
+o=$(run_sh pids.sh --pids-limit 20)
+n=$(echo "$o" | sed -n 's/^PIDS \([0-9]*\).*/\1/p'); n=${n:--1}
+[ "$n" -ge 0 ] && [ "$n" -lt 20 ] && ok=1 || ok=0
+chk pids-limit-enforced $ok "$n of 50 background sleeps started with --pids-limit 20; $o"
+
+# --- cpuset: one CPU for nproc
+o=$(timeout 120 "$PODMAN" run --rm --cpuset-cpus 0 "$ALP" nproc 2>&1)
+[ "$o" = 1 ] && ok=1 || ok=0
+chk cpuset-nproc $ok "--cpuset-cpus 0: nproc prints [$o] ($(nproc) host CPUs)"
+
+# --- blkio and the warnings for flags that are accepted but not enforced (one stderr line each from the Sentry)
+get_out() { timeout 120 "$PODMAN" run --rm "$@" 2>&1; }
+o=$(get_out --blkio-weight 300 "$ALP" echo ok)
+echo "$o" | grep -qx ok && ok=1 || ok=0
+chk blkio-weight-starts $ok "podman run --blkio-weight 300 -> [$o]"
+o=$(get_out --blkio-weight 300 "$ALP" true)
+echo "$o" | grep -qF 'gvisor-windows: --blkio-weight is not enforced' && ok=1 || ok=0
+chk warn-blkio $ok "podman run --blkio-weight 300: [$o]"
+o=$(get_out --memory-reservation 64m "$ALP" true)
+echo "$o" | grep -qF 'gvisor-windows: --memory-reservation is not enforced' && ok=1 || ok=0
+chk warn-reservation $ok "podman run --memory-reservation 64m: [$o]"
+o=$(get_out "$ALP" echo hi)
+[ "$o" = hi ] && ok=1 || ok=0
+chk warn-none $ok "podman run --rm alpine echo hi: [$o]"
+o=$(get_out --memory 256m --cpus 1 --pids-limit 50 "$ALP" echo hi | grep -v swap)
+[ "$o" = hi ] && ok=1 || ok=0
+chk warn-none-enforced $ok "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
+
+# --- report-only: CPU caps. Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
+# idle rate measured before the container starts is subtracted.
+tck=$(getconf CLK_TCK); uidn=$(id -u)
+ticks() { # sum of utime+stime (clock ticks) over this uid's processes; vanished ones are skipped
+  local s=0 p l
+  for p in /proc/[0-9]*; do
+    [ -O "$p" ] || continue
+    l=$(cat "$p/stat" 2>/dev/null) || continue
+    l=${l##*) }; set -- $l
+    [ $# -ge 13 ] && s=$(( s + ${12} + ${13} ))
+  done
+  echo "$s"
+}
+now_ns() { date +%s%N; }
+sleep_until() { # t0 (ns), seconds after it
+  local r=$(( $2 * 1000 - ($(now_ns) - $1) / 1000000 ))
+  [ "$r" -gt 0 ] && sleep "$(awk -v r="$r" 'BEGIN { print r / 1000 }')"
+}
+cpu_run() { # name, procs, cpus ("" for uncapped)
+  local name=$1 procs=$2 c=$3 extra=() w1 w2 t1 t2 a b cores idle dt want log stat
+  [ -n "$c" ] && extra=(--cpus "$c")
+  local i0 i1 ti0 ti1
+  ti0=$(now_ns); i0=$(ticks); sleep 5; i1=$(ticks); ti1=$(now_ns)
+  idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
+  "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
+  local bb; bb=$(b64f cpuwork.py)
+  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $procs 14; grep -E 'usage_usec|nr_throttled|throttled_usec' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
+  t0=$(now_ns)
+  sleep_until "$t0" 5; a=$(ticks); t1=$(now_ns)
+  sleep_until "$t0" 11; b=$(ticks); t2=$(now_ns)
+  dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
+  cores=$(awk -v d=$(( b - a )) -v t="$tck" -v dt="$dt" -v idle="$idle" 'BEGIN { printf "%.3f", d / t / dt - idle }')
+  wait_exit wl-cpu 60
+  log=$("$PODMAN" logs wl-cpu 2>&1 | tr '\n' ' ')
+  "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
+  want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
+  info "$name" "${c:+--cpus $c }with $procs busy processes: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
+}
+for procs in 1 4; do
+  for c in 0.5 1.5; do cpu_run "cpu-cap-$procs-$c" "$procs" "$c"; done
+  cpu_run "cpu-free-$procs" "$procs" ""
+done
+
+# --- report-only: what a 2 GB write and read on a volume leaves behind, host side and guest side
+snap() { # one line: host RSS of this uid's processes, their RssShmem, host Shmem/MemAvailable, guest Cached/Shmem/MemAvailable (MB)
+  local rss shm hs ha g
+  rss=$(ps -u "$uidn" -o rss= | awk '{ s += $1 } END { printf "%d", s / 1024 }')
+  shm=$(cat /proc/[0-9]*/status 2>/dev/null | awk -v uid="$uidn" '/^Uid:/ { u = $2 } /^RssShmem:/ { if (u == uid) s += $2 } END { printf "%d", s / 1024 }')
+  hs=$(awk '/^Shmem:/ { printf "%d", $2 / 1024 }' /proc/meminfo); ha=$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo)
+  g=$(timeout 120 "$PODMAN" run --rm "$ALP" grep -E '^(Cached|Shmem|MemAvailable)' /proc/meminfo 2>&1 | awk '{ printf "%s%d ", $1, $2 / 1024 }')
+  echo "rss=$rss rssShmem=$shm hostShmem=$hs hostAvail=$ha guest[${g% }]"
+}
+"$PODMAN" volume rm -f wl-oom-pc >/dev/null 2>&1
+pts="before: $(snap)"
+o=$(timeout 600 "$PODMAN" run --rm -v wl-oom-pc:/d "$ALP" sh -c 'dd if=/dev/zero of=/d/f bs=1M count=2048 2>/dev/null; sync; cat /d/f >/dev/null; echo done' 2>&1)
+t0=$(now_ns); pts="$pts | end: $(snap)"
+for at in 15 30 60; do sleep_until "$t0" "$at"; pts="$pts | ${at}s: $(snap)"; done
+info file-cache "2 GB written and read on a volume (out [$o]), MB: $pts"
+"$PODMAN" volume rm -f wl-oom-pc >/dev/null 2>&1
