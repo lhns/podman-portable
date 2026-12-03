@@ -227,6 +227,8 @@ Check 'warn-reservation' ($o -match [regex]::Escape('gvisor-windows: --memory-re
 $o = Get-Out { & $podman run --rm $alp echo hi }
 Check 'warn-none' ($o -ceq 'hi') "podman run --rm alpine echo hi: [$o]"
 $o = Get-Out { & $podman run --rm --memory 256m --cpus 1 --pids-limit 50 $alp echo hi }
+# Podman's own swap notice for --memory (not ours) is not counted.
+$o = ($o -split "`n" | Where-Object { $_ -notmatch 'swap' }) -join "`n"
 Check 'warn-none-enforced' ($o -ceq 'hi') "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
 $o = Get-Out { & $docker run --rm --blkio-weight 300 $alp true }
 Check 'warn-docker-api' ($o -match [regex]::Escape($wBlk)) "docker run --blkio-weight 300 alpine true: [$o]"
