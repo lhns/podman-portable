@@ -10,7 +10,7 @@ Scope: release assets and how they are cut.
 ```mermaid
 flowchart TB
     release_asset_names{{"✔ Release files<br/>without versions"}}
-    release_next["○ Next podman-portable<br/>release"]
+    release_next["✔ Release v0.6.0"]
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -26,7 +26,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class release_asset_names decided
-    class release_next next
+    class release_next succ
 ```
 <!-- END GENERATED: track-release -->
 
@@ -36,14 +36,14 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions | owner-decision | owner | done | n/a | 2026-11-28 | 2026-11-28 |  |  |  |  | docs/adr/0006-release-asset-names.md |
-| `release-next` | Next podman-portable release | feature | owner | next | unrated | 2026-12-02 |  |  |  |  |  | README.md |
+| `release-next` | Release v0.6.0 | feature | owner | done | successful | 2026-12-02 | 2026-12-03 |  |  |  | v0.6.0 | README.md; https://github.com/lhns/podman-portable/releases/tag/v0.6.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3o-release-verdict.md |
 
 ### Details per node
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions |  |  | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |  |  |  |  |  |
-| `release-next` | Next podman-portable release |  |  | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). |  |  |  |  |
+| `release-next` | Release v0.6.0 | every gated speed row passes in every mode (0 FAIL) | v0.6.0 | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). Released 2026-12-03 as pre-release v0.6.0 from main 65d0660 (gvisor-windows 4fc00e2f4), release run 47024110520. |  |  |  |  |
 
 ### Folded items per node
 

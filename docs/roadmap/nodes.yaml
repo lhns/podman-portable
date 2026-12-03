@@ -934,24 +934,26 @@
   plain: The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them.
   notes: 'agent-workspace README: run-agent with no arguments, a folder with an earlier conversation, and --exec cmd /c ver.'
 - id: release-next
-  title: Next podman-portable release
+  title: Release v0.6.0
   track: release
   kind: feature
-  state: next
-  outcome: unrated
-  verdict_quote: ''
-  headline: ''
+  state: done
+  outcome: successful
+  verdict_quote: every gated speed row passes in every mode (0 FAIL)
+  headline: v0.6.0
   depends_on: []
   replaced_by: []
   lane: owner
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-03'
   folded: []
   overview: false
   evidence:
   - README.md
+  - https://github.com/lhns/podman-portable/releases/tag/v0.6.0
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3o-release-verdict.md
   plain: The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
-  notes: 'Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable).'
+  notes: 'Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). Released 2026-12-03 as pre-release v0.6.0 from main 65d0660 (gvisor-windows 4fc00e2f4), release run 47024110520.'
 - id: engine-container-process-isolation
   title: Containers cannot see each other
   track: engine

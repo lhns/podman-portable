@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 1 rated nodes are confirmed by the owner.
+0 of 2 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `ci-workload-agent-workspace`.
+Not yet confirmed: `ci-workload-agent-workspace`, `release-next`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -171,7 +171,6 @@ flowchart TB
 | No escape out of the shared folder | ○ next | A container cannot leave the shared folder through a Windows junction or symlink, a .. path or a hard link that points outside it. |
 | ulimits and a full disk | ○ next | --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
-| Next podman-portable release | ○ next | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
@@ -204,7 +203,6 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
-- `release-next`: Next podman-portable release
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -232,13 +230,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-02.
+Generated on 2026-12-03.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 20 done</summary>
+<details><summary><b>Dec 2026</b>: 21 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -261,6 +259,7 @@ Generated on 2026-12-02.
 - `engine-replace-by-rename-cost`: Safe saves while a container reads (✔ done · unrated). A Windows replace by rename (an editor's safe save) onto a file a container reads every 0.5 s failed 20 times in 20 and never succeeded within 5 s; with reads every 2 s, 5 in 20 failed and waited up to 1.3 s; after the reader stopped it worked within 0.9 s.
 - `engine-share-non-root`: Share writable for non-root users (✔ fixed). Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
 - `launcher-autostart-keeps-share`: Auto-start keeps the share (✔ fixed). A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
+- `release-next`: Release v0.6.0 (✔ done · successful). The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
 
 </details>
 
@@ -307,6 +306,6 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
 - [engine - engine](roadmap/tracks/engine.md): 22 nodes (8 done, 2 in progress, 11 next, 1 blocked)
-- [release - release](roadmap/tracks/release.md): 2 nodes (1 done, 1 next)
+- [release - release](roadmap/tracks/release.md): 2 nodes (2 done)
 - [ci - ci](roadmap/tracks/ci.md): 20 nodes (17 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->
