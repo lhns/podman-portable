@@ -879,6 +879,26 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
+  end: '2026-12-02'
+  folded: []
+  overview: false
+  evidence:
+  - docs/adr/0013-engine-api-on-a-unix-socket-only.md
+  - docs/isolation.md
+  plain: Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
+  notes: 'Red run 46862536858 (gateway, user network and host network answered), green run 46882565454 with gvisor-windows api-unix-forward 15e9d7c68. Interim TCP-on-10.0.2.15 fallback (branch api-not-reachable-tcp, run 46866839366) left host-network containers able to reach it.'
+- id: engine-sqlite-rollback-lock
+  title: SQLite rollback journal locks out writers
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-02'
   end: '2026-12-03'
   folded: []
   overview: false
@@ -887,25 +907,6 @@
   - docs/workloads.md
   plain: With SQLite in its rollback-journal mode, a second writer on a volume or share got database is locked after its 10 s busy timeout. Windows Python on the same disk gets the same errors, so the cause is the host's flush cost, not the engine; a check keeps the engine's commit within 1.5x of Windows Python's.
   notes: 'Not a port bug. Controls (workloads runs 47099283653, 47100662513): Windows Python on the runner''s disk, no container, 16-25 ms per rollback-journal commit and 2-9 locked inserts; engine commit 0.77-1.08x that in all three modes (share and volume); stock Linux Podman and the Linux engine pass 2x2000 (0.6-0.9 ms per commit) and fail the same way with a 15 ms hold per transaction. Profile: 4 data-sync flushes per commit are 15.0 of 18.5 s. Kept: workload sqlitediag (check delete-commit-vs-native-*, at most 1.5x), job sqlite-linux. Users: WAL, synchronous=NORMAL or a longer busy_timeout.'
-- id: engine-sqlite-rollback-lock
-  title: SQLite rollback journal locks out writers
-  track: engine
-  kind: defect
-  state: next
-  outcome: unrated
-  verdict_quote: ''
-  headline: ''
-  depends_on: []
-  replaced_by: []
-  lane: windows-ci
-  start: '2026-12-02'
-  end: ''
-  folded: []
-  overview: false
-  evidence:
-  - docs/workloads.md
-  plain: With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost.
-  notes: 'Workloads run 46794922755. Likely one writer starving the other because a commit on host storage takes 15-19 ms. Next: the same test on stock Linux Podman as a control.'
 - id: ci-owner-sleep-resume
   title: Sleep and resume with containers running
   track: ci
