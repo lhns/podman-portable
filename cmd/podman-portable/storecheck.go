@@ -15,14 +15,14 @@ import (
 // Once per store, right after the engine answers, Podman's own check removes the images such layers belong to.
 const storeCheckMarker = "store-check-v1"
 
-// storeCheck runs the check once per store; it never fails the start. The marker is written only after a check that
+// storeCheck runs the check once per store over the engine socket sock (on Linux the supervisor's, not in.sock); it never fails the start. The marker is written only after a check that
 // finished, so a failed one runs again on the next start.
-func storeCheck(in *instance) {
+func storeCheck(in *instance, sock string) {
 	marker := in.path(storeCheckMarker)
 	if _, err := os.Stat(marker); err == nil {
 		return
 	}
-	lines, err := runStoreCheck(in.sock)
+	lines, err := runStoreCheck(sock)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "podman-portable: warning: the image store check failed (%v); it runs again on the next start\n", err)
 		return

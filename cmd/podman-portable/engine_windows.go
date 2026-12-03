@@ -116,7 +116,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 		}
 		if ping(in.sock) {
 			fmt.Println("podman-portable: engine answers")
-			storeCheck(in)
+			storeCheck(in, in.sock)
 			printConnect(in, &st)
 			removeOldVersions(home)
 			return 0, nil
