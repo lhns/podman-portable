@@ -8,8 +8,8 @@ param([Parameter(Mandatory)][string]$Workload, [Parameter(Mandatory)][string]$Mo
 # Share: the --share folder (writable; guest path $ShareGuest). Tools: read-only things prepare.ps1 put there as the admin.
 # Work: writable scratch outside the uploaded results. Out: results.txt and anything worth uploading (keep it small).
 $ErrorActionPreference = 'Continue'
-# ShareHandles: --share-handles of every start (gvisor-windows ADR 0036); '' leaves the default.
-$shareHandles = @(if ($ShareHandles) { '--share-handles', $ShareHandles })
+# ShareHandles: --share-handles of every start (gvisor-windows ADR 0036); '' or none leaves the default (none: an exe without the flag).
+$shareHandles = @(if ($ShareHandles -and $ShareHandles -ne 'none') { '--share-handles', $ShareHandles })
 $results = "$Out\results.txt"
 # The engine settings of each mode, as in ci/acceptance.ps1; the launcher passes its environment on to runsc.exe.
 switch ($Mode) {

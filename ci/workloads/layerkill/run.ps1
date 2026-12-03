@@ -44,36 +44,37 @@ function Kill-Engine { Get-Process runsc -ErrorAction SilentlyContinue | Stop-Pr
 function Remove-Images { $null = PodmanT 120 @('rmi', '-af'); $null = PodmanT 120 @('image', 'prune', '-af') }
 $deadline = (Get-Date).AddMinutes(60)
 
-$images = 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
-$ref = @{}
-foreach ($img in @('mirror.gcr.io/library/alpine:3.20') + $images) {
-  Remove-Images
-  if (-not (Pull $img)) { continue }
-  $ref[$img] = @{ list = Listing $img; counts = Diff-Counts }
-  $n = ($ref[$img].list -split "`n").Count
-  $dl = Dir-Links
-  Check "reference-$($img.Split('/')[-1])" ($n -gt 100) "$n paths, layers (diff digest = entries / directory links): $(($ref[$img].counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)/$($dl[$_.Key])" }) -join ' ')"
-  $ref[$img].list | Set-Content "$Out\ref-$($img.Split('/')[-1] -replace ':', '_').txt"
-}
-# Removing an image whose layers hold links to directories (Debian's /usr/share/doc/<pkg> links) must leave a store the
-# engine can open again: the removal failed on them and Podman's next start refused the store (gvisor-windows results 3r).
-Remove-Images
-$up = Restart-Engine
-$o = PodmanT 120 @('info', '--format', '{{.Store.GraphDriverName}}')
-Check 'restart-after-image-removal' ($up -and $o -notmatch 'TIMEOUT|Error') "engine up: $up; podman info: $o"
+# Per image: a clean pull as the reference, then the kill points. alpine:3.20 is a reference only (the dev VM's broken
+# layers were Alpine's). nginx:alpine comes before python:3.12-slim, whose Debian layers hold directory links: a build
+# without the gvisor-windows 3r fix cannot restart after removing those, so its nginx points still count.
+$images = 'mirror.gcr.io/library/alpine:3.20', 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
 # Kill points: ms after the pull started, or layer:k[+ms] (k-th layer record in the store, plus a delay).
 $rnd = [Random]::new()
-# A pull of these takes 4 to 6 s in CI; the layers are written in its last seconds.
+# A pull of these takes 3 to 16 s in CI; the layers are written in its last seconds.
 $points = @('layer:1', 'layer:1+100', 'layer:2', 'layer:2+150', 'layer:3', 'layer:4', 'layer:4+100', 'layer:5', 'layer:6', 'layer:7', 'layer:8',
   '1500', '2500', '3000', '3500', '4500') + @(1..6 | ForEach-Object { "$($rnd.Next(1500, 6000))" })
 $i = 0
 foreach ($img in $images) {
-  if (-not $ref[$img]) { continue }
+  $short = $img.Split('/')[-1]
+  Remove-Images
+  if (-not (Pull $img)) { continue }
+  $ref = @{ list = Listing $img; counts = Diff-Counts }
+  $n = ($ref.list -split "`n").Count
+  $dl = Dir-Links
+  Check "reference-$short" ($n -gt 100) "$n paths, layers (diff digest = entries / directory links): $(($ref.counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)/$($dl[$_.Key])" }) -join ' ')"
+  $ref.list | Set-Content "$Out\ref-$($short -replace ':', '_').txt"
+  # Removing the image must leave a store the engine can open again: with directory links in a layer, the removal failed
+  # and Podman's next start refused the store (gvisor-windows results 3r).
+  Remove-Images
+  $up = Restart-Engine
+  $o = PodmanT 120 @('info', '--format', '{{.Store.GraphDriverName}}')
+  Check "restart-after-removing-$short" ($up -and $o -notmatch 'TIMEOUT|Error') "engine up: $up; podman info: $o"
+  if ($img -match 'alpine:3.20') { continue }
   foreach ($pt in $points) {
-    if ((Get-Date) -gt $deadline) { Skip 'deadline' "stopped before kill point ${pt}: the time budget is spent"; break }
+    if ((Get-Date) -gt $deadline) { Skip 'deadline' "stopped before kill point ${pt} of ${short}: the time budget is spent"; break }
     $i++
     Log "kill point $i $pt"
-    $name = "kill-$i-$($img.Split('/')[-1] -replace ':', '_')-$($pt -replace '[:+]', '_')"
+    $name = "kill-$i-$($short -replace ':', '_')-$($pt -replace '[:+]', '_')"
     Remove-Images
     $p = Start-Process $podman -ArgumentList 'pull', '-q', $img -PassThru -NoNewWindow -RedirectStandardOutput "$Work\pull.out" -RedirectStandardError "$Work\pull.err"
     $t = Get-Date
@@ -91,14 +92,19 @@ foreach ($img in $images) {
     Copy-Item "$storage\overlay-layers\layers.json" "$Out\$name.json" -ErrorAction SilentlyContinue
     $state = "killed at $at ms (pull already done: $pullDone); store at the kill: $($ls.Count) layers, incomplete $(@($ls | Where-Object { $_.flags -and $_.flags.incomplete }).Count)"
     if (-not (Restart-Engine)) { Check $name $false "$state; the engine did not restart"; continue }
-    $got = Listing $img
+    $raw = PodmanT 300 @('run', '--rm', $img, 'sh', '-c', $list)
+    $got = (($raw -split "`n") | Where-Object { $_ -match '^/' }) -join "`n"
+    if (-not $got -and $raw -match 'toomanyrequests|too many requests|TLS handshake|i/o timeout') {
+      Infra $name "$state; the re-pull was refused by the registry: $(($raw -split "`n" | Select-Object -Last 2) -join ' / ')"
+      continue
+    }
     $c = Diff-Counts
-    $a = $ref[$img].list -split "`n"; $b = $got -split "`n"
+    $a = $ref.list -split "`n"; $b = $got -split "`n"
     $sa = [Collections.Generic.HashSet[string]]::new([string[]]$a); $sb = [Collections.Generic.HashSet[string]]::new([string[]]$b)
     $missing = @($a | Where-Object { -not $sb.Contains($_) }); $extraP = @($b | Where-Object { -not $sa.Contains($_) })
-    $bad = @($ref[$img].counts.GetEnumerator() | Where-Object { $c.ContainsKey($_.Key) -and $c[$_.Key] -ne $_.Value } | ForEach-Object { "$($_.Key.Substring(7, 12)): $($c[$_.Key]) of $($_.Value)" })
+    $bad = @($ref.counts.GetEnumerator() | Where-Object { $c.ContainsKey($_.Key) -and $c[$_.Key] -ne $_.Value } | ForEach-Object { "$($_.Key.Substring(7, 12)): $($c[$_.Key]) of $($_.Value)" })
     $ok = $missing.Count -eq 0 -and $extraP.Count -eq 0 -and $bad.Count -eq 0
-    if (-not $ok) { $got | Set-Content "$Out\$name-listing.txt" }
-    Check $name $ok "$state; after the restart: $($b.Count) paths, missing $($missing.Count) [$(($missing | Select-Object -First 8) -join ', ')], unexpected $($extraP.Count) [$(($extraP | Select-Object -First 4) -join ', ')]; diff folders short: [$($bad -join ', ')]"
+    if (-not $ok) { $raw | Set-Content "$Out\$name-output.txt" }
+    Check $name $ok "$state; after the restart: $($b.Count) paths, missing $($missing.Count) [$(($missing | Select-Object -First 8) -join ', ')], unexpected $($extraP.Count) [$(($extraP | Select-Object -First 4) -join ', ')]; diff folders short: [$($bad -join ', ')]$(if (-not $got) { '; output: ' + (($raw -split "`n" | Select-Object -Last 2) -join ' / ') })"
   }
 }

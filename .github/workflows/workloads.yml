@@ -10,6 +10,7 @@ on:
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
       linux_exe_run: {description: 'sqlite-linux: also run the Linux engine, its exe from this ci run (run ID)', default: ''}
+      exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
@@ -30,7 +31,7 @@ jobs:
         env:
           WORKLOADS: ${{ inputs.workloads }}
           MODES: ${{ inputs.modes }}
-          EXE_RUN: ${{ inputs.exe_run }}
+          EXE_RUN: ${{ inputs.exe_run || (inputs.exe_release != '' && 'release' || '') }}
           SOAK: ${{ inputs.soak_minutes }}
           HANDLES: ${{ inputs.share_handles }}
         run: |
@@ -44,6 +45,8 @@ jobs:
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
+          # A release exe before --share-handles (v0.5.0 and older) gets no flag.
+          if sel['exe_run'] == 'release': hs = ['none']
           m = [{'workload': x, 'mode': y, 'soak': str(sel['soak_minutes'] or '90'), 'handles': h} for x in w for y in modes for h in hs]
           print('matrix=' + json.dumps(m))
           print('exe_run=' + str(sel.get('exe_run') or ''))
@@ -136,7 +139,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The exe of this run, or of the run named by exe_run (ci's artifact carries the version in its name, ours does not).
+      - name: The exe of release ${{ inputs.exe_release }}
+        if: needs.plan.outputs.exe_run == 'release'
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download '${{ inputs.exe_release }}' -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wl\dl
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.exe_run != 'release'
         with:
           pattern: 'podman-portable-*windows-amd64.exe'
           path: 'C:\wl\dl'
