@@ -1,6 +1,6 @@
 # Isolation compared with Podman on Linux
 
-Verdict: containers are isolated from each other and from the engine as with Podman 6.2 on Linux; the probe suite finds no gap on any target (run 46951803105, section below). On Windows the engine is still not a security boundary toward the host, and resource limits are not enforced on either OS. The owner decided on 2026-12-02 that every gap is fixed, not only reported.
+Verdict: containers are isolated from each other and from the engine as with Podman 6.2 on Linux; the probe suite finds no gap on any target (run 46951803105, section below). On Windows the engine is still not a security boundary toward the host. Resource limits are enforced in the engine (section 2; measured on Windows). The owner decided on 2026-12-02 that every gap is fixed, not only reported.
 
 Review of 2026-12-02 (coordinator with Fable). Each line says whether it was measured, read from config or docs, or untested.
 
@@ -11,9 +11,20 @@ Review of 2026-12-02 (coordinator with Fable). Each line says whether it was mea
 - Work: gvisor-windows node `platform-windows-security-boundary`, branch `security-boundary`.
 
 ## 2. Resource limits
-- Measured: `--memory 256m` is accepted and ignored (`cgroups = "disabled"` in `engine/containers.conf`); a container without a limit took 11 GB of host memory while runsc.exe's own counters showed about 0.56 GB (workloads run 46782600538).
-- Read from config, not measured: `--cpus`, `--cpuset-cpus`, `--pids-limit`, block I/O limits are ignored the same way; no disk quota for the store or the share.
-- Work: node `engine-memory-limit-not-enforced`, branch `adr-memory-limit` (ADR, then the fix).
+- Measured on main: `--memory 256m` is accepted and ignored (`cgroups = "disabled"` in `engine/containers.conf`); a container without a limit took 11 GB of host memory while runsc.exe's own counters showed about 0.56 GB and the guest's MemTotal read 2 GB (workloads run 46782600538).
+- Measured, every limit with cgroups enabled per container (`--cgroups=enabled`, run 46852278608): crun writes `memory.max`, `cpu.max`, `cpu.weight`, `cpuset.cpus` and `pids.max` in the Sentry's cgroup2 tree.
+  - pids: enforced already (`--pids-limit 20`: 18 of 50 forks started).
+  - memory: stored, not enforced (4 GB allocated under 256 MB, `memory.events` all zero); `memory.current` read 0 at any size, in 157 to 472 ms per read; `podman stats` showed 0B.
+  - cpu: stored, not enforced (`--cpus 0.5`: 528 against 559 to 571 ticks for 5 s of one loop); `--cpuset-cpus 0` left `nproc` at 4.
+  - io: no controller; `--blkio-weight` failed the start (`crun: open io.weight`); device limits are refused by Podman (no block devices).
+  - A Windows Job object with a 1973 MB limit on runsc.exe let a container allocate 4 GB (Job peak 487 MB): the memory file's sections are not process memory, so a Job cannot cap containers.
+- No disk quota for the store or the share (not probed).
+- Fixed (gvisor-windows ADR 0038, accepted; branches `adr-memory-limit` and `adr-memory-limit-warn`, merged 2026-12-03). The engine enables cgroups.
+  - memory: the Sentry charges memory at allocation and OOM-kills at `memory.max`: `--memory 256m` allocating 1 GB ends with exit 137 and OOMKilled true in 5 to 6 s, and the engine keeps working; `memory.current` 1029 MB at 1024 MB allocated, read in 0.2 to 0.4 ms; a 1 GB file copy and a sparse 4 GB mapping are not killed; `podman stats` 542.6MB.
+  - cpu (Windows): each cgroup with a CPU setting gets a Windows job over its stub processes. `--cpus 0.5` and `1.5` with one and four busy processes stay within ±5 % of the cap in all modes; `--cpuset-cpus 0` gives `nproc` 1 and at most one core. Not in the job: the Sentry's own system-call work (a `getppid` loop under `--cpus 0.5` kept 0.5 cores in the guest, while runsc.exe used 7 to 8.5 s of CPU over 12 s). `--cpu-shares` is enforced as a job weight: measured as CPU time per container, 400 against 800 split 0.44 to 0.58 (0.5 expected), without shares 0.98 to 1.02 (run 47016100213); the earlier "no effect" check compared work counts instead of CPU time and was wrong. On Linux the Sentry's tick throttle applies (approximate; not measured there).
+  - File cache: bounded (a quarter of physical memory by default, `RUNSC_FILE_CACHE_MAX`) and returned when the engine goes quiet; 60 s after a container wrote and read 2 GB, host commit is back within -193 to +234 MB of before (it stayed +1.9 GB on main).
+  - Not enforced, with a warning: block I/O limits and `--memory-reservation` print one line each on the container's own stderr at its first exec (`gvisor-windows: --blkio-weight is not enforced`), seen by `podman run`, `podman logs` and the Docker API (stock Podman has no route for create-time warnings). No default memory limit per container, as Docker.
+- Work: node `engine-memory-limit-not-enforced`.
 
 ## 3. Container to container and to the engine
 - Fixed (ADR 0013, gvisor-windows ADR 0037): the engine's API was on `tcp://0.0.0.0:8888` inside the sandbox without authentication, and every container reached it: at 10.88.0.1:8888 from the default network, at its gateway (10.89.1.1) from a user-defined one, at 127.0.0.1 and 10.0.2.15 from `--network host` (run 46862536858, all three modes). Now Podman serves only `/run/podman/podman.sock` (linked as `/var/run/docker.sock`) and runsc relays the pipe and the host socket to it; the required acceptance check `api-not-reachable-from-container` proves none of those addresses answers (run 46882565454). As in Docker and Podman on Linux, a container that mounts the socket controls the engine.

@@ -242,7 +242,6 @@ Generated on 2026-12-03.
 - `engine-api-reachable-from-containers`: Containers reached the engine API (✔ fixed). Any container could control the engine through its unauthenticated API on TCP 8888; the API is now on a unix socket only, as on Linux, and a required check proves no container reaches it.
 - `engine-compose-windows-bind-paths`: Compose binds of Windows paths (✔ fixed). docker compose sent C:\ bind paths to the engine untranslated, so every compose bind failed; the engine's machine marker is now hyperv, and Podman's API server maps them to /mnt/c/...
 - `engine-container-process-isolation`: Containers cannot see each other (✔ done · unrated). A container cannot see or signal another container's processes or reach its IPC objects, as with Podman on Linux.
-- `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
 - `engine-linux-bind-non-root`: Linux non-root users cannot write binds (✔ fixed). On the Linux engine agent-workspace's launcher core, which runs as the host user's uid, cannot create a file in its bind mount ("Invalid argument"), so no harness launches.
 - `engine-linux-owners`: Owners on Linux engine binds (✔ fixed). The rootless Linux engine kept no owner other than root on volumes and binds and a non-root user could not create files there; owners now persist in a hidden host xattr (runsc side in lhns/gvisor-windows sentry-linux-owner-xattr, ADR 0041).
 - `engine-linux-postgres`: Postgres fails on the Linux engine (✔ fixed). On the Linux engine the postgres image exits at start; the entrypoint's chown and chmod get EPERM and initdb cannot access its data directory, with and without a volume.
@@ -254,6 +253,7 @@ Generated on 2026-12-03.
 - `engine-share-non-root`: Share writable for non-root users (✔ fixed). Files Windows made in the share looked like root's 0644 files, so a container's non-root user could not write them; the share now shows them rwx for all, as Docker Desktop does.
 - `engine-ulimits-and-disk-full`: ulimits and a full disk (✔ done · unrated). --ulimit nofile and nproc are enforced, and a container that fills the store or the share leaves the engine working.
 - `launcher-autostart-keeps-share`: Auto-start keeps the share (✔ fixed). A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it.
+- `engine-healthcheck-scheduler`: Engine runs healthchecks itself (✔ done · unrated). The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
 - `release-next`: Release v0.6.0 (✔ done · successful). The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
 
 </details>

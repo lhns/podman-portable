@@ -790,13 +790,18 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: '2026-12-02'
+  end: '2026-12-03'
   folded: []
   overview: false
   evidence:
-  - docs/adr/0011-healthchecks-without-systemd.md
-  - https://github.com/lhns/podman-portable/actions/runs/46775254481
-  - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  - docs/workloads.md
+  - https://github.com/lhns/podman-portable/actions/runs/46782600538
+  - docs/isolation.md
+  - https://github.com/lhns/podman-portable/actions/runs/46855962787
+  - https://github.com/lhns/podman-portable/actions/runs/46877982700
+  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0038-container-resource-limits-in-the-sentry.md
+  - https://github.com/lhns/podman-portable/actions/runs/46963857435
+  - https://github.com/lhns/podman-portable/actions/runs/47016100213
   plain: The engine starts a small scheduler beside Podman that runs each container's healthcheck at its interval, because Podman needs systemd timers for that and the engine has none.
 - id: engine-memory-limit-not-enforced
   title: Resource limits not enforced
@@ -817,8 +822,12 @@
   - docs/workloads.md
   - https://github.com/lhns/podman-portable/actions/runs/46782600538
   - docs/isolation.md
+  - https://github.com/lhns/podman-portable/actions/runs/46855962787
+  - https://github.com/lhns/podman-portable/actions/runs/46877982700
+  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0038-container-resource-limits-in-the-sentry.md
+  - https://github.com/lhns/podman-portable/actions/runs/46963857435
   plain: Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
-  notes: 'Options: enable cgroups with the Sentry''s in-sandbox cgroup v2 memory controller (--in-sandbox-cgroup=v2 is already passed), or reject --memory. Needs a design decision. Owner 2026-12-02: build the fix after an ADR (branch adr-memory-limit). See docs/isolation.md.'
+  notes: 'Fix built on branch adr-memory-limit in both repos (gvisor-windows ADR 0038, Proposed; merges after the release). Merged heads: gvisor-windows 6f7800a06, podman-portable pinned to it. oom workload 46963857435 green in all 3 modes: --memory exit 137 OOMKilled true; --cpus 0.5/1.5 with 1 and 4 busy processes within 5 % (Windows jobs over the stubs); --cpuset-cpus 0 gives nproc 1; pids 18 of 50; file cache returned (commit +35 to +129 MB 60 s after 2 GB read). Not enforced: --cpu-shares (job weight set, no effect on the runners: ratio 0.97 to 1.12), block I/O, --memory-reservation; the Sentry''s own syscall work is outside the CPU cap. Stock Podman has no route for a warning on unenforced flags: back to the owner. node and mariadb unchanged (same run). Gates: gvisor-windows ci 46963835295, podman-windows 46963841699, podman-portable ci 46963849237. Merged into main 2026-12-03 (merge train, with adr-memory-limit-warn; ADR 0038 accepted). Correction: --cpu-shares is enforced. Measured as CPU time per container (run 47016100213), 400 against 800 split 0.44 to 0.58 (0.5 expected), without shares 0.98 to 1.02; the earlier check compared work counts instead of CPU time and was wrong. Unenforced flags (block I/O, --memory-reservation) print a line on the container''s stderr (oom workload warn-* checks). The jobweight probe is removed.'
 - id: engine-no-docker-socket
   title: No Docker socket inside the engine
   track: engine
