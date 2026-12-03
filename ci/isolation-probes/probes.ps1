@@ -427,7 +427,8 @@ try {
     # With the reserve off the rows are fill.*, with it on reserve.* (the same sequence); the reserve rows add the free space left.
     $px = if ($Reserve -eq 'on') { 'reserve' } else { 'fill' }
     $createId = if ($Reserve -eq 'on') { "$px.share.api.create" } else { "info.$px.share.api.create" }
-    $ids = @("$px.share.container", "$px.share.engine", "$px.share.api.ps", "$px.share.api.version", "$px.share.api.inspect", "$px.share.api.logs", $createId, "$px.share.recover", "$px.store.container", "$px.store.engine", "$px.store.recover")
+    $runId = if ($Reserve -eq 'on') { "$px.share.api.run" } else { "info.$px.share.api.run" }
+    $ids = @("$px.share.container", "$px.share.engine", "$px.share.api.ps", "$px.share.api.version", "$px.share.api.inspect", "$px.share.api.logs", $createId, $runId, "$px.share.recover", "$px.store.container", "$px.store.engine", "$px.store.recover")
     if ($Reserve -eq 'on') { $ids += "$px.share.left", "$px.store.left" }
     # 'kept' when at least 128 MiB of the volume is free right after the fill (the reserve held), else 'used'.
     function Left([string]$id) { $n = FreeAll; Probe $id $(if ($n -ge 128MB) { 'kept' } else { 'used' }); Detail $id "free $n" }
@@ -450,6 +451,9 @@ try {
       $r = P @('create', '--name', 'iso-fullcreate', $Img.alpine, 'true') 120
       Probe $createId $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
       if (-not (Ok $r)) { Detail $createId "rc=$($r.rc) $(Head $r.out)" }
+      $r = P @('run', '--rm', $Img.alpine, 'true') 300
+      Probe $runId $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
+      if (-not (Ok $r)) { Detail $runId "rc=$($r.rc) $(Head $r.out)" }
       Detail "info.$px.free" "after the API calls: $(Free)"
       foreach ($f in 'fill', 'fill2') { Remove-Item -LiteralPath (Join-Path $Share $f) -Force -ErrorAction SilentlyContinue }
       Start-Sleep 5
