@@ -532,6 +532,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: "logs-linux-${{ matrix.os }}-${{ matrix.run }}", path: /opt/ci/out, retention-days: 7}
+  # The resource limits (ci/workloads/oom/limits-linux.sh) on the Linux engine, as the same kind of fresh user: gated checks
+  # as on Windows plus report-only numbers (cpu caps, file cache) to set bounds from.
+  limits-linux:
+    needs: [launcher-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher-linux.outputs.version }}-linux-amd64", path: dl}
+      - name: Clients and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          sudo cp -r ci/workloads/oom /opt/ci/oom
+          sudo install -d -m777 /opt/ci/out
+          sudo chmod -R a+rX /opt/ci
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor userns restriction on this image"
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+      - name: Limits as the user
+        continue-on-error: true
+        run: |
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)"             PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin             EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman OUT=/opt/ci/out             bash /opt/ci/oom/limits-linux.sh 2>&1 | tee /opt/ci/out/limits.log
+      - name: Verdict
+        run: |
+          f=/opt/ci/out/limits.txt
+          { echo '### limits-linux'; echo; echo '```'; cat "$f" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep '^LIM FAIL' "$f" && exit 1
+          grep -q '^LIM PASS' "$f" || { echo 'no LIM PASS line'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: limits-linux, path: /opt/ci/out, retention-days: 14}
   # A distro with SELinux enforcing: the latest Fedora Cloud image under KVM (when the runner has /dev/kvm), the launcher
   # as an unprivileged user inside it: start, a container, compose.
   linux-fedora:
