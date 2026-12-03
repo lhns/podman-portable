@@ -15,6 +15,9 @@ for _pl in ('vol', 'share'):
     ACCEPTED[f'owner.{_pl}.create-symlink'] = 'a host symlink cannot hold the owner xattr (it keeps the default owner)'
     for _k in ('abs', 'reldang', 'relfile', 'reldir'):
         ACCEPTED[f'chown.{_pl}.{_k}'] = 'lchown of a symlink is not kept (a host symlink cannot hold the owner xattr)'
+# On a full volume Podman's info fails on Linux too (it records a container's exit code first); our client is the remote one,
+# whose version asks the server's info, while the baseline's local client answers version by itself.
+ACCEPTED['fill.share.api.version'] = 'the remote client asks the server for info, which fails on a full volume as podman info does on Linux'
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
