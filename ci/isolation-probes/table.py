@@ -20,8 +20,8 @@ for _pl in ('vol', 'share'):
 # whose version asks the server's info, while the baseline's local client answers version by itself.
 ACCEPTED['fill.share.api.version'] = 'the remote client asks the server for info, which fails on a full volume as podman info does on Linux'
 # At the reserve the baseline's run fails inside crun (open //run/.containerenv: No such file or directory, run 47166387940) while
-# its create works; ours runs, which is what the reserve is for (gvisor-windows ADR 0044, results 3s).
-ACCEPTED['reserve.share.api.run'] = 'the reserve keeps run working; the ext4-reserve baseline fails it inside crun (results 3s)'
+# its create works; ours runs, which is what the reserve is for (gvisor-windows ADR 0044, results 3t).
+ACCEPTED['reserve.share.api.run'] = 'the reserve keeps run working; the ext4-reserve baseline fails it inside crun (results 3t)'
 
 # Known defects, not by design: a difference in the listed columns only is shown as known, not a gap, until the node is done.
 KNOWN = {}
