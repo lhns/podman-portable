@@ -9,6 +9,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +28,29 @@ func checkShareHandles(h string) error {
 	return nil
 }
 
+// defaultReserveMiB is the --disk-reserve default (gvisor-windows ADR 0044).
+const defaultReserveMiB = 256
+
+// checkDiskReserve checks --disk-reserve: "" (the default) or a non-negative number of MiB; 0 is off.
+func checkDiskReserve(s string) error {
+	if s == "" {
+		return nil
+	}
+	if n, err := strconv.ParseUint(s, 10, 32); err != nil || strconv.FormatUint(n, 10) != s {
+		return fmt.Errorf("--disk-reserve must be a non-negative number of MiB (0 = off)")
+	}
+	return nil
+}
+
+// reserveBytes is the reserve of a --disk-reserve value in bytes ("" is the default); it assumes checkDiskReserve passed.
+func reserveBytes(s string) int64 {
+	if s == "" {
+		return defaultReserveMiB << 20
+	}
+	n, _ := strconv.ParseInt(s, 10, 64)
+	return n << 20
+}
+
 // The one engine of a user. The name derives the pipe, the data folder, the sandbox id and the connection name;
 // a --name flag could come back later without changing any of them.
 const instanceName = "default"
@@ -34,7 +58,9 @@ const instanceName = "default"
 type options struct {
 	share, driver string
 	// shareHandles is --share-handles: short (default, also "") or parked (ADR 0014, gvisor-windows ADR 0036).
-	shareHandles   string
+	shareHandles string
+	// diskReserve is --disk-reserve in MiB; "" is the default (defaultReserveMiB).
+	diskReserve    string
 	timeout, lines int
 	follow, purge  bool
 	force          bool
@@ -67,6 +93,7 @@ func main() {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.StringVar(&o.share, "share", "", "shared folder")
 	fs.StringVar(&o.shareHandles, "share-handles", "", "short or parked (Windows)")
+	fs.StringVar(&o.diskReserve, "disk-reserve", "", "MiB kept free for the engine (default 256, 0 = off)")
 	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
 	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
 	fs.IntVar(&o.lines, "n", 50, "log lines")
@@ -80,6 +107,9 @@ func main() {
 		fatal(fmt.Errorf("--storage-driver must be overlay or vfs"))
 	}
 	if err := checkShareHandles(o.shareHandles); err != nil {
+		fatal(err)
+	}
+	if err := checkDiskReserve(o.diskReserve); err != nil {
 		fatal(err)
 	}
 	home, err := homeDir()

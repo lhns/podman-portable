@@ -7,6 +7,7 @@ import os, sys
 COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave', 'linux-podman-5.7']
 REF_COLS = {'linux-podman-5.7'}  # shown, never compared
 FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill jobs run these only
+FILL_GROUPS = ('fill', 'reserve')  # fill.* (reserve off) and reserve.* (the default reserve; no accepted or known differences)
 
 # Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
 ACCEPTED = {}
@@ -18,11 +19,12 @@ for _pl in ('vol', 'share'):
 # On a full volume Podman's info fails on Linux too (it records a container's exit code first); our client is the remote one,
 # whose version asks the server's info, while the baseline's local client answers version by itself.
 ACCEPTED['fill.share.api.version'] = 'the remote client asks the server for info, which fails on a full volume as podman info does on Linux'
+# At the reserve the baseline's run fails inside crun (open //run/.containerenv: No such file or directory, run 47166387940) while
+# its create works; ours runs, which is what the reserve is for (gvisor-windows ADR 0044, results 3t).
+ACCEPTED['reserve.share.api.run'] = 'the reserve keeps run working; the ext4-reserve baseline fails it inside crun (results 3t)'
 
 # Known defects, not by design: a difference in the listed columns only is shown as known, not a gap, until the node is done.
 KNOWN = {}
-for _r in ('fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover'):
-    KNOWN[_r] = ({'linux-engine'}, 'the Linux engine stops answering on a full store and does not recover after space is freed (node engine-linux-full-store-recovery)')
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
@@ -57,7 +59,7 @@ for i in ids:
         last = group(i)
         lines.append(f'| **{last}** |' + ' |' * (len(COLS) + 1))
     gated = not i.startswith('info.')
-    exp = FILL_COLS if group(i) == 'fill' else COLS
+    exp = FILL_COLS if group(i) in FILL_GROUPS else COLS
     row, base, diff = data[i], data[i].get('linux-podman'), []
     cells = []
     for c in COLS:

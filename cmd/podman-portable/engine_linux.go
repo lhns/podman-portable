@@ -163,10 +163,11 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 			return 1, fmt.Errorf("--share %s is not a folder", share)
 		}
 	}
-	os.WriteFile(in.path("share"), []byte(share), 0o644) // for the next auto-start (autoStartOptions)
+	os.WriteFile(in.path("share"), []byte(share), 0o644)                // for the next auto-start (autoStartOptions)
+	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644) // likewise
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver, reserveBytes(o.diskReserve)), "", " "); err != nil {
 			return 1, err
 		}
 	}
@@ -187,7 +188,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	} else if e := os.Getenv("RUNSC_EXTRA_FLAGS"); e != "" {
 		flags = append(flags, strings.Fields(e)...)
 	}
-	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, Runsc: runsc, Version: stateVersion(o), Flags: flags}
+	st := engineState{ID: in.id, Sock: sock, Driver: o.driver, Share: share, DiskReserve: o.diskReserve, Runsc: runsc, Version: stateVersion(o), Flags: flags}
 	cfg, _ := json.Marshal(st)
 	cfgPath := in.path("serve.json")
 	if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {

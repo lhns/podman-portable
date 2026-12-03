@@ -1,5 +1,5 @@
 # Container isolation of our engine measured against rootful Podman on real Linux (not a release gate, dispatch only).
-# One driver, ci/isolation-probes/probes.ps1, runs on five targets; the table job lines the results up and fails on any row where
+# One driver, ci/isolation-probes/probes.ps1, runs on five targets (the fill jobs twice: reserve off and on); the table job lines the results up and fails on any row where
 # a target differs from linux-podman. Gaps are expected; the run is useful when every cell has an observed value.
 name: isolation-probes
 on:
@@ -297,21 +297,25 @@ jobs:
       fail-fast: false
       matrix:
         round: ${{ fromJSON(needs.plan.outputs.rounds) }}
+        reserve: [off, on]
     steps:
       - uses: actions/checkout@v4
       - name: Fill a small volume under rootful podman
         continue-on-error: true
         run: |
           sudo truncate -s 4G /mnt/small.img && sudo mkfs.ext4 -q -m 0 /mnt/small.img
+          # The reserve: only writers with CAP_SYS_RESOURCE (Podman, conmon; not the containers) reach the last 256 MiB (blocks of 4096),
+          # the same rule as the engine's --disk-reserve (ADR 0044).
+          if [ "${{ matrix.reserve }}" = on ]; then sudo tune2fs -r 65536 -u 65534 -g 65534 /mnt/small.img; fi
           sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
           sudo install -d -m777 /mnt/small/share /tmp/isores
           sudo podman run -d --name iso-engine --privileged --network host --security-opt label=disable -v /mnt/small:/mnt/small \
             -v "$PWD/engine/containers.conf:/etc/containers/containers.conf:ro" -v "$PWD/engine/containers.conf:/etc/containers/containers.conf.d/99-podman-portable.conf:ro" -v "$PWD/engine/storage.conf:/etc/containers/storage.conf:ro" "$(cat engine/IMAGE)" sleep infinity
           pwsh -NoProfile -File ci/isolation-probes/probes.ps1 -Group fill -Target linux-podman -Podman podman -Sudo \
-            -PodmanExtra 'exec -i iso-engine podman --root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
+            -PodmanExtra 'exec -i iso-engine podman --root /mnt/small/store --runroot /mnt/small/run' -Reserve ${{ matrix.reserve }} -Share /mnt/small/share -Out /tmp/isores
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'iso-fill-linux-podman-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
+        with: {name: 'iso-fill-linux-podman-${{ matrix.reserve }}-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
   fill-linux-engine:
     needs: [plan, launcher-linux]
     if: always() && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
@@ -321,6 +325,7 @@ jobs:
       fail-fast: false
       matrix:
         round: ${{ fromJSON(needs.plan.outputs.rounds) }}
+        reserve: [off, on]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -343,21 +348,24 @@ jobs:
           sudo install -d /mnt/small && sudo mount -o loop /mnt/small.img /mnt/small
           sudo install -d -o ci -g ci /mnt/small/share /mnt/small/xdg
           sudo install -d -m777 /tmp/isores
+          # The engine log off the full volume (it would stop at the first ENOSPC).
+          sudo install -d -o ci -g ci /tmp/isores/engine-logs
+          sudo -u ci mkdir -p /mnt/small/xdg/podman-portable/instances/default
+          sudo -u ci ln -s /tmp/isores/engine-logs /mnt/small/xdg/podman-portable/instances/default/logs
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
             "RUNSC_EXTRA_FLAGS=${{ inputs.runsc_extra }}" \
             POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 XDG_DATA_HOME=/mnt/small/xdg \
-            "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Group fill -Target linux-engine -Exe /opt/iso/podman-portable \
+            "$(command -v pwsh)" -NoProfile -File /opt/iso/probes/probes.ps1 -Group fill -Reserve ${{ matrix.reserve }} -Target linux-engine -Exe /opt/iso/podman-portable \
             -Share /mnt/small/share -Out /tmp/isores
       - name: Engine logs
         if: always()
         run: |
-          sudo cp -r /mnt/small/xdg/podman-portable/instances/default/logs /tmp/isores/engine-logs || true
           sudo chmod -R a+rX /tmp/isores || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'iso-fill-linux-engine-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
+        with: {name: 'iso-fill-linux-engine-${{ matrix.reserve }}-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
   fill-windows:
-    name: fill-windows (native)
+    name: fill-windows (native, reserve ${{ matrix.reserve }})
     needs: [plan, launcher]
     if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
@@ -366,6 +374,7 @@ jobs:
       fail-fast: false
       matrix:
         round: ${{ fromJSON(needs.plan.outputs.rounds) }}
+        reserve: [off, on]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -398,7 +407,7 @@ jobs:
         continue-on-error: true
         run: |
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Group','fill','-Target','windows-native','-Mode','native','-Exe','C:\wl\bin\podman-portable.exe','-Share','S:\share','-LocalAppData','S:\lad','-Out','C:\isores' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Group','fill','-Reserve','${{ matrix.reserve }}','-Target','windows-native','-Mode','native','-Exe','C:\wl\bin\podman-portable.exe','-Share','S:\share','-LocalAppData','S:\lad','-Out','C:\isores' `
             -GrantPath C:\wl\bin,$PWD -WritablePath C:\isores -TimeoutSeconds 6300
       - name: Engine logs
         if: always()
@@ -408,7 +417,7 @@ jobs:
           if (Test-Path S:\lad) { Get-ChildItem S:\lad\podman-portable\instances\default\logs -ErrorAction SilentlyContinue | Copy-Item -Destination C:\isores -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'iso-fill-windows-native-${{ matrix.round }}', path: 'C:\isores', retention-days: 14}
+        with: {name: 'iso-fill-windows-native-${{ matrix.reserve }}-${{ matrix.round }}', path: 'C:\isores', retention-days: 14}
 
   table:
     needs: [windows, linux-engine, linux-podman, linux-podman-57, fill-linux-podman, fill-linux-engine, fill-windows]

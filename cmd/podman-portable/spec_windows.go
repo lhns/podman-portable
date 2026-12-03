@@ -16,7 +16,13 @@ func guestPath(win string) string {
 // root, storage and share are absolute Windows paths; share may be empty. The share is mounted with park-handles=off
 // (gvisor-windows ADR 0036) unless shareHandles is "parked" (ADR 0014): no host handle stays open between calls, so
 // Windows programs can always replace or exclusively open its files. "" (no record) is short.
-func engineSpec(id, root, storage, share, shareHandles, driver string) m {
+// reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
+// gets ENOSPC that much before the host folder's volume is full, so the engine can still record exit codes and answer.
+func engineSpec(id, root, storage, share, shareHandles, driver string, reserve int64) m {
+	reserveOpt := []string{}
+	if reserve > 0 {
+		reserveOpt = []string{fmt.Sprintf("reserve=%d", reserve)}
+	}
 	bind := func(dest, src string, extra ...string) m {
 		return m{"destination": dest, "type": "bind", "source": src, "options": append([]string{"rbind", "rw", "case-sensitive"}, extra...)}
 	}
@@ -36,7 +42,7 @@ func engineSpec(id, root, storage, share, shareHandles, driver string) m {
 		tmpfs("/var/tmp", "mode=1777"),
 		// cache=watched: the store trusts its dentry cache while a watch on the host folder sees changes (a cold pull took 370 s
 		// without it, 71 s with it; gvisor-windows docs/results/2t-cold-pull.md). Needs a runsc with that fix; the --share bind keeps the default.
-		bind("/var/lib/containers", storage, "cache=watched"),
+		bind("/var/lib/containers", storage, append([]string{"cache=watched"}, reserveOpt...)...),
 	}
 	if share != "" {
 		// Files and folders Windows made (no stored mode) are rwx for everyone, as Docker Desktop shows its Windows binds:
@@ -45,7 +51,7 @@ func engineSpec(id, root, storage, share, shareHandles, driver string) m {
 		if shareHandles != "parked" {
 			opts = append(opts, "park-handles=off")
 		}
-		mounts = append(mounts, bind(guestPath(share), share, opts...))
+		mounts = append(mounts, bind(guestPath(share), share, append(opts, reserveOpt...)...))
 	}
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox,
 	// so it is removed from the engine's writable root (the image keeps it).

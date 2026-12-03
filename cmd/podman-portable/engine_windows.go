@@ -63,9 +63,10 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	}
 	os.WriteFile(in.path("share"), []byte(share), 0o644)                  // for the next auto-start (autoStartOptions)
 	os.WriteFile(in.path("share-handles"), []byte(o.shareHandles), 0o644) // likewise
+	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644)   // likewise
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve)), "", " "); err != nil {
 			return 1, err
 		}
 	}
@@ -99,7 +100,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return 1, err
 	}
-	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, ShareHandles: o.shareHandles, Runsc: runsc, Version: stateVersion(o)}
+	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, ShareHandles: o.shareHandles, DiskReserve: o.diskReserve, Runsc: runsc, Version: stateVersion(o)}
 	sj, _ := json.Marshal(st)
 	if err := os.WriteFile(in.path("engine.json"), sj, 0o644); err != nil {
 		return 1, err
