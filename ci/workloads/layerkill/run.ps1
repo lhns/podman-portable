@@ -5,7 +5,8 @@
 # - every path inside the container, with the size of each regular file;
 # - the number of entries in each layer's diff folder on Windows, by the layer's diff digest.
 # The store's layers.json at each kill is kept in Out\kill-*.json.
-$storage = "$env:LOCALAPPDATA\podman-portable\instances\default\storage"
+# The engine's storage folder is /var/lib/containers; the store (graphroot) is its storage subfolder.
+$storage = "$env:LOCALAPPDATA\podman-portable\instances\default\storage\storage"
 $list = 'find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf -o -path /etc/mtab \) -prune -o ! -type f -print -o -type f -exec stat -c "%n %s" {} + | sort'
 function Layers {
   try { @(Get-Content -Raw "$storage\overlay-layers\layers.json" -ErrorAction Stop | ConvertFrom-Json) } catch { @() }
@@ -27,12 +28,13 @@ function PodmanT([int]$sec, [string[]]$a) {
   Get-Process podman -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   "TIMEOUT: podman $($a -join ' ') after $sec s"
 }
-function Listing([string]$image) { PodmanT 300 @('run', '--rm', $image, 'sh', '-c', $list) }
+# The paths only: a run that pulls first also prints the pull's progress.
+function Listing([string]$image) { ((PodmanT 300 @('run', '--rm', $image, 'sh', '-c', $list)) -split "`n" | Where-Object { $_ -match '^/' -or $_ -match '^TIMEOUT' }) -join "`n" }
 function Kill-Engine { Get-Process runsc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 function Remove-Images { $null = PodmanT 120 @('rmi', '-af'); $null = PodmanT 120 @('image', 'prune', '-af') }
 $deadline = (Get-Date).AddMinutes(60)
 
-$images = @('mirror.gcr.io/library/nginx:alpine')
+$images = 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
 $ref = @{}
 foreach ($img in $images) {
   Remove-Images
@@ -44,7 +46,9 @@ foreach ($img in $images) {
 }
 # Kill points: ms after the pull started, or layer:k[+ms] (k-th layer record in the store, plus a delay).
 $rnd = [Random]::new()
-$points = @('layer:1', 'layer:2', 'layer:3+200', 'layer:5', 'layer:7', '2000', '4000', '7000') + @(1..4 | ForEach-Object { "$($rnd.Next(1000, 12000))" })
+# A pull of these takes 4 to 6 s in CI; the layers are written in its last seconds.
+$points = @('layer:1', 'layer:1+100', 'layer:2', 'layer:2+150', 'layer:3', 'layer:4', 'layer:4+100', 'layer:5', 'layer:6', 'layer:7', 'layer:8',
+  '1500', '2500', '3000', '3500', '4500') + @(1..6 | ForEach-Object { "$($rnd.Next(1500, 6000))" })
 $i = 0
 foreach ($img in $images) {
   if (-not $ref[$img]) { continue }
