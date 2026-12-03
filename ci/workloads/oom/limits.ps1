@@ -184,20 +184,23 @@ $o = (& $podman run --rm -v wl-oom-pcd:/d $alp sh -c $dirty 2>&1 | Out-String).T
 Check 'file-cache-dirty-kept' ($o -match 'DIRTYOK') "written back before eviction: [$o]"
 & $podman volume rm -f wl-oom-pcd *> $null
 
-# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, the Sentry's own file cache (/proc/meminfo Cached minus Shmem: the page cache it
-# counts, sandbox-wide) is back under the bound when a container has written and read 2 GB, and released once the engine is
+# bound: with RUNSC_FILE_CACHE_MAX at 512 MB, the Sentry's own file cache (the memory file's page-cache pages, from
+# `runsc memdump`, which RUNSC_MEM_DUMP=1 allows; /proc/meminfo does not count them on Windows) is back under the bound when a container has written and read 2 GB, and released once the engine is
 # quiet. Host commit is printed with a sanity bound only: it also holds dirty pages until writeback (the peak comes at sync, about
 # +350 to +750 MB, rewrite modes higher; diag-cache runs 47162413875, 47162435703), so it is no measure of the bound itself.
-$env:RUNSC_FILE_CACHE_MAX = '536870912'
+$env:RUNSC_FILE_CACHE_MAX = '536870912'; $env:RUNSC_MEM_DUMP = '1'
 $up = Restart-Engine
 if (-not $up) { Check 'file-cache-bound' $false 'the engine did not come back with RUNSC_FILE_CACHE_MAX=512 MB' }
 else {
-  & $podman rm -f wl-oom-meter wl-oom-bound *> $null
-  & $podman run -d --name wl-oom-meter $alp sleep 900 *> $null
+  & $podman rm -f wl-oom-bound *> $null
+  $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
+  $dumpDir = Join-Path $env:TEMP 'wl-oom-memdump'; New-Item -ItemType Directory -Force $dumpDir | Out-Null
   function Get-CacheMb {
-    $m = (& $podman exec wl-oom-meter cat /proc/meminfo 2>&1 | Out-String)
-    $c = [regex]::Match($m, 'Cached:\s+(\d+) kB'); $t = [regex]::Match($m, 'Shmem:\s+(\d+) kB')
-    if ($c.Success -and $t.Success) { [math]::Round(([double]$c.Groups[1].Value - [double]$t.Groups[1].Value) / 1024, 0) } else { -1 }
+    $pre = Join-Path $dumpDir "d$([Environment]::TickCount64)"
+    & $eng.Runsc memdump $eng.ID $pre *> $null
+    $m = [regex]::Match((Get-Content -Raw "$pre.txt" -ErrorAction SilentlyContinue), 'page cache (\d+) MB')
+    Remove-Item "$pre*" -ErrorAction SilentlyContinue
+    if ($m.Success) { [int]$m.Groups[1].Value } else { -1 }
   }
   Start-Sleep 20
   $k0 = Get-CacheMb; $c0 = Get-CommitMb; $peak = $c0; $kPeak = $k0
@@ -213,12 +216,11 @@ else {
   & $podman rm -f wl-oom-bound *> $null
   $kQuiet = -1; $d = (Get-Date).AddSeconds(90)
   do { Start-Sleep 5; $kQuiet = Get-CacheMb } while ($kQuiet -gt $k0 + 64 -and (Get-Date) -lt $d)
-  & $podman rm -f wl-oom-meter *> $null
   $ok = $o -match 'done' -and $k0 -ge 0 -and $kEnd -ge 0 -and $kEnd -le 512 + 64 -and $kQuiet -le $k0 + 64 -and $peak - $c0 -lt 1500
   Check 'file-cache-bound' $ok "RUNSC_FILE_CACHE_MAX=512 MB, a container wrote and read 2 GB: Sentry file cache before $k0 MB, peak $kPeak MB, at the container's exit $kEnd MB (want at most 576), when quiet $kQuiet MB (want within 64 MB of before); host commit +$($peak - $c0) MB at the peak (sanity bound +1500); ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
   & $podman volume rm -f wl-oom-pcb *> $null
 }
-Remove-Item Env:RUNSC_FILE_CACHE_MAX -ErrorAction SilentlyContinue
+Remove-Item Env:RUNSC_FILE_CACHE_MAX, Env:RUNSC_MEM_DUMP -ErrorAction SilentlyContinue
 $null = Restart-Engine
 
 # --- warnings for flags the engine accepts but does not enforce (gvisor-windows ADR 0038): the Sentry writes one line each to the
