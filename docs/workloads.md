@@ -4,6 +4,12 @@ Verdict: seven of ten workloads pass in all three modes (node, compose, mariadb,
 
 These checks are not release gates. Workflow `.github/workflows/workloads.yml` (dispatch only) runs one job per workload and mode on a fresh Windows runner, as a fresh standard user, against the single exe. The scripts are in `ci/workloads/<name>/`. Each job writes `WL <workload> <check> PASS|FAIL|INFRA|SKIP` lines; the `table` job renders them.
 
+Two diagnoses run only by name and are not in `all`:
+- `sqlitediag`: SQLite's commit cost against Windows Python on the same disk; with job `sqlite-linux`, the Linux controls. See [sqlite-rollback-journal.md](sqlite-rollback-journal.md).
+- `layerkill`: pulls killed mid-unpack, an engine restart after each image removal. See gvisor-windows results 3r.
+
+Input `exe_release` takes the exe of a release tag instead of a build.
+
 The rows come from different exes (column run): mariadb, chromium, soak, oom and cpu ran before the log-driver fix (exe of ci run 46775254481), the others with both fixes.
 
 | workload | native | rewrite | rewrite-fxsave | run |
