@@ -115,22 +115,32 @@ Check 'cpuset-nproc' ($o -eq '1') "--cpuset-cpus 0: nproc prints [$o] ($nvcpu vC
 $m = Measure-Container 'wl-cpu' @('--cpuset-cpus', '0') $cpuB64 '2 14' 5 11
 Check 'cpuset-cores' ($m.Cores -ge 0 -and $m.Cores -le 1.1) "--cpuset-cpus 0 with 2 busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU (want at most 1.1); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
 
-# --cpu-shares 400 against 800, 8 busy processes each (all vCPUs saturated), started together for 15 s: the loop rounds of the
-# smaller over the larger (a Windows job weight 1 against 2).
-& $podman rm -f wl-cpu-s wl-cpu-l *> $null
-foreach ($x in @(@('wl-cpu-s', '400'), @('wl-cpu-l', '800'))) {
-  & $podman run -d --name $x[0] --cpu-shares $x[1] $py sh -c "echo CG `$(cat /sys/fs/cgroup/cpu.weight) `$(grep job_ /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $cpuB64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 8 15" *> $null
+# --cpu-shares 400 against 800 (cpu.weight 49 against 83, a job weight 2 against 4): container A starts, its stubs are the ones that
+# used more than 0.3 s in the 3 s after +3 s; then B starts and its stubs are the new ones busy in the same kind of window; then
+# both run 10 s and the ratio of A's stub CPU to B's is taken (0.5 if the weights are honoured; 1 without shares).
+$cpu2B64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw "$WorkloadDir\cpuwork2.py") -replace "`r", '')))
+function Stub-Cpu { $h = @{}; foreach ($s in Get-Stubs) { try { $h[$s.Id] = $s.TotalProcessorTime.TotalSeconds } catch {} }; $h }
+function Measure-Shares([string[]]$extra, [int]$procs) {
+  $cmd = @($py, 'sh', '-c', "echo $cpu2B64 | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $procs 30")
+  & $podman rm -f wl-sh-a wl-sh-b *> $null
+  & $podman run -d --name wl-sh-a @extra --cpu-shares 400 @cmd *> $null
+  Start-Sleep 3; $s0 = Stub-Cpu; Start-Sleep 3; $s1 = Stub-Cpu
+  $ida = @($s1.Keys | Where-Object { $s1[$_] - $(if ($s0.ContainsKey($_)) { $s0[$_] } else { 0 }) -gt 0.3 })
+  & $podman run -d --name wl-sh-b @extra --cpu-shares 800 @cmd *> $null
+  Start-Sleep 3; $s2 = Stub-Cpu; Start-Sleep 3; $s3 = Stub-Cpu
+  $idb = @($s3.Keys | Where-Object { ($ida -notcontains $_) -and ($s3[$_] - $(if ($s2.ContainsKey($_)) { $s2[$_] } else { 0 }) -gt 0.1) })
+  Start-Sleep 10
+  $s4 = Stub-Cpu
+  $ca = 0.0; foreach ($k in $ida) { if ($s4.ContainsKey($k) -and $s3.ContainsKey($k)) { $ca += $s4[$k] - $s3[$k] } }
+  $cb = 0.0; foreach ($k in $idb) { if ($s4.ContainsKey($k) -and $s3.ContainsKey($k)) { $cb += $s4[$k] - $s3[$k] } }
+  $w = (@('wl-sh-a', 'wl-sh-b') | ForEach-Object { (& $podman exec $_ cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim() }) -join '/'
+  & $podman rm -f wl-sh-a wl-sh-b *> $null
+  [pscustomobject]@{ Ratio = $ca / [math]::Max($cb, 0.01); A = $ca / 10; B = $cb / 10; StubsA = $ida.Count; StubsB = $idb.Count; Weights = $w }
 }
-$done = Wait-Until 120 { (@('wl-cpu-s', 'wl-cpu-l') | ForEach-Object { (& $podman inspect --format '{{.State.Status}}' $_ 2>&1 | Out-String).Trim() }) -notcontains 'running' }
-$logS = & $podman logs wl-cpu-s 2>&1 | Out-String; $logL = & $podman logs wl-cpu-l 2>&1 | Out-String
-$ws = [double][regex]::Match($logS, 'WORK (\d+)').Groups[1].Value
-$wl = [double][regex]::Match($logL, 'WORK (\d+)').Groups[1].Value
-$cgS = [regex]::Match($logS, 'CG [^\n]*').Value; $cgL = [regex]::Match($logL, 'CG [^\n]*').Value
-& $podman rm -f wl-cpu-s wl-cpu-l *> $null
-$ratio = if ($wl -gt 0) { $ws / $wl } else { -1 }
-# A measurement, not a check: the job weight is set (gvisor-windows ADR 0038) but has had no effect on the hosted runners
-# (ratios 0.86 to 1.28 with weight-based and with min/max rate control).
-Skip 'cpu-shares' "--cpu-shares 400 against 800, 8 busy processes each: work $ws against $wl, ratio $([math]::Round($ratio, 2)) (0.5 if weights were honoured), small [$cgS] large [$cgL]; $nvcpu vCPUs; finished: $done"
+foreach ($v in @(@('cpu-shares-cpu0', @('--cpuset-cpus', '0'), 2), @('cpu-shares-all', @(), 8))) {
+  $m = Measure-Shares $v[1] $v[2]
+  Check $v[0] ($m.Ratio -ge 0.35 -and $m.Ratio -le 0.65) "--cpu-shares 400 against 800$(if ($v[1].Count) { ' on CPU 0' }), $($v[2]) busy processes each: stub CPU A $([math]::Round($m.A, 2)) cores ($($m.StubsA) stubs), B $([math]::Round($m.B, 2)) cores ($($m.StubsB) stubs), A/B $([math]::Round($m.Ratio, 2)) (want 0.35 to 0.65), cpu.weight $($m.Weights), $nvcpu vCPUs"
+}
 
 # Not a check: the Sentry's system-call work runs on runsc.exe threads outside the job, so a system-call loop is not capped
 # like compute is. Stub CPU against runsc.exe CPU over the whole run, uncapped and under --cpus 0.5.
@@ -200,23 +210,23 @@ $null = Restart-Engine
 
 # --- warnings for flags the engine accepts but does not enforce (gvisor-windows ADR 0038): the Sentry writes one line each to the
 # container's own stderr, seen by podman run, podman logs and the Docker API. Containers without such flags print nothing extra.
-$wCpu = 'gvisor-windows: --cpu-shares is not enforced'
+$wBlk = 'gvisor-windows: --blkio-weight is not enforced'
 function Get-Out([scriptblock]$run) { ((& $run 2>&1 | Out-String) -replace "`r", '').Trim() }
 $o = Get-Out { & $podman run --rm --cpu-shares 512 $alp true }
-Check 'warn-cpu-shares' ($o -match [regex]::Escape($wCpu)) "podman run --cpu-shares 512 alpine true: [$o]"
+Check 'warn-cpu-shares-none' ($o -notmatch 'not enforced') "podman run --cpu-shares 512 alpine true (enforced as a job weight): [$o]"
 & $podman rm -f wl-warn *> $null
-& $podman run -d --name wl-warn --cpu-shares 512 $alp sleep 2 *> $null
+& $podman run -d --name wl-warn --blkio-weight 300 $alp sleep 2 *> $null
 $null = Wait-Until 30 { (& $podman inspect --format '{{.State.Status}}' wl-warn 2>&1 | Out-String).Trim() -in 'exited', 'stopped' }
 $o = Get-Out { & $podman logs wl-warn }
-Check 'warn-cpu-shares-logs' ($o -match [regex]::Escape($wCpu)) "podman logs of a detached --cpu-shares 512 container: [$o]"
+Check 'warn-logs' ($o -match [regex]::Escape($wBlk)) "podman logs of a detached --blkio-weight 300 container: [$o]"
 & $podman rm -f wl-warn *> $null
 $o = Get-Out { & $podman run --rm --blkio-weight 300 $alp true }
-Check 'warn-blkio' ($o -match [regex]::Escape('gvisor-windows: --blkio-weight is not enforced')) "podman run --blkio-weight 300: [$o]"
+Check 'warn-blkio' ($o -match [regex]::Escape($wBlk)) "podman run --blkio-weight 300: [$o]"
 $o = Get-Out { & $podman run --rm --memory-reservation 64m $alp true }
 Check 'warn-reservation' ($o -match [regex]::Escape('gvisor-windows: --memory-reservation is not enforced')) "podman run --memory-reservation 64m: [$o]"
 $o = Get-Out { & $podman run --rm $alp echo hi }
 Check 'warn-none' ($o -ceq 'hi') "podman run --rm alpine echo hi: [$o]"
 $o = Get-Out { & $podman run --rm --memory 256m --cpus 1 --pids-limit 50 $alp echo hi }
 Check 'warn-none-enforced' ($o -ceq 'hi') "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
-$o = Get-Out { & $docker run --rm --cpu-shares 512 $alp true }
-Check 'warn-docker-api' ($o -match [regex]::Escape($wCpu)) "docker run --cpu-shares 512 alpine true: [$o]"
+$o = Get-Out { & $docker run --rm --blkio-weight 300 $alp true }
+Check 'warn-docker-api' ($o -match [regex]::Escape($wBlk)) "docker run --blkio-weight 300 alpine true: [$o]"
