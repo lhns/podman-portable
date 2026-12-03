@@ -160,6 +160,7 @@ flowchart TB
 | Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
 | SQLite rollback journal locks out writers | ⚠ open | With SQLite in its rollback-journal mode, a second writer on a volume or share gets database is locked after its 10 s busy timeout; WAL mode works and no data is lost. |
 | Limits measured on Linux | ○ next | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. |
+| Linux engine recovers from a full store | ⚠ open | On the Linux engine, after the store's volume is full the engine stops answering and does not recover after space is freed, while Podman on Linux recovers. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -179,6 +180,10 @@ flowchart TB
 - `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers
 - `engine-limits-linux-measured`: Limits measured on Linux
 - `ci-soak-with-limits`: Long run with limits set
+
+**linux-ci**
+
+- `engine-linux-full-store-recovery`: Linux engine recovers from a full store
 
 **owner**
 
@@ -298,7 +303,7 @@ Generated on 2026-12-03.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 24 nodes (20 done, 1 in progress, 3 next)
+- [engine - engine](roadmap/tracks/engine.md): 25 nodes (20 done, 1 in progress, 4 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 21 nodes (18 done, 3 next)
 <!-- END GENERATED: tracks -->
