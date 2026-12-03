@@ -1,0 +1,73 @@
+# Can a pull killed mid-unpack leave a layer that the store counts as complete but that lacks files (gvisor-windows node
+# fs-layer-missing-files)? Per kill point: remove the images, start a pull, kill runsc.exe (what Windows does to an engine
+# that runs out of memory) at a time or when the store records its k-th layer, restart the engine, run the image (which
+# pulls what is missing and reuses the layers the store counts as complete), and compare against a clean pull:
+# - every path inside the container, with the size of each regular file;
+# - the number of entries in each layer's diff folder on Windows, by the layer's diff digest.
+# The store's layers.json at each kill is kept in Out\kill-*.json.
+$storage = "$env:LOCALAPPDATA\podman-portable\instances\default\storage"
+$list = 'find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf -o -path /etc/mtab \) -prune -o ! -type f -print -o -type f -exec stat -c "%n %s" {} + | sort'
+function Layers {
+  try { @(Get-Content -Raw "$storage\overlay-layers\layers.json" -ErrorAction Stop | ConvertFrom-Json) } catch { @() }
+}
+# Entries in each layer's diff folder, by diff digest (only layers the store counts as complete).
+function Diff-Counts {
+  $m = @{}
+  foreach ($l in Layers) {
+    if ($l.flags -and $l.flags.incomplete) { continue }
+    $m[$l.'diff-digest'] = @(Get-ChildItem -LiteralPath "$storage\overlay\$($l.id)\diff" -Recurse -Force -ErrorAction SilentlyContinue).Count
+  }
+  $m
+}
+function Listing([string]$image) { (& $podman run --rm $image sh -c $list 2>&1) -join "`n" }
+function Kill-Engine { Get-Process runsc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+function Remove-Images { & $podman rmi -af *> $null; & $podman image prune -af *> $null }
+
+$images = 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
+$ref = @{}
+foreach ($img in $images) {
+  Remove-Images
+  if (-not (Pull $img)) { continue }
+  $ref[$img] = @{ list = Listing $img; counts = Diff-Counts }
+  $n = ($ref[$img].list -split "`n").Count
+  Check "reference-$($img.Split('/')[-1])" ($n -gt 100) "$n paths, layers (diff digest = entries): $(($ref[$img].counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)" }) -join ' ')"
+  $ref[$img].list | Set-Content "$Out\ref-$($img.Split('/')[-1] -replace ':', '_').txt"
+}
+# Kill points: ms after the pull started, or layer:k[+ms] (k-th layer record in the store, plus a delay).
+$rnd = [Random]::new()
+$points = @('layer:1', 'layer:1+300', 'layer:2', 'layer:2+500', 'layer:3', 'layer:4+200', 'layer:5', 'layer:6+300', 'layer:7', 'layer:8',
+  '1500', '3000', '4500', '6000', '9000') + @(1..6 | ForEach-Object { "$($rnd.Next(1000, 15000))" })
+$i = 0
+foreach ($img in $images) {
+  if (-not $ref[$img]) { continue }
+  foreach ($pt in $points) {
+    $i++
+    $name = "kill-$i-$($img.Split('/')[-1] -replace ':', '_')-$($pt -replace '[:+]', '_')"
+    Remove-Images
+    $p = Start-Process $podman -ArgumentList 'pull', '-q', $img -PassThru -NoNewWindow -RedirectStandardOutput "$Work\pull.out" -RedirectStandardError "$Work\pull.err"
+    $t = Get-Date
+    if ($pt -match '^layer:(\d+)(?:\+(\d+))?$') {
+      $k = [int]$Matches[1]; $extra = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
+      $d = (Get-Date).AddSeconds(120)
+      while ((Get-Date) -lt $d -and -not $p.HasExited -and (Layers).Count -lt $k) { Start-Sleep -Milliseconds 50 }
+      if ($extra) { Start-Sleep -Milliseconds $extra }
+    } else { Start-Sleep -Milliseconds ([int]$pt) }
+    $at = [int]((Get-Date) - $t).TotalMilliseconds
+    $pullDone = $p.HasExited
+    Kill-Engine
+    $null = $p.WaitForExit(30000)
+    $ls = Layers
+    Copy-Item "$storage\overlay-layers\layers.json" "$Out\$name.json" -ErrorAction SilentlyContinue
+    $state = "killed at $at ms (pull already done: $pullDone); store at the kill: $($ls.Count) layers, incomplete $(@($ls | Where-Object { $_.flags -and $_.flags.incomplete }).Count)"
+    if (-not (Restart-Engine)) { Check $name $false "$state; the engine did not restart"; continue }
+    $got = Listing $img
+    $c = Diff-Counts
+    $a = $ref[$img].list -split "`n"; $b = $got -split "`n"
+    $sa = [Collections.Generic.HashSet[string]]::new([string[]]$a); $sb = [Collections.Generic.HashSet[string]]::new([string[]]$b)
+    $missing = @($a | Where-Object { -not $sb.Contains($_) }); $extraP = @($b | Where-Object { -not $sa.Contains($_) })
+    $bad = @($ref[$img].counts.GetEnumerator() | Where-Object { $c.ContainsKey($_.Key) -and $c[$_.Key] -ne $_.Value } | ForEach-Object { "$($_.Key.Substring(7, 12)): $($c[$_.Key]) of $($_.Value)" })
+    $ok = $missing.Count -eq 0 -and $extraP.Count -eq 0 -and $bad.Count -eq 0
+    if (-not $ok) { $got | Set-Content "$Out\$name-listing.txt" }
+    Check $name $ok "$state; after the restart: $($b.Count) paths, missing $($missing.Count) [$(($missing | Select-Object -First 8) -join ', ')], unexpected $($extraP.Count) [$(($extraP | Select-Object -First 4) -join ', ')]; diff folders short: [$($bad -join ', ')]"
+  }
+}
