@@ -197,3 +197,26 @@ else {
 }
 Remove-Item Env:RUNSC_FILE_CACHE_MAX -ErrorAction SilentlyContinue
 $null = Restart-Engine
+
+# --- warnings for flags the engine accepts but does not enforce (gvisor-windows ADR 0038): the Sentry writes one line each to the
+# container's own stderr, seen by podman run, podman logs and the Docker API. Containers without such flags print nothing extra.
+$wCpu = 'gvisor-windows: --cpu-shares is not enforced'
+function Get-Out([scriptblock]$run) { ((& $run 2>&1 | Out-String) -replace "`r", '').Trim() }
+$o = Get-Out { & $podman run --rm --cpu-shares 512 $alp true }
+Check 'warn-cpu-shares' ($o -match [regex]::Escape($wCpu)) "podman run --cpu-shares 512 alpine true: [$o]"
+& $podman rm -f wl-warn *> $null
+& $podman run -d --name wl-warn --cpu-shares 512 $alp sleep 2 *> $null
+$null = Wait-Until 30 { (& $podman inspect --format '{{.State.Status}}' wl-warn 2>&1 | Out-String).Trim() -in 'exited', 'stopped' }
+$o = Get-Out { & $podman logs wl-warn }
+Check 'warn-cpu-shares-logs' ($o -match [regex]::Escape($wCpu)) "podman logs of a detached --cpu-shares 512 container: [$o]"
+& $podman rm -f wl-warn *> $null
+$o = Get-Out { & $podman run --rm --blkio-weight 300 $alp true }
+Check 'warn-blkio' ($o -match [regex]::Escape('gvisor-windows: --blkio-weight is not enforced')) "podman run --blkio-weight 300: [$o]"
+$o = Get-Out { & $podman run --rm --memory-reservation 64m $alp true }
+Check 'warn-reservation' ($o -match [regex]::Escape('gvisor-windows: --memory-reservation is not enforced')) "podman run --memory-reservation 64m: [$o]"
+$o = Get-Out { & $podman run --rm $alp echo hi }
+Check 'warn-none' ($o -ceq 'hi') "podman run --rm alpine echo hi: [$o]"
+$o = Get-Out { & $podman run --rm --memory 256m --cpus 1 --pids-limit 50 $alp echo hi }
+Check 'warn-none-enforced' ($o -ceq 'hi') "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
+$o = Get-Out { & $docker run --rm --cpu-shares 512 $alp true }
+Check 'warn-docker-api' ($o -match [regex]::Escape($wCpu)) "docker run --cpu-shares 512 alpine true: [$o]"
