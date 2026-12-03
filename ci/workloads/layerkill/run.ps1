@@ -30,6 +30,15 @@ function PodmanT([int]$sec, [string[]]$a) {
   "TIMEOUT: podman $($a -join ' ') after $sec s"
 }
 # The paths only: a run that pulls first also prints the pull's progress.
+# NTFS directory symlinks (links to directories) in each layer's diff folder, by diff digest: the entries whose removal
+# failed before gvisor-windows results 3r.
+function Dir-Links {
+  $m = @{}
+  foreach ($l in Layers) {
+    $m[$l.'diff-digest'] = @(Get-ChildItem -LiteralPath "$storage\overlay\$($l.id)\diff" -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.PSIsContainer -and ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }).Count
+  }
+  $m
+}
 function Listing([string]$image) { ((PodmanT 300 @('run', '--rm', $image, 'sh', '-c', $list)) -split "`n" | Where-Object { $_ -match '^/' -or $_ -match '^TIMEOUT' }) -join "`n" }
 function Kill-Engine { Get-Process runsc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 function Remove-Images { $null = PodmanT 120 @('rmi', '-af'); $null = PodmanT 120 @('image', 'prune', '-af') }
@@ -37,12 +46,13 @@ $deadline = (Get-Date).AddMinutes(60)
 
 $images = 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
 $ref = @{}
-foreach ($img in $images) {
+foreach ($img in @('mirror.gcr.io/library/alpine:3.20') + $images) {
   Remove-Images
   if (-not (Pull $img)) { continue }
   $ref[$img] = @{ list = Listing $img; counts = Diff-Counts }
   $n = ($ref[$img].list -split "`n").Count
-  Check "reference-$($img.Split('/')[-1])" ($n -gt 100) "$n paths, layers (diff digest = entries): $(($ref[$img].counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)" }) -join ' ')"
+  $dl = Dir-Links
+  Check "reference-$($img.Split('/')[-1])" ($n -gt 100) "$n paths, layers (diff digest = entries / directory links): $(($ref[$img].counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)/$($dl[$_.Key])" }) -join ' ')"
   $ref[$img].list | Set-Content "$Out\ref-$($img.Split('/')[-1] -replace ':', '_').txt"
 }
 # Removing an image whose layers hold links to directories (Debian's /usr/share/doc/<pkg> links) must leave a store the

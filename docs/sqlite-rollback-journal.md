@@ -6,7 +6,7 @@ Verdict: the `database is locked` errors of the sqlite workload are not caused b
 
 SQLite's busy handler polls. A writer that finds the lock taken sleeps and retries, with sleeps growing to 100 ms, until `busy_timeout` (10 s) runs out. A writer looping `BEGIN IMMEDIATE; INSERT; COMMIT` releases the lock for only microseconds between two transactions, so the poller rarely gets in. The other writer only gets through when the first one finishes. Once the first writer runs longer than 10 s, the second gets one error for every 10 s it waits. Every result below fits that: errors ≈ the other writer's run time / 10 s, and the same counts appear with and without gVisor.
 
-So whether 2 × 2000 inserts pass depends only on whether 2000 commits finish in under 10 s, that is, under 5 ms per commit. A rollback-journal commit with `synchronous=FULL` flushes three times (the journal twice, then the database). A flush on the Windows runners' disk costs 2 to 8 ms (WAL mode, one flush per commit: 2.5 to 4 ms), so no Windows program can reach 5 ms per commit there.
+So whether 2 × 2000 inserts pass depends only on whether 2000 commits finish in under 10 s, that is, under 5 ms per commit. Under Windows, a rollback-journal commit with `synchronous=FULL` flushes three times (the journal twice, then the database). Unix SQLite also syncs the directory after it creates the journal. A flush on the Windows runners' disk costs 2 to 8 ms (WAL mode, one flush per commit: 2.5 to 4 ms), so no Windows program can reach 5 ms per commit there.
 
 ## Controls (workloads runs 47099283653 and 47100662513: job sqlite-linux and workload sqlitediag)
 
@@ -22,7 +22,7 @@ Windows Python step by step (`steps.py`, the file operations of one commit, medi
 Earlier engine runs (46794922755, three modes): 15-19 ms per commit and 2-6 failed inserts. That is the native range.
 
 The engine's profile of 1000 commits on a volume (`GVISOR_PROFSTATS`, rewrite):
-- **Flushes:** 4 fdatasync per commit, 3.7 ms each, which is 15.0 of its 18.5 s.
+- **Flushes:** 4 fdatasync per commit, 3.7 ms each, which is 15.0 of its 18.5 s. That is one flush more than Windows SQLite does, presumably the directory sync; which call the fourth is was not traced. Even with it, an engine commit costs no more than a Windows Python commit.
 - **Writes:** `WriteFile` 0.2 ms.
 - **Opens and closes:** under 0.1 ms each.
 
