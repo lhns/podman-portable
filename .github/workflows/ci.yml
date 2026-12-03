@@ -364,7 +364,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           # The checks of acceptance.ps1 besides the 10 steps (EXTRA lines): all must be there and pass.
           $extra = Get-Content -Raw C:\ci\std\results\extra.txt; $extra
-          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json', 'compose-bind-windows-path', 'share-non-root', 'docker-socket-mount', 'api-not-reachable-from-container', 'autostart-keeps-share' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
+          $missing = 'launcher-start', 'native-overlay-diff', 'ps-format-json', 'compose-bind-windows-path', 'share-non-root', 'bind-outside-share', 'docker-socket-mount', 'api-not-reachable-from-container', 'autostart-keeps-share' | Where-Object { $extra -notmatch "(?m)^EXTRA $_ PASS" }
           if ($missing) { "checks failed: $missing"; exit 1 }
           $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY

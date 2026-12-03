@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // clientTool is "podman" or "docker" when this binary was started under that name (a copy, link or symlink), else "".
@@ -86,7 +87,30 @@ func runClient(tool string, args []string) int {
 	env = setenv(env, "DOCKER_HOST", dockerHost)
 	env = setenv(env, "PODMAN_COMPOSE_PROVIDER", provider)
 	env = setenv(env, "PODMAN_COMPOSE_WARNING_LOGS", "false")
-	return execClient(path, "podman", args, env)
+	mark := engineLogMark(in)
+	rc := execClient(path, "podman", args, env) // returns only on Windows (Linux execs the client)
+	if rc != 0 && len(mark) > 0 {
+		hints := shareHints(mark.since(), s.Share)
+		if len(hints) == 0 && mayBind(args) {
+			// The engine's log line can trail the reply that ended the call by a moment.
+			time.Sleep(300 * time.Millisecond)
+			hints = shareHints(mark.since(), s.Share)
+		}
+		for _, h := range hints {
+			fmt.Fprintln(os.Stderr, h)
+		}
+	}
+	return rc
+}
+
+// mayBind says whether a call can carry a bind mount (compose, -v, --volume, --mount), so a failure is worth a second look at the log.
+func mayBind(args []string) bool {
+	for _, a := range args {
+		if a == "compose" || strings.HasPrefix(a, "-v") || strings.HasPrefix(a, "--volume") || strings.HasPrefix(a, "--mount") {
+			return true
+		}
+	}
+	return false
 }
 
 // autoStartOptions are those of the engine's last start: its storage driver, its share and the share's handles (--share-handles) and the disk reserve, so that a client call after a stop
