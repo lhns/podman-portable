@@ -412,14 +412,36 @@ try {
 
   # ---------------------------------------------------------------- 6 disk fill
   if ($Group -eq 'fill') {
-    Grp 'fill' @('fill.share.container', 'fill.share.engine', 'fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover') {
+    # The engine's API on a full volume: calls that only read keep working (as on Linux), a create may fail.
+    function Free { try { if ($win) { [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Share)).AvailableFreeSpace } else { (& df -B1 --output=avail $Share | Select-Object -Last 1).Trim() } } catch { "? $_" } }
+    function Api([string]$id, [string[]]$a) {
+      $r = P $a 120
+      Probe $id $(if (Ok $r) { 'ok' } else { 'fail' })
+      if (-not (Ok $r)) { Detail $id "rc=$($r.rc) $(Head $r.out)" }
+    }
+    Grp 'fill' @('fill.share.container', 'fill.share.engine', 'fill.share.api.ps', 'fill.share.api.version', 'fill.share.api.inspect', 'fill.share.api.logs', 'info.fill.share.api.create', 'fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover') {
       New-Item -ItemType Directory -Force $Share | Out-Null
+      [void](P @('rm', '-f', '-t', '0', 'iso-keep') 120)
+      [void](P @('run', '--name', 'iso-keep', $Img.alpine, 'echo', 'kept') 300)
+      Detail 'info.fill.free' "before the fill: $(Free)"
       $r = Cr $Img.alpine 'fillshare.sh' -RunArgs '-v', "${Share}:/share" -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
       Rec 'fill.share.container' $r 'res'
-      Probe 'fill.share.engine' $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
+      Detail 'info.fill.free' "after the share fill: $(Free)"
+      $r = P @('info') 120
+      Probe 'fill.share.engine' $(if (Ok $r) { 'alive' } else { 'dead' })
+      if (-not (Ok $r)) { Detail 'fill.share.engine' "rc=$($r.rc) $(Head $r.out)" }
+      Api 'fill.share.api.ps' @('ps', '-a')
+      Api 'fill.share.api.version' @('version')
+      Api 'fill.share.api.inspect' @('inspect', 'iso-keep')
+      Api 'fill.share.api.logs' @('logs', 'iso-keep')
+      $r = P @('create', '--name', 'iso-fullcreate', $Img.alpine, 'true') 120
+      Probe 'info.fill.share.api.create' $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
+      if (-not (Ok $r)) { Detail 'info.fill.share.api.create' "rc=$($r.rc) $(Head $r.out)" }
+      Detail 'info.fill.free' "after the API calls: $(Free)"
       Remove-Item -LiteralPath (Join-Path $Share 'fill') -Force -ErrorAction SilentlyContinue
       Start-Sleep 5
       Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
+      foreach ($n in 'iso-keep', 'iso-fullcreate') { [void](P @('rm', '-f', '-t', '0', $n) 120) }
 
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 120)
       $r = Cr $Img.alpine 'fillstore.sh' -Keep -RunArgs '--name', 'iso-fill' -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)

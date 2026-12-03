@@ -8,6 +8,8 @@ on:
       modes: {description: 'comma list of Windows modes: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the Windows exe and Linux launcher from this earlier ci or workloads run instead of building (run ID); ignored when runsc_ref is set', default: ''}
       runsc_ref: {description: 'gvisor-windows ref to build runsc from (empty: GVISOR_WINDOWS_REF); forces a build', default: ''}
+      only_fill: {description: 'run the disk-fill jobs only', type: boolean, default: false}
+      fill_rounds: {description: 'how many times each disk-fill job runs (separate runners)', default: '1'}
       runsc_extra: {description: 'extra runsc flags for the Linux engine (RUNSC_EXTRA_FLAGS), e.g. --debug --debug-log=/tmp/isores/dbg/ --strace', default: ''}
 permissions:
   contents: read
@@ -18,6 +20,7 @@ jobs:
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
       exe_run: ${{ steps.p.outputs.exe_run }}
+      rounds: ${{ steps.p.outputs.rounds }}
       ref: ${{ steps.p.outputs.ref }}
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +29,7 @@ jobs:
           MODES: ${{ inputs.modes }}
           EXE_RUN: ${{ inputs.exe_run }}
           RUNSC_REF: ${{ inputs.runsc_ref }}
+          ROUNDS: ${{ inputs.fill_rounds }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -37,6 +41,7 @@ jobs:
           print('matrix=' + json.dumps([{'mode': m} for m in modes]))
           print('exe_run=' + exe_run)
           print('ref=' + ref)
+          print('rounds=' + json.dumps([str(i + 1) for i in range(int(os.environ['ROUNDS'] or '1'))]))
           PY
           cat "$GITHUB_OUTPUT"
   # ---- Windows exe, as workloads.yml builds it (skipped when exe_run names an earlier run)
@@ -162,7 +167,7 @@ jobs:
   windows:
     name: windows (${{ matrix.mode }})
     needs: [plan, launcher]
-    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    if: always() && !inputs.only_fill && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
@@ -201,7 +206,7 @@ jobs:
 
   linux-engine:
     needs: [plan, launcher-linux]
-    if: always() && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    if: always() && !inputs.only_fill && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -241,6 +246,7 @@ jobs:
   # (privileged, host network) with the engine's containers.conf; the client is that image's podman, so one version throughout.
   linux-podman:
     needs: plan
+    if: ${{ !inputs.only_fill }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -267,6 +273,7 @@ jobs:
   # The runner's own Podman (5.7): shown for reference, not the baseline.
   linux-podman-57:
     needs: plan
+    if: ${{ !inputs.only_fill }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -286,6 +293,10 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(needs.plan.outputs.rounds) }}
     steps:
       - uses: actions/checkout@v4
       - name: Fill a small volume under rootful podman
@@ -300,12 +311,16 @@ jobs:
             -PodmanExtra 'exec -i iso-engine podman --root /mnt/small/store --runroot /mnt/small/run' -Share /mnt/small/share -Out /tmp/isores
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: iso-fill-linux-podman, path: /tmp/isores, retention-days: 14}
+        with: {name: 'iso-fill-linux-podman-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
   fill-linux-engine:
     needs: [plan, launcher-linux]
     if: always() && needs.plan.result == 'success' && (needs.launcher-linux.result == 'success' || (needs.launcher-linux.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(needs.plan.outputs.rounds) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -340,13 +355,17 @@ jobs:
           sudo chmod -R a+rX /tmp/isores || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: iso-fill-linux-engine, path: /tmp/isores, retention-days: 14}
+        with: {name: 'iso-fill-linux-engine-${{ matrix.round }}', path: /tmp/isores, retention-days: 14}
   fill-windows:
     name: fill-windows (native)
     needs: [plan, launcher]
     if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(needs.plan.outputs.rounds) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -389,7 +408,7 @@ jobs:
           if (Test-Path S:\lad) { Get-ChildItem S:\lad\podman-portable\instances\default\logs -ErrorAction SilentlyContinue | Copy-Item -Destination C:\isores -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: iso-fill-windows-native, path: 'C:\isores', retention-days: 14}
+        with: {name: 'iso-fill-windows-native-${{ matrix.round }}', path: 'C:\isores', retention-days: 14}
 
   table:
     needs: [windows, linux-engine, linux-podman, linux-podman-57, fill-linux-podman, fill-linux-engine, fill-windows]
