@@ -8,6 +8,7 @@ on:
       aw_ref: {description: 'agent-workspace commit', default: '7d66d0bd168c6772d18d2a5d9d5e123c798acfe6'}
       harnesses: {description: 'harness images (JSON list)', default: '["claude","opencode","pi","cline","hermes"]'}
       modes: {description: 'modes of the launch-time job (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
+      harness_modes: {description: 'modes of the harness jobs (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
       share_handles: {description: '--share-handles of each job (JSON list: short, parked; ADR 0014)', default: '["short"]'}
 concurrency:
   group: workloads-agent-workspace-${{ github.ref }}
@@ -97,6 +98,7 @@ jobs:
         env:
           HARNESSES: ${{ inputs.harnesses || '["claude","opencode","pi","cline","hermes"]' }}
           MODES: ${{ inputs.modes || '["native","rewrite","rewrite-fxsave"]' }}
+          HMODES: ${{ inputs.harness_modes || '["native","rewrite","rewrite-fxsave"]' }}
           HANDLES: ${{ inputs.share_handles || '["short"]' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -104,7 +106,7 @@ jobs:
           m = []
           for s in json.loads(os.environ['HANDLES']):
             m += [{'part': 'probe', 'harness': 'claude', 'mode': 'native', 'handles': s}]
-            m += [{'part': 'harness', 'harness': h, 'mode': 'native', 'handles': s} for h in json.loads(os.environ['HARNESSES'])]
+            m += [{'part': 'harness', 'harness': h, 'mode': x, 'handles': s} for h in json.loads(os.environ['HARNESSES']) for x in json.loads(os.environ['HMODES'])]
             m += [{'part': 'time', 'harness': 'claude', 'mode': x, 'handles': s} for x in json.loads(os.environ['MODES'])]
           print('matrix=' + json.dumps(m))
           PY
