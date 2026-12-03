@@ -50,10 +50,10 @@ for i in range(n):
     a = mark('write_journal', a)
     sync(jfd)
     a = mark('sync_journal', a)
-    if unix:  # SQLite syncs the directory once after it created the journal
+    if unix:  # SQLite syncs the directory once after it created the journal, with fdatasync as its other syncs
         dfd = os.open(d, os.O_RDONLY)
         try:
-            os.fsync(dfd)
+            sync(dfd)
         except OSError:
             pass
         os.close(dfd)
