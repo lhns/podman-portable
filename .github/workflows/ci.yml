@@ -258,6 +258,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure() || cancelled()
         with: {name: logs-upgrade, path: 'C:\rt\logs', retention-days: 7}
+  # Store check (ADR 0016): a layer without its diff folder is repaired once, on the next start.
+  store-check:
+    needs: [launcher]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:t\exe'}
+      - run: Rename-Item (Get-ChildItem C:t\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+        shell: pwsh
+      - name: Store check as a standard user
+        shell: pwsh
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\store-check-test.ps1",'-Exe','C:t\exe\podman-portable.exe' `
+            -GrantPath C:t,$PWD -TimeoutSeconds 1500
+      - name: Engine logs
+        if: failure() || cancelled()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:t\logs
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled()
+        with: {name: logs-store-check, path: 'C:t\logs', retention-days: 7}
   upgrade-linux:
     needs: [launcher-linux]
     runs-on: ubuntu-latest
