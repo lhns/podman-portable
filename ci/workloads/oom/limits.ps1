@@ -191,18 +191,22 @@ $up = Restart-Engine
 if (-not $up) { Check 'file-cache-bound' $false 'the engine did not come back with RUNSC_FILE_CACHE_MAX=512 MB' }
 else {
   Start-Sleep 20
-  $c0 = Get-CommitMb; $peak = $c0
+  # Where the growth is: runsc.exe's and the stubs' private commit at the commit peak (diagnosis of rewrite-mode overshoots).
+  function Get-PrivMb([object[]]$ps) { $t = 0.0; foreach ($p in $ps) { try { $p.Refresh(); $t += $p.PrivateMemorySize64 } catch {} }; [math]::Round($t / 1MB, 0) }
+  $r0 = Get-PrivMb @(Get-Process runsc -ErrorAction SilentlyContinue); $s0 = Get-PrivMb (Get-Stubs)
+  $c0 = Get-CommitMb; $peak = $c0; $atPeak = ''
   & $podman rm -f wl-oom-bound *> $null
   & $podman run -d --name wl-oom-bound -v wl-oom-pcb:/d $alp sh -c $fileCmd *> $null
   $sw = [Diagnostics.Stopwatch]::StartNew(); $st = ''
   while ($sw.Elapsed.TotalSeconds -lt 300) {
-    $peak = [math]::Max($peak, (Get-CommitMb))
+    $c = Get-CommitMb
+    if ($c -gt $peak) { $peak = $c; $atPeak = "runsc $(Get-PrivMb @(Get-Process runsc -ErrorAction SilentlyContinue)) MB (before $r0), stubs $(Get-PrivMb (Get-Stubs)) MB (before $s0) at $([int]$sw.Elapsed.TotalSeconds) s" }
     $st = (& $podman inspect --format '{{.State.Status}}' wl-oom-bound 2>&1 | Out-String).Trim()
     if ($st -in 'exited', 'stopped', 'dead') { break }
     Start-Sleep -Milliseconds 500
   }
   $o = (& $podman logs wl-oom-bound 2>&1 | Out-String).Trim()
-  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 900) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +900), ended after $([int]$sw.Elapsed.TotalSeconds) s; out [$o]"
+  Check 'file-cache-bound' ($o -match 'done' -and $peak - $c0 -lt 900) "RUNSC_FILE_CACHE_MAX=512 MB: host commit before $c0 MB, peak while a container wrote and read 2 GB $peak MB (+$($peak - $c0); want under +900), ended after $([int]$sw.Elapsed.TotalSeconds) s; private commit at the peak: $atPeak; out [$o]"
   & $podman rm -f wl-oom-bound *> $null
   & $podman volume rm -f wl-oom-pcb *> $null
 }
