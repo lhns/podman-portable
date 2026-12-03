@@ -9,7 +9,8 @@
 $storage = "$env:LOCALAPPDATA\podman-portable\instances\default\storage\storage"
 $list = 'find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /etc/hosts -o -path /etc/hostname -o -path /etc/resolv.conf -o -path /etc/mtab \) -prune -o ! -type f -print -o -type f -exec stat -c "%n %s" {} + | sort'
 function Layers {
-  try { @(Get-Content -Raw "$storage\overlay-layers\layers.json" -ErrorAction Stop | ConvertFrom-Json) } catch { @() }
+  # One record per layer (ConvertFrom-Json returns the JSON array as one object).
+  try { @((Get-Content -Raw "$storage\overlay-layers\layers.json" -ErrorAction Stop | ConvertFrom-Json) | ForEach-Object { $_ }) } catch { @() }
 }
 # Entries in each layer's diff folder, by diff digest (only layers the store counts as complete).
 function Diff-Counts {
@@ -44,6 +45,12 @@ foreach ($img in $images) {
   Check "reference-$($img.Split('/')[-1])" ($n -gt 100) "$n paths, layers (diff digest = entries): $(($ref[$img].counts.GetEnumerator() | ForEach-Object { "$($_.Key.Substring(7, 12))=$($_.Value)" }) -join ' ')"
   $ref[$img].list | Set-Content "$Out\ref-$($img.Split('/')[-1] -replace ':', '_').txt"
 }
+# Removing an image whose layers hold links to directories (Debian's /usr/share/doc/<pkg> links) must leave a store the
+# engine can open again: the removal failed on them and Podman's next start refused the store (gvisor-windows results 3r).
+Remove-Images
+$up = Restart-Engine
+$o = PodmanT 120 @('info', '--format', '{{.Store.GraphDriverName}}')
+Check 'restart-after-image-removal' ($up -and $o -notmatch 'TIMEOUT|Error') "engine up: $up; podman info: $o"
 # Kill points: ms after the pull started, or layer:k[+ms] (k-th layer record in the store, plus a delay).
 $rnd = [Random]::new()
 # A pull of these takes 4 to 6 s in CI; the layers are written in its last seconds.
