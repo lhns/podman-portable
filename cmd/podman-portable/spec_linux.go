@@ -1,13 +1,22 @@
 package main
 
-import "path/filepath"
+import (
+	"fmt"
+	"path/filepath"
+)
 
 // engineSpec is the OCI bundle config of the engine: Podman's API service on a unix socket inside the sandbox (the supervisor
 // reaches it with runsc exec, so no TCP port of the host carries the API), root on the unpacked engine image, /var/lib/containers on a host folder, an optional shared
 // folder mounted at the same path. root, storage and share are absolute paths; share may be empty.
-func engineSpec(id, root, storage, share, driver string) m {
-	bind := func(dest, src string) m {
-		return m{"destination": dest, "type": "bind", "source": src, "options": []string{"rbind", "rw"}}
+// reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
+// gets ENOSPC that much before the host volume is full, so the engine can still record exit codes and answer.
+func engineSpec(id, root, storage, share, driver string, reserve int64) m {
+	bind := func(dest, src string, extra ...string) m {
+		opts := append([]string{"rbind", "rw"}, extra...)
+		if reserve > 0 {
+			opts = append(opts, fmt.Sprintf("reserve=%d", reserve))
+		}
+		return m{"destination": dest, "type": "bind", "source": src, "options": opts}
 	}
 	tmpfs := func(dest string, opts ...string) m {
 		return m{"destination": dest, "type": "tmpfs", "source": "tmpfs", "options": opts}
@@ -26,7 +35,9 @@ func engineSpec(id, root, storage, share, driver string) m {
 		bind("/var/lib/containers", storage),
 	}
 	if share != "" {
-		mounts = append(mounts, bind(share, share))
+		// park-handles=off: the sandbox keeps no host FD of a share file no guest process has open, so a file deleted on the
+		// host frees its space and a full share recovers (gvisor-windows ADR 0045).
+		mounts = append(mounts, bind(share, share, "park-handles=off"))
 	}
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox.
 	prefix := ""

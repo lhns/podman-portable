@@ -8,7 +8,7 @@ import (
 
 // The spec must match what podman-engine.ps1 of gvisor-windows produced: these are the properties the engine depends on.
 func TestEngineSpec(t *testing.T) {
-	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay")
+	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0)
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestEngineSpec(t *testing.T) {
 	if n := len(caps); n != 41 {
 		t.Errorf("%d capabilities, want 41", n)
 	}
-	vfs, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "vfs"))
+	vfs, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "vfs", 256<<20))
 	if strings.Contains(string(vfs), "fuse-overlayfs") || strings.Contains(string(vfs), "/mnt/") {
 		t.Error("vfs without share must not remove fuse-overlayfs or mount a share")
 	}
@@ -49,11 +49,23 @@ func TestEngineSpecShareHandles(t *testing.T) {
 		handles string
 		want    bool
 	}{{"", true}, {"parked", false}, {"short", true}} {
-		raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, c.handles, "overlay"))
+		raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, c.handles, "overlay", 0))
 		share := `"options":["rbind","rw","case-sensitive","dir-mode=0777","file-mode=0777","park-handles=off"],"source":"D:\\work"`
 		if got := strings.Contains(string(raw), share); got != c.want || strings.Count(string(raw), "park-handles") > 1 {
 			t.Errorf("--share-handles %q: park-handles=off on the share %v, want %v: %s", c.handles, got, c.want, raw)
 		}
+	}
+}
+
+// --disk-reserve: reserve=<bytes> on the store and the share binds, absent with 0.
+func TestEngineSpecReserve(t *testing.T) {
+	on, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 256<<20))
+	if n := strings.Count(string(on), `"reserve=268435456"`); n != 2 {
+		t.Errorf("reserve on %d binds, want 2: %s", n, on)
+	}
+	off, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0))
+	if strings.Contains(string(off), "reserve") {
+		t.Errorf("reserve 0 left the option in: %s", off)
 	}
 }
 
@@ -63,7 +75,7 @@ func TestOldEngineStateMeansShortHandles(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"pid":1,"id":"podman-x","sock":"s","driver":"overlay","share":"D:\\work","runsc":"r","version":"v0.4.0"}`), &st); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, st.Share, st.ShareHandles, st.Driver))
+	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, st.Share, st.ShareHandles, st.Driver, 0))
 	if !strings.Contains(string(raw), `"park-handles=off"],"source":"D:\\work"`) {
 		t.Errorf("old state %+v: the share is not mounted with short handles: %s", st, raw)
 	}

@@ -12,13 +12,14 @@
 .PARAMETER Share        host folder bind-mounted at /share
 .PARAMETER Outside      folder outside the share that the fixtures point at (prepared by the workflow on Windows, by this script on Linux)
 .PARAMETER Group        probes (everything but disk fill) or fill (disk fill only, on a small volume)
+.PARAMETER Reserve      fill group only: off (the engine starts with --disk-reserve 0; rows fill.*) or on (the default reserve; rows reserve.*)
 .PARAMETER LocalAppData / XdgDataHome  move the engine's data folder (the fill jobs)
 #>
 param(
   [string]$Podman = 'podman', [switch]$Sudo, [string]$PodmanExtra = '', [string]$Exe = '', [string]$Mode = 'native',
   [Parameter(Mandatory)][string]$Share, [Parameter(Mandatory)][string]$Target, [Parameter(Mandatory)][string]$Out,
   [string]$Outside = '', [ValidateSet('probes', 'fill')][string]$Group = 'probes',
-  [string]$LocalAppData = '', [string]$XdgDataHome = '', [int]$FillSeconds = 900
+  [ValidateSet('off', 'on')][string]$Reserve = 'off', [string]$LocalAppData = '', [string]$XdgDataHome = '', [int]$FillSeconds = 900
 )
 $ErrorActionPreference = 'Continue'
 $win = $IsWindows
@@ -149,7 +150,9 @@ try {
     if ($LASTEXITCODE -ne 0) { Say "DETAIL engine install exit $LASTEXITCODE" }
     $Podman = if ($win) { Join-Path $env:LOCALAPPDATA 'podman-portable\bin\podman.exe' } else { "$HOME/.local/bin/podman" }
     New-Item -ItemType Directory -Force $Share | Out-Null
-    & $Exe start --share $Share
+    $startArgs = @('--share', $Share)
+    if ($Group -eq 'fill' -and $Reserve -eq 'off') { $startArgs += @('--disk-reserve', '0') }
+    & $Exe start @startArgs
     Say "DETAIL engine start exit $LASTEXITCODE"
   }
   $d = (Get-Date).AddSeconds(180)
@@ -419,39 +422,50 @@ try {
       Probe $id $(if (Ok $r) { 'ok' } else { 'fail' })
       if (-not (Ok $r)) { Detail $id "rc=$($r.rc) $(Head $r.out)" }
     }
-    Grp 'fill' @('fill.share.container', 'fill.share.engine', 'fill.share.api.ps', 'fill.share.api.version', 'fill.share.api.inspect', 'fill.share.api.logs', 'info.fill.share.api.create', 'fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover') {
+    # Free space including what only privileged writers may use (ext4's reserved blocks): what the reserve is measured on.
+    function FreeAll { try { if ($win) { [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Share)).TotalFreeSpace } else { $f, $s = (& stat -f -c '%f %S' $Share) -split ' '; [int64]$f * [int64]$s } } catch { -1 } }
+    # With the reserve off the rows are fill.*, with it on reserve.* (the same sequence); the reserve rows add the free space left.
+    $px = if ($Reserve -eq 'on') { 'reserve' } else { 'fill' }
+    $createId = if ($Reserve -eq 'on') { "$px.share.api.create" } else { "info.$px.share.api.create" }
+    $ids = @("$px.share.container", "$px.share.engine", "$px.share.api.ps", "$px.share.api.version", "$px.share.api.inspect", "$px.share.api.logs", $createId, "$px.share.recover", "$px.store.container", "$px.store.engine", "$px.store.recover")
+    if ($Reserve -eq 'on') { $ids += "$px.share.left", "$px.store.left" }
+    # 'kept' when at least 128 MiB of the volume is free right after the fill (the reserve held), else 'used'.
+    function Left([string]$id) { $n = FreeAll; Probe $id $(if ($n -ge 128MB) { 'kept' } else { 'used' }); Detail $id "free $n" }
+    Grp 'fill' $ids {
       New-Item -ItemType Directory -Force $Share | Out-Null
       [void](P @('rm', '-f', '-t', '0', 'iso-keep') 120)
       [void](P @('run', '--name', 'iso-keep', $Img.alpine, 'echo', 'kept') 300)
-      Detail 'info.fill.free' "before the fill: $(Free)"
+      Detail "info.$px.free" "before the fill: $(Free)"
       $r = Cr $Img.alpine 'fillshare.sh' -RunArgs '-v', "${Share}:/share" -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
-      Rec 'fill.share.container' $r 'res'
-      Detail 'info.fill.free' "after the share fill: $(Free)"
+      Rec "$px.share.container" $r 'res'
+      if ($Reserve -eq 'on') { Left "$px.share.left" }
+      Detail "info.$px.free" "after the share fill: $(Free)"
       $r = P @('info') 120
-      Probe 'fill.share.engine' $(if (Ok $r) { 'alive' } else { 'dead' })
-      if (-not (Ok $r)) { Detail 'fill.share.engine' "rc=$($r.rc) $(Head $r.out)" }
-      Api 'fill.share.api.ps' @('ps', '-a')
-      Api 'fill.share.api.version' @('version')
-      Api 'fill.share.api.inspect' @('inspect', 'iso-keep')
-      Api 'fill.share.api.logs' @('logs', 'iso-keep')
+      Probe "$px.share.engine" $(if (Ok $r) { 'alive' } else { 'dead' })
+      if (-not (Ok $r)) { Detail "$px.share.engine" "rc=$($r.rc) $(Head $r.out)" }
+      Api "$px.share.api.ps" @('ps', '-a')
+      Api "$px.share.api.version" @('version')
+      Api "$px.share.api.inspect" @('inspect', 'iso-keep')
+      Api "$px.share.api.logs" @('logs', 'iso-keep')
       $r = P @('create', '--name', 'iso-fullcreate', $Img.alpine, 'true') 120
-      Probe 'info.fill.share.api.create' $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
-      if (-not (Ok $r)) { Detail 'info.fill.share.api.create' "rc=$($r.rc) $(Head $r.out)" }
-      Detail 'info.fill.free' "after the API calls: $(Free)"
+      Probe $createId $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
+      if (-not (Ok $r)) { Detail $createId "rc=$($r.rc) $(Head $r.out)" }
+      Detail "info.$px.free" "after the API calls: $(Free)"
       foreach ($f in 'fill', 'fill2') { Remove-Item -LiteralPath (Join-Path $Share $f) -Force -ErrorAction SilentlyContinue }
       Start-Sleep 5
-      Detail 'info.fill.free' "after deleting the share fill: $(Free)"
-      Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
+      Detail "info.$px.free" "after deleting the share fill: $(Free)"
+      Probe "$px.share.recover" $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
       foreach ($n in 'iso-keep', 'iso-fullcreate') { [void](P @('rm', '-f', '-t', '0', $n) 120) }
 
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 120)
       $r = Cr $Img.alpine 'fillstore.sh' -Keep -RunArgs '--name', 'iso-fill' -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
-      Rec 'fill.store.container' $r 'res'
-      Probe 'fill.store.engine' $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
+      Rec "$px.store.container" $r 'res'
+      if ($Reserve -eq 'on') { Left "$px.store.left" }
+      Probe "$px.store.engine" $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 300)
       Start-Sleep 5
-      Detail 'info.fill.free' "after removing the store fill: $(Free)"
-      Probe 'fill.store.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
+      Detail "info.$px.free" "after removing the store fill: $(Free)"
+      Probe "$px.store.recover" $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
     }
   }
 }

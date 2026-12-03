@@ -7,7 +7,7 @@ import (
 )
 
 func TestEngineSpec(t *testing.T) {
-	raw, err := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay"))
+	raw, err := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +28,21 @@ func TestEngineSpec(t *testing.T) {
 	}
 	if len(caps) != 41 {
 		t.Errorf("%d capabilities, want 41", len(caps))
+	}
+}
+
+// --disk-reserve: reserve=<bytes> on the store and the share binds, absent with 0; the share (only) keeps no parked handles.
+func TestEngineSpecReserve(t *testing.T) {
+	on, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20))
+	s := string(on)
+	if !strings.Contains(s, `"options":["rbind","rw","reserve=268435456"],"source":"/d/storage"`) ||
+		!strings.Contains(s, `"options":["rbind","rw","park-handles=off","reserve=268435456"],"source":"/work"`) {
+		t.Errorf("reserve or park-handles missing on the binds: %s", s)
+	}
+	off, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 0))
+	s = string(off)
+	if strings.Contains(s, "reserve") || strings.Count(s, "park-handles=off") != 1 {
+		t.Errorf("reserve 0: %s", s)
 	}
 }
 

@@ -7,6 +7,7 @@ import os, sys
 COLS = ['linux-podman', 'linux-engine', 'windows-native', 'windows-rewrite', 'windows-rewrite-fxsave', 'linux-podman-5.7']
 REF_COLS = {'linux-podman-5.7'}  # shown, never compared
 FILL_COLS = ['linux-podman', 'linux-engine', 'windows-native']  # the disk-fill jobs run these only
+FILL_GROUPS = ('fill', 'reserve')  # fill.* (reserve off) and reserve.* (the default reserve; no accepted or known differences)
 
 # Rows where ours differs from linux-podman by design: shown as accepted, not a gap.
 ACCEPTED = {}
@@ -55,7 +56,7 @@ for i in ids:
         last = group(i)
         lines.append(f'| **{last}** |' + ' |' * (len(COLS) + 1))
     gated = not i.startswith('info.')
-    exp = FILL_COLS if group(i) == 'fill' else COLS
+    exp = FILL_COLS if group(i) in FILL_GROUPS else COLS
     row, base, diff = data[i], data[i].get('linux-podman'), []
     cells = []
     for c in COLS:

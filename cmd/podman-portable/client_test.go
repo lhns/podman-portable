@@ -17,8 +17,9 @@ func TestAutoStartOptionsFollowLastStart(t *testing.T) {
 	os.WriteFile(in.path("driver"), []byte("vfs"), 0o644)
 	os.WriteFile(in.path("share"), []byte(share+"\n"), 0o644)
 	os.WriteFile(in.path("share-handles"), []byte("short"), 0o644)
-	if o := autoStartOptions(in); o.driver != "vfs" || o.share != share || o.shareHandles != "short" {
-		t.Fatalf("driver %q share %q handles %q, want vfs, %s and short", o.driver, o.share, o.shareHandles, share)
+	os.WriteFile(in.path("disk-reserve"), []byte("0"), 0o644)
+	if o := autoStartOptions(in); o.driver != "vfs" || o.share != share || o.shareHandles != "short" || o.diskReserve != "0" {
+		t.Fatalf("driver %q share %q handles %q reserve %q, want vfs, %s, short and 0", o.driver, o.share, o.shareHandles, o.diskReserve, share)
 	}
 	os.WriteFile(in.path("share"), []byte(filepath.Join(share, "gone")), 0o644)
 	if o := autoStartOptions(in); o.share != "" {

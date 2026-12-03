@@ -23,8 +23,10 @@ type engineState struct {
 	Share  string `json:"share,omitempty"`
 	// ShareHandles is --share-handles of the start; "" (also an engine.json of an older build) is short (ADR 0014).
 	ShareHandles string `json:"shareHandles,omitempty"`
-	Runsc        string `json:"runsc"`
-	Version      string `json:"version"`
+	// DiskReserve is --disk-reserve of the start; "" (also an engine.json of an older build) is the default.
+	DiskReserve string `json:"diskReserve,omitempty"`
+	Runsc       string `json:"runsc"`
+	Version     string `json:"version"`
 	// Linux: the supervisor (PID) relays Sock into the sandbox with runsc exec; Flags are runsc's global flags.
 	Flags []string `json:"flags,omitempty"`
 }
