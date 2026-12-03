@@ -223,8 +223,18 @@ jobs:
           sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/local/bin:/usr/bin:/bin \
             EXE=/opt/aw/podman-portable OUT=/opt/aw/out AW_REF=$AW_REF bash /opt/aw/aw-linux.sh
+      # Control: the same ownership lines on the runner's rootful Docker and rootless Podman, as the runner's own user.
+      - name: Control (bind ownership on rootful Docker and rootless Podman)
+        continue-on-error: true
+        run: |
+          d=$(mktemp -d); mkdir -p "$d/sub"; img=mirror.gcr.io/library/alpine:3.20
+          for e in "sudo docker" podman; do
+            echo "== $e: $($e run --rm -v "$d:/w" $img stat -c '%n %u:%g %a' /w /w/sub 2>&1 | tr '\n' ' ')"
+            echo "== $e --user $(id -u):$(id -g): $($e run --rm --user "$(id -u):$(id -g)" -v "$d:/w" $img sh -c 'touch /w/x && echo created' 2>&1 | tr '\n' ' ')"
+            rm -f "$d/x" 2>/dev/null || sudo rm -f "$d/x"
+          done 2>&1 | tee -a /opt/aw/out/control.txt
       - name: Results (a FAIL line fails the job)
         run: |
           cat /opt/aw/out/aw.txt
-          { echo '### linux (claude)'; echo; echo '```'; cat /opt/aw/out/aw.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### linux (claude)'; echo; echo '```'; cat /opt/aw/out/aw.txt /opt/aw/out/control.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q '^AW PASS' /opt/aw/out/aw.txt && ! grep -q '^AW FAIL' /opt/aw/out/aw.txt

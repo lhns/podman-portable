@@ -20,6 +20,15 @@ cd "$aw" || exit 1
 agent() { local t0=$SECONDS o rc; o=$(./run-agent.sh --workdir "$aw" "$@" </dev/null 2>&1); rc=$?; echo "$o" >&2; secs=$((SECONDS - t0)); out=$o; return $rc; }
 
 o=$(docker info -f '{{.OSType}}' 2>/dev/null); rec INFO docker-info-ostype "stdout '$o'"
+# Ownership of the host user's files in a bind, without agent-workspace: who they belong to in a container, and whether the
+# host uid (what run.sh remaps the agent to, ADR 29 there) or root can create a file there. The job's control step runs the
+# same lines on the runner's rootful Docker and rootless Podman.
+img=mirror.gcr.io/library/alpine:3.20
+rec INFO bind-owner "$(docker run --rm -v "$aw:/w" "$img" stat -c '%n %u:%g %a' /w /w/agents/claude/config 2>&1)"
+rec INFO bind-create-host-uid "$(docker run --rm --user "$(id -u):$(id -g)" -v "$aw:/w" "$img" sh -c 'touch /w/repro-uid && echo created' 2>&1)"
+rec INFO bind-create-root "$(docker run --rm -v "$aw:/w" "$img" sh -c 'touch /w/repro-root && echo created' 2>&1); host owner $(stat -c %u:%g "$aw/repro-root" 2>&1)"
+rm -f "$aw/repro-uid" "$aw/repro-root"
+rec INFO rootless-flags "SecurityOptions: $(docker info -f '{{json .SecurityOptions}}' 2>&1 | head -c 200); Host.Security.Rootless: $(docker info -f '{{.Host.Security.Rootless}}' 2>&1)"
 agent --harness claude --exec bash tests/smoke.sh claude "$aw"; check smoke-claude $? "$secs s: $(tl "$out")"
 agent --harness claude --exec git status; rc=$?; echo "$out" | grep -qE 'On branch|HEAD detached' || rc=1; check git-status-claude $rc "$(tl "$out" 2)"
 # ADR 29 there: the container user takes the host uid, so the agent's files belong to the user.
