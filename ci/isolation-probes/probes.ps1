@@ -440,6 +440,7 @@ try {
       Detail 'info.fill.free' "after the API calls: $(Free)"
       foreach ($f in 'fill', 'fill2') { Remove-Item -LiteralPath (Join-Path $Share $f) -Force -ErrorAction SilentlyContinue }
       Start-Sleep 5
+      Detail 'info.fill.free' "after deleting the share fill: $(Free)"
       Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
       foreach ($n in 'iso-keep', 'iso-fullcreate') { [void](P @('rm', '-f', '-t', '0', $n) 120) }
 
@@ -449,6 +450,7 @@ try {
       Probe 'fill.store.engine' $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 300)
       Start-Sleep 5
+      Detail 'info.fill.free' "after removing the store fill: $(Free)"
       Probe 'fill.store.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
     }
   }

@@ -21,8 +21,6 @@ ACCEPTED['fill.share.api.version'] = 'the remote client asks the server for info
 
 # Known defects, not by design: a difference in the listed columns only is shown as known, not a gap, until the node is done.
 KNOWN = {}
-for _r in ('fill.share.recover', 'fill.store.container', 'fill.store.engine', 'fill.store.recover'):
-    KNOWN[_r] = ({'linux-engine'}, 'the Linux engine stops answering on a full store and does not recover after space is freed (node engine-linux-full-store-recovery)')
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):
