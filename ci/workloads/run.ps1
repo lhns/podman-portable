@@ -45,8 +45,9 @@ function Pull([string]$image) {
 }
 # The engine restarted with the same share (what a user does with stop and start); waits until it answers.
 function Restart-Engine {
-  & $Exe stop
-  & $Exe start --share $Share @shareHandles
+  # The launcher's output goes to the host, so the result is only $up.
+  & $Exe stop | Out-Host
+  & $Exe start --share $Share @shareHandles | Out-Host
   $d = (Get-Date).AddSeconds(120)
   do { & $podman info *> $null; $up = ($LASTEXITCODE -eq 0); if (-not $up) { Start-Sleep 2 } } while (-not $up -and (Get-Date) -lt $d)
   $up
