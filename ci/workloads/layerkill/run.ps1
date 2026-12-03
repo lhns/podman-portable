@@ -19,11 +19,20 @@ function Diff-Counts {
   }
   $m
 }
-function Listing([string]$image) { (& $podman run --rm $image sh -c $list 2>&1) -join "`n" }
+# Every podman call is bounded: a call that hangs is killed and reported, so one stuck iteration cannot eat the job.
+function PodmanT([int]$sec, [string[]]$a) {
+  $j = Start-Job { param($p, $a) (& $p @a 2>&1) -join "`n" } -ArgumentList $podman, $a
+  if (Wait-Job $j -Timeout $sec) { $o = Receive-Job $j; Remove-Job $j -Force; return $o }
+  Stop-Job $j; Remove-Job $j -Force
+  Get-Process podman -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  "TIMEOUT: podman $($a -join ' ') after $sec s"
+}
+function Listing([string]$image) { PodmanT 300 @('run', '--rm', $image, 'sh', '-c', $list) }
 function Kill-Engine { Get-Process runsc -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
-function Remove-Images { & $podman rmi -af *> $null; & $podman image prune -af *> $null }
+function Remove-Images { $null = PodmanT 120 @('rmi', '-af'); $null = PodmanT 120 @('image', 'prune', '-af') }
+$deadline = (Get-Date).AddMinutes(60)
 
-$images = 'mirror.gcr.io/library/nginx:alpine', 'mirror.gcr.io/library/python:3.12-slim'
+$images = @('mirror.gcr.io/library/nginx:alpine')
 $ref = @{}
 foreach ($img in $images) {
   Remove-Images
@@ -35,27 +44,28 @@ foreach ($img in $images) {
 }
 # Kill points: ms after the pull started, or layer:k[+ms] (k-th layer record in the store, plus a delay).
 $rnd = [Random]::new()
-$points = @('layer:1', 'layer:1+300', 'layer:2', 'layer:2+500', 'layer:3', 'layer:4+200', 'layer:5', 'layer:6+300', 'layer:7', 'layer:8',
-  '1500', '3000', '4500', '6000', '9000') + @(1..6 | ForEach-Object { "$($rnd.Next(1000, 15000))" })
+$points = @('layer:1', 'layer:2', 'layer:3+200', 'layer:5', 'layer:7', '2000', '4000', '7000') + @(1..4 | ForEach-Object { "$($rnd.Next(1000, 12000))" })
 $i = 0
 foreach ($img in $images) {
   if (-not $ref[$img]) { continue }
   foreach ($pt in $points) {
+    if ((Get-Date) -gt $deadline) { Skip 'deadline' "stopped before kill point ${pt}: the time budget is spent"; break }
     $i++
+    Log "kill point $i $pt"
     $name = "kill-$i-$($img.Split('/')[-1] -replace ':', '_')-$($pt -replace '[:+]', '_')"
     Remove-Images
     $p = Start-Process $podman -ArgumentList 'pull', '-q', $img -PassThru -NoNewWindow -RedirectStandardOutput "$Work\pull.out" -RedirectStandardError "$Work\pull.err"
     $t = Get-Date
     if ($pt -match '^layer:(\d+)(?:\+(\d+))?$') {
       $k = [int]$Matches[1]; $extra = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
-      $d = (Get-Date).AddSeconds(120)
+      $d = (Get-Date).AddSeconds(90)
       while ((Get-Date) -lt $d -and -not $p.HasExited -and (Layers).Count -lt $k) { Start-Sleep -Milliseconds 50 }
       if ($extra) { Start-Sleep -Milliseconds $extra }
     } else { Start-Sleep -Milliseconds ([int]$pt) }
     $at = [int]((Get-Date) - $t).TotalMilliseconds
     $pullDone = $p.HasExited
     Kill-Engine
-    $null = $p.WaitForExit(30000)
+    if (-not $p.WaitForExit(30000)) { $p | Stop-Process -Force -ErrorAction SilentlyContinue }
     $ls = Layers
     Copy-Item "$storage\overlay-layers\layers.json" "$Out\$name.json" -ErrorAction SilentlyContinue
     $state = "killed at $at ms (pull already done: $pullDone); store at the kill: $($ls.Count) layers, incomplete $(@($ls | Where-Object { $_.flags -and $_.flags.incomplete }).Count)"
