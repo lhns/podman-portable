@@ -438,7 +438,7 @@ try {
       Probe 'info.fill.share.api.create' $(if (Ok $r) { 'ok' } elseif ($r.out -match 'no space left|disk is full|ENOSPC') { 'ENOSPC' } else { 'fail' })
       if (-not (Ok $r)) { Detail 'info.fill.share.api.create' "rc=$($r.rc) $(Head $r.out)" }
       Detail 'info.fill.free' "after the API calls: $(Free)"
-      Remove-Item -LiteralPath (Join-Path $Share 'fill') -Force -ErrorAction SilentlyContinue
+      foreach ($f in 'fill', 'fill2') { Remove-Item -LiteralPath (Join-Path $Share $f) -Force -ErrorAction SilentlyContinue }
       Start-Sleep 5
       Probe 'fill.share.recover' $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })
       foreach ($n in 'iso-keep', 'iso-fullcreate') { [void](P @('rm', '-f', '-t', '0', $n) 120) }
