@@ -22,7 +22,7 @@ Windows Python step by step (`steps.py`, the file operations of one commit, medi
 Earlier engine runs (46794922755, three modes): 15-19 ms per commit and 2-6 failed inserts. That is the native range.
 
 The engine's profile of 1000 commits on a volume (`GVISOR_PROFSTATS`, rewrite):
-- **Flushes:** 4 fdatasync per commit, 3.7 ms each, which is 15.0 of its 18.5 s. That is one flush more than Windows SQLite does, presumably the directory sync; which call the fourth is was not traced. Even with it, an engine commit costs no more than a Windows Python commit.
+- **Flushes:** 4 fdatasync per commit, which take 15.0 of its 18.5 s. The fourth, which Windows SQLite does not make, is the directory sync after the journal is created. It costs only 0.04 to 0.28 ms (gvisor-windows results 3v, workloads runs 47214308008 and 47215929375), so the 15 s are the same three file flushes Windows SQLite makes, at about 5 ms each.
 - **Writes:** `WriteFile` 0.2 ms.
 - **Opens and closes:** under 0.1 ms each.
 
