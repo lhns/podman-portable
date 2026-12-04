@@ -70,13 +70,13 @@ $ob = "$work\outside"; New-Item -ItemType Directory -Force $ob | Out-Null
 $hint = [regex]::Escape("$ob cannot be bound: it is outside the shared folder")
 $o1 = & $docker run --rm -v "${ob}:/m" $pre true 2>&1 | Out-String; $r1 = $LASTEXITCODE; "docker run outside (exit $r1): $o1"
 $o2 = & $podman run --rm -v "${ob}:/m" $pre true 2>&1 | Out-String; $r2 = $LASTEXITCODE; "podman run outside (exit $r2): $o2"
-"services:`n  c:`n    image: $pre`n    command: [true]`n    volumes:`n      - {type: bind, source: '$ob', target: /m}`n" | Set-Content "$work\composeout.yaml" -Encoding ascii
+"services:`n  c:`n    image: $pre`n    command: [echo, x]`n    volumes:`n      - {type: bind, source: '$ob', target: /m}`n" | Set-Content "$work\composeout.yaml" -Encoding ascii
 $o3 = & $docker compose -p accout -f "$work\composeout.yaml" run --rm -T c 2>&1 | Out-String; $r3 = $LASTEXITCODE; "compose long syntax outside (exit $r3): $o3"
 $o4 = & $docker run --rm -v "$work\share\nosuchdir:/m" $pre true 2>&1 | Out-String; $r4 = $LASTEXITCODE; "docker run missing inside the share (exit $r4): $o4"
-Extra 'bind-outside-share' ($r1 -ne 0 -and $o1 -match $hint -and $r2 -ne 0 -and $o2 -match $hint -and $r3 -ne 0 -and $o3 -match $hint -and $o4 -notmatch 'cannot be bound')
-# Not a check: the short syntax of compose (Docker's Binds, which create a missing source).
-"services:`n  c:`n    image: $pre`n    command: [sh, -c, 'ls -la /m']`n    volumes:`n      - '${ob}:/m'`n" | Set-Content "$work\composeout2.yaml" -Encoding ascii
-$o5 = & $docker compose -p accout2 -f "$work\composeout2.yaml" run --rm -T c 2>&1 | Out-String; "INFO compose short syntax outside the share (exit $LASTEXITCODE): $o5"
+# The short syntax (Docker's Binds, which would create a missing source) fails the same way, so nothing lands in the engine's root.
+"services:`n  c:`n    image: $pre`n    command: [echo, x]`n    volumes:`n      - '${ob}:/m'`n" | Set-Content "$work\composeout2.yaml" -Encoding ascii
+$o5 = & $docker compose -p accout2 -f "$work\composeout2.yaml" run --rm -T c 2>&1 | Out-String; $r5 = $LASTEXITCODE; "compose short syntax outside (exit $r5): $o5"
+Extra 'bind-outside-share' ($r1 -ne 0 -and $o1 -match $hint -and $r2 -ne 0 -and $o2 -match $hint -and $r3 -ne 0 -and $o3 -match $hint -and $r5 -ne 0 -and $o5 -match $hint -and $r4 -ne 0 -and $o4 -notmatch 'cannot be bound')
 & $docker compose -p accout -f "$work\composeout.yaml" down 2>&1 | Out-Null; & $docker compose -p accout2 -f "$work\composeout2.yaml" down 2>&1 | Out-Null
 # A container that mounts the Docker socket reaches the engine's API (Testcontainers' Ryuk, docker-in-docker clients; ADR 0012).
 $curl = 'mirror.gcr.io/curlimages/curl:8.10.1'

@@ -21,9 +21,12 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | chromium (playwright image, JIT, screenshot, /dev/shm) | pass | pass | pass | 46782600538 |
 | testcontainers (Windows JVM over the pipe) | pass with and without Ryuk (ADR 0012) | same | same | 46849379927 |
 | soak (90 min native, 20 min others) | pass | pass | pass | 46782600538 |
+| soak with `--memory 256m --cpus 0.5` (input `soak_limits`) | execs fail from minute 59 (keyring quota), fixed by `keyring = false`; charge flat | pass, charge flat | pass, charge flat | 47218265336, 47218274797 |
 | oom (`--memory`, unlimited allocation; with gvisor-windows ADR 0038 also memory.current, stats, pids, cpu, cpuset, blkio, file cache) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass (memory, cpu caps, cpuset, pids, file cache; cpu-shares measured only) | same | same | main 46782600538, branch 46963857435 |
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |
 | probes (default-driver logs, loopback TCP) | pass | pass | pass | 46794922755 |
+
+The two-writer rows that time out on Windows' own flush cost (`sqlite-delete-two-writers`, `sqlite-wal-two-writers`, `sqlite-delete-autocommit-share`, `sqlite-delete-control-volume`, `sqlite-delete-one-container-volume`) are recorded but not gated (SKIP with the result they would have); a lost committed row or a damaged file still fails them. The gate for the flush cost is `sqlitediag` (an engine commit at most 1.5x a Windows commit).
 
 ## Findings
 
@@ -65,7 +68,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
   - `.bin` symlinks and exec bits work, and Windows sees them as symbolic links.
   - chokidar with native events and with polling sees edits made from Windows within 0.3 to 0.6 s, and node --watch restarts within 0.6-0.7 s.
 
-- **Soak.** 90 minutes native: every HTTP poll answered, 178 work ticks ok, `podman ps` at most 0.2 s, runsc.exe working set 0.3 to 0.5 GB with no climb. In the rewrite modes (20 minutes) private bytes moved between 0.4 and 0.65 GB without a steady climb; a 90-minute rewrite soak is still open.
+- **Soak.** 90 minutes native: every HTTP poll answered, 178 work ticks ok, `podman ps` at most 0.2 s, runsc.exe working set 0.3 to 0.5 GB with no climb. In the rewrite modes (20 minutes) private bytes moved between 0.4 and 0.65 GB without a steady climb; a 90-minute rewrite soak is still open. With limits (`soak_limits=true`): each container's memory.current stayed flat (web 14 to 18 MB, worker 0.1 MB; no growth over 20 or 90 minutes), /libpod_parent read 53 to 81 MB while they ran and 44 to 47 MB after everything was removed (the reading container's own charge), no OOM kill, no throttling at their load. The 90-minute native run found an engine bug instead: from minute 59 every `podman exec` and `podman run` failed with `crun: join keyctl: Disk quota exceeded`. crun takes a session keyring per container start and exec, and the Sentry never frees one, so the 200-key quota runs out after about 200 of them in one engine's life. Fixed by `keyring = false` in the engine's containers.conf; Linux CI's `keyring-no-quota` (280 starts and execs) checks it.
 
 ## Not covered in CI (owner checks)
 

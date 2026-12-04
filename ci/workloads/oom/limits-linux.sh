@@ -15,7 +15,7 @@ chk() { if [ "$2" = 1 ]; then res PASS "$1" "$3"; else res FAIL "$1" "$3"; fi; }
 fl() { awk "BEGIN { exit !($1) }"; }  # float test
 
 cleanup() {
-  for c in wl-oom-a wl-oom-stats wl-cpu wl-warn; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
+  for c in wl-oom-a wl-oom-stats wl-cpu wl-warn wl-key; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
   for v in wl-oom-vol wl-oom-pc; do "$PODMAN" volume rm -f "$v" >/dev/null 2>&1; done
   "$EXE" stop >/dev/null 2>&1
 }
@@ -133,7 +133,18 @@ o=$(get_out --memory 256m --cpus 1 --pids-limit 50 "$ALP" echo hi | grep -v swap
 [ "$o" = hi ] && ok=1 || ok=0
 chk warn-none-enforced $ok "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
 
-# --- report-only: CPU caps. Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
+# --- keyrings: every container start and exec used to take a session keyring the Sentry never frees, and the 201st failed
+# with "join keyctl: Disk quota exceeded"; with keyring = false in the engine's containers.conf none is taken.
+"$PODMAN" rm -f wl-key >/dev/null 2>&1
+"$PODMAN" run -d --name wl-key "$ALP" sleep 600 >/dev/null 2>&1
+bad=0; first=""
+for i in $(seq 250); do o=$("$PODMAN" exec wl-key true 2>&1) || { bad=$((bad + 1)); [ -n "$first" ] || first="exec $i: $o"; }; done
+for i in $(seq 30); do o=$("$PODMAN" run --rm "$ALP" true 2>&1) || { bad=$((bad + 1)); [ -n "$first" ] || first="run $i: $o"; }; done
+"$PODMAN" rm -f wl-key >/dev/null 2>&1
+[ $bad = 0 ] && ok=1 || ok=0
+chk keyring-no-quota $ok "250 podman exec and 30 podman run --rm: $bad failed${first:+; first: $first}"
+
+# --- CPU caps (gated on not exceeding the cap; how close they come is printed). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
 # idle rate measured before the container starts is subtracted.
 tck=$(getconf CLK_TCK); uidn=$(id -u)
 ticks() { # sum of utime+stime (clock ticks) over this uid's processes; vanished ones are skipped
@@ -169,7 +180,10 @@ cpu_run() { # name, procs, cpus ("" for uncapped)
   log=$("$PODMAN" logs wl-cpu 2>&1 | tr '\n' ' ')
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
-  info "$name" "${c:+--cpus $c }with $procs busy processes: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
+  local d="${c:+--cpus $c }with $procs busy processes: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
+  # Gated: a cap is never exceeded (10 % for the sampling). On Linux the Sentry's tick throttle charges whole ticks, so a
+  # capped container gets less than its cap (run 47218246948: 0.40 and 0.33 cores for 0.5); that undershoot is printed only.
+  if [ -n "$c" ]; then fl "$cores <= $want * 1.1" && ok=1 || ok=0; chk "$name" $ok "$d (gate: at most 110 % of want)"; else info "$name" "$d"; fi
 }
 for procs in 1 4; do
   for c in 0.5 1.5; do cpu_run "cpu-cap-$procs-$c" "$procs" "$c"; done
