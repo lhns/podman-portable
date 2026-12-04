@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 2 rated nodes are confirmed by the owner.
+0 of 4 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `ci-workload-agent-workspace`, `release-next`.
+Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `engine-limits-linux-measured`, `ci-soak-with-limits`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -156,9 +156,7 @@ flowchart TB
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
-| Container logs lost on Linux | ⚠ open | `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal. |
-| Binds outside the share fail | ⚠ open | A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible. |
-| Limits measured on Linux | ○ next | The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows. |
+| Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -166,17 +164,14 @@ flowchart TB
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
-| Long run with limits set | ○ next | The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
-**windows-ci**
+**linux-ci**
 
-- `engine-bind-outside-share`: Binds outside the share fail
-- `engine-limits-linux-measured`: Limits measured on Linux
-- `ci-soak-with-limits`: Long run with limits set
+- `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
 
 **owner**
 
@@ -208,13 +203,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-03.
+Generated on 2026-12-04.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 38 done</summary>
+<details><summary><b>Dec 2026</b>: 43 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -255,6 +250,11 @@ Generated on 2026-12-03.
 - `engine-run-stdin-hang`: docker run -i sometimes never ended (✔ fixed). Acceptance step 8's docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine's unix socket forward in runsc lost the client's end of input. Fixed in gvisor-windows (results 3u).
 - `engine-sqlite-rollback-lock`: SQLite rollback journal locks out writers (✔ fixed). With SQLite in its rollback-journal mode, a second writer on a volume or share got database is locked after its 10 s busy timeout. Windows Python on the same disk gets the same errors, so the cause is the host's flush cost, not the engine; a check keeps the engine's commit within 1.5x of Windows Python's.
 - `release-next`: Release v0.6.0 (✔ done · successful). The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM.
+- `ci-soak-with-limits`: Long run with limits set (✔ done · successful). The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak.
+- `engine-bind-outside-share`: Binds outside the share fail (✔ fixed). A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory"; the launcher's podman and docker now add which folder is outside the share and how to share it.
+- `engine-keyring-quota`: Execs failed after about 200 (✔ fixed). After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring.
+- `engine-limits-linux-measured`: Limits measured on Linux (✔ done · mixed). The memory, CPU and process limits are checked on the Linux engine too (ci job limits-linux): memory, pids and cpuset as on Windows; --cpus undershoots its cap; the file cache is the host kernel's.
+- `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
 
 </details>
 
@@ -300,7 +300,7 @@ Generated on 2026-12-03.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 27 nodes (24 done, 1 in progress, 2 next)
+- [engine - engine](roadmap/tracks/engine.md): 29 nodes (28 done, 1 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
-- [ci - ci](roadmap/tracks/ci.md): 21 nodes (18 done, 3 next)
+- [ci - ci](roadmap/tracks/ci.md): 21 nodes (19 done, 2 next)
 <!-- END GENERATED: tracks -->

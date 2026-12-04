@@ -297,7 +297,7 @@
   title: Container logs lost on Linux
   track: engine
   kind: defect
-  state: in-progress
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -305,15 +305,16 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-11-29'
-  end: ''
+  end: '2026-12-04'
   folded: []
   overview: false
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/46277519744
   - https://github.com/lhns/podman-portable/actions/runs/46779341886
   - https://github.com/lhns/podman-portable/actions/runs/46794922755
+  - https://github.com/lhns/podman-portable/actions/runs/47218246948
   plain: '`podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.'
-  notes: 'Cause found by the workloads probe: the image''s /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet, so the node stays open until a Linux check shows it.'
+  notes: 'Cause found by the workloads probe: the image''s /usr/share/containers/containers.conf.d/00-vendor.conf sets log_driver = "journald", and drop-ins override containers.conf, so the Windows engine had journald too. Fix: containers.conf also as /etc/containers/containers.conf.d/99-podman-portable.conf. Verified on Windows (probe detached-container-logs PASS in all modes, run 46794922755); the Linux root is built from the same tree, but Linux CI has no logs probe yet, so the node stays open until a Linux check shows it. Closed by the Linux app check (ci/app-check.sh): logs-default-driver (driver k8s-file, podman logs while running and after exit) and healthcheck (healthy and unhealthy within 60 s) pass in run 47218246948.'
 - id: ci-clean-machine-hang-evidence
   title: Keep evidence of CI hangs
   track: ci
@@ -378,8 +379,9 @@
   - docs/agent-workspace.md
   - https://github.com/lhns/podman-portable/actions/runs/46777886209
   - https://github.com/lhns/podman-portable/actions/runs/46771464990
+  - https://github.com/lhns/podman-portable/actions/runs/47218280681
   plain: lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps.
-  notes: 'docker info -f {{.OSType}} exits 125 on Podman (no such field), so the launcher picks Linux by its fallback. AGENTS_DOCKER=remote-docker falls back in one line without a token; a real session needs a remote-docker account (not verified, and it does not use this engine). Launch time of run-agent --exec true (claude): about 5 s warm, 8 to 10 s when the call auto-starts the engine, in all three modes (results page).'
+  notes: 'docker info -f {{.OSType}} exits 125 on Podman (no such field), so the launcher picks Linux by its fallback. AGENTS_DOCKER=remote-docker falls back in one line without a token; a real session needs a remote-docker account (not verified, and it does not use this engine). Launch time of run-agent --exec true (claude): about 5 s warm, 8 to 10 s when the call auto-starts the engine, in all three modes (results page). Linux leg (.claude not writable, 2026-12-04): agent-workspace''s, not the engine''s. It remaps its agent to the host uid unless docker info shows SecurityOptions name=rootless, a field Podman lacks; on a rootless engine (ours, and stock rootless Podman on the runner, run 47218280681) the host user''s files are root''s in the container and that uid cannot write them. Our engine also reports Host.Security.Rootless false. docs/agent-workspace.md.'
 - id: engine-compose-windows-bind-paths
   title: Compose binds of Windows paths
   track: engine
@@ -447,7 +449,7 @@
   title: Binds outside the share fail
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -455,13 +457,14 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-02'
-  end: ''
+  end: '2026-12-04'
   folded: []
   overview: false
   evidence:
   - docs/agent-workspace.md
-  plain: 'A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory", which does not say that only the share is visible.'
-  notes: By design (gvisor-windows ADR 0018). Done when the error names the share (the launcher could check bind sources of podman and docker calls), or the owner decides the bare error stays.
+  - https://github.com/lhns/podman-portable/actions/runs/47296316897
+  plain: 'A bind mount of a Windows folder outside the share fails with "statfs /mnt/c/...: no such file or directory"; the launcher''s podman and docker now add which folder is outside the share and how to share it.'
+  notes: 'The launcher is not on the API path (runsc relays the pipe) and the engine is stock Podman, so the hint comes after a failed client call: the launcher reads what the engine logged during it (Podman logs each failed request) and maps /mnt/<d>/... back to the Windows path. Reaches podman run, docker run and compose (long and short syntax, which fails the same and creates nothing); not direct API clients, not Linux (the shim execs the client). Acceptance EXTRA bind-outside-share.'
 - id: engine-replace-by-rename-cost
   title: Safe saves while a container reads
   track: engine
@@ -1093,40 +1096,45 @@
   title: Limits measured on Linux
   track: engine
   kind: experiment
-  state: next
-  outcome: unrated
+  state: done
+  outcome: mixed
   evidence:
   - docs/isolation.md
-  verdict_quote: ''
+  - https://github.com/lhns/podman-portable/actions/runs/47218246948
+  - https://github.com/lhns/podman-portable/actions/runs/47296316897
+  verdict_quote: On the Linux engine --memory OOM-kills at the limit (exit 137, OOMKilled true), memory.current and podman stats are right, nothing stays charged, --pids-limit and --cpuset-cpus hold and the warnings print; --cpus is never exceeded but a capped container gets only 60 to 80 % of its cap.
   headline: ''
   depends_on: []
   replaced_by: []
-  lane: windows-ci
+  lane: linux-ci
   start: '2026-12-03'
-  end: ''
+  end: '2026-12-04'
   folded: []
   overview: false
-  plain: The memory, CPU and process limits are checked on the Linux engine too, with the same oom and CPU checks as on Windows.
-  notes: Only Windows is measured so far.
+  plain: 'The memory, CPU and process limits are checked on the Linux engine too (ci job limits-linux): memory, pids and cpuset as on Windows; --cpus undershoots its cap; the file cache is the host kernel''s.'
+  notes: 'ci/workloads/oom/limits-linux.sh, gated in ci.yml job limits-linux. --cpus 0.5: 0.40 cores (1 process), 0.33 (4); --cpus 1.5 with 4: 1.05 (run 47218246948): the Sentry''s tick throttle charges whole ticks (cgroup2fs/cpu_throttle.go), followed up in engine-linux-cpu-cap-undershoot. A 2 GB write and read on a volume left the sandbox''s memory unchanged: on Linux the volume''s data is in the host page cache, so RUNSC_FILE_CACHE_MAX (Windows only) has nothing to bound.'
 - id: ci-soak-with-limits
   title: Long run with limits set
   track: ci
   kind: experiment
-  state: next
-  outcome: unrated
+  state: done
+  outcome: successful
   evidence:
   - docs/workloads.md
-  verdict_quote: ''
+  - https://github.com/lhns/podman-portable/actions/runs/47218265336
+  - https://github.com/lhns/podman-portable/actions/runs/47218274797
+  - https://github.com/lhns/podman-portable/actions/runs/47296322305
+  verdict_quote: With --memory 256m --cpus 0.5 each soak container's memory.current stayed flat over 20 and 90 minutes and nothing stayed charged after removal; the run found that the engine ran out of session keyrings after about 200 container starts and execs.
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
   start: '2026-12-03'
-  end: ''
+  end: '2026-12-04'
   folded: []
   overview: false
   plain: The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak.
-  notes: Not run yet.
+  notes: 'Input soak_limits of workloads.yml. Charge: web 14 to 18 MB, worker 0.1 MB, flat; /libpod_parent 44 to 47 MB after rm (the reading container''s own). runsc.exe working set 0.38 to 0.49 GB native, private 0.8 to 0.9 GB at the end of 20 min rewrite. Defect found: engine-keyring-quota.'
 - id: engine-linux-owners
   title: Owners on Linux engine binds
   track: engine
@@ -1212,3 +1220,44 @@
   overview: false
   plain: 'Acceptance step 8''s docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine''s unix socket forward in runsc lost the client''s end of input. Fixed in gvisor-windows (results 3u).'
   notes: 'Cause and fix belong to gvisor-windows node runsc-unix-forward-eof: on Windows AF_UNIX a receive already waiting when the client shuts down its sending side is sometimes not woken; the forward now polls the socket before each receive. Red: ci 47140467302 attempt 2 (rewrite-fxsave), 47017655080 (native), train-5d 47159947168. Pin 0693162cd; green ci in results 3u.'
+- id: engine-keyring-quota
+  title: Execs failed after about 200
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47218265336
+  - https://github.com/lhns/podman-portable/actions/runs/47296322305
+  - https://github.com/lhns/podman-portable/actions/runs/47296316897
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-04'
+  end: '2026-12-04'
+  folded: []
+  overview: false
+  plain: 'After about 200 container starts and execs in one engine''s life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring.'
+  notes: 'Found by the 90-minute soak with limits (from minute 59). crun joins a new session keyring per create and exec; the Sentry''s KeySet never removes a key (pkg/sentry/kernel/auth/key.go), so its 200-key limit fills. Fix: keyring = false in engine/containers.conf; Linux CI check keyring-no-quota (250 execs and 30 runs). The Sentry''s missing key release is not fixed.'
+- id: engine-linux-cpu-cap-undershoot
+  title: Linux CPU caps undershoot
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47218246948
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - engine-limits-linux-measured
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-04'
+  end: ''
+  folded: []
+  overview: false
+  plain: On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
+  notes: The Sentry's tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks' measured CPU time instead; it is a change in gvisor-windows' Linux path and has no ADR yet.

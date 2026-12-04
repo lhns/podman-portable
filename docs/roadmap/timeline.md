@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-03. Open bars end on that date.
+Generated on 2026-12-04. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -23,10 +23,10 @@ gantt
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
     Postgres fails on the Linux engine :engine_linux_postgres, 2026-11-29, 2026-12-02
-    Container logs lost on Linux :active, engine_linux_container_logs, 2026-11-29, 2026-12-03
+    Container logs lost on Linux :engine_linux_container_logs, 2026-11-29, 2026-12-04
     Compose binds of Windows paths :engine_compose_windows_bind_paths, 2026-12-01, 2026-12-02
     Share writable for non-root users :engine_share_non_root, 2026-12-01, 2026-12-02
-    Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-03
+    Binds outside the share fail :engine_bind_outside_share, 2026-12-02, 2026-12-04
     Safe saves while a container reads :engine_replace_by_rename_cost, 2026-12-02, 2026-12-02
     Images with dangling symlinks fail :engine_harness_image_unpack, 2026-12-02, 2026-12-03
     Programs linked at a low address fail :engine_native_exec_enomem, 2026-12-02, 2026-12-03
@@ -42,15 +42,17 @@ gantt
     Seccomp and capabilities as on Linux :engine_seccomp_and_capabilities, 2026-12-02, 2026-12-02
     No escape out of the shared folder :engine_share_escape, 2026-12-02, 2026-12-02
     ulimits and a full disk :engine_ulimits_and_disk_full, 2026-12-02, 2026-12-02
-    Limits measured on Linux :engine_limits_linux_measured, 2026-12-03, 2026-12-03
+    Limits measured on Linux :engine_limits_linux_measured, 2026-12-03, 2026-12-04
     Owners on Linux engine binds :engine_linux_owners, 2026-12-02, 2026-12-02
     Linux engine recovers from a full store :engine_linux_full_store_recovery, 2026-12-03, 2026-12-03
     Keep disk room for the engine :engine_disk_reserve, 2026-12-03, 2026-12-03
     docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
+    Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
+    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-04
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
-    Release v0.7.0 :release_v070, 2026-12-03, 2026-12-03
+    Release v0.7.0 :release_v070, 2026-12-03, 2026-12-04
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -70,8 +72,8 @@ gantt
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
     Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
-    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-03
-    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-03
-    Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-03
+    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-04
+    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-04
+    Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
 ```
 <!-- END GENERATED: timeline -->
