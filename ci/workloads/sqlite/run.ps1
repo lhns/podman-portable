@@ -12,7 +12,7 @@ if (Pull $img) {
   # Not gated unless rows are lost or the file is damaged (SKIP rows with the result they would have): two writers on host-backed storage time out on Windows' own flush
   # cost, and Windows' own Python fails the same on the same disk (defects-2). The gate for that cost is sqlitediag (an engine
   # commit at most 1.5x a Windows commit).
-  $infoOnly = 'sqlite-delete-two-writers', 'sqlite-wal-two-writers', 'sqlite-delete-autocommit-share', 'sqlite-delete-control-volume', 'sqlite-delete-one-container-volume'
+  $infoOnly = 'sqlite-delete-two-writers', 'sqlite-wal-two-writers', 'sqlite-delete-autocommit-share', 'sqlite-wal-autocommit-share', 'sqlite-delete-control-volume', 'sqlite-delete-one-container-volume'
   # Verdict of one run from the writers' output lines, the exit codes and the check output.
   function Report([string]$cn, [string[]]$rc, [string]$logs, [string]$chk, [double]$secs) {
     $count = if ($chk -match 'COUNT (\d+)') { [int]$Matches[1] } else { -1 }

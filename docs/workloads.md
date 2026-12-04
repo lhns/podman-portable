@@ -26,7 +26,7 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |
 | probes (default-driver logs, loopback TCP) | pass | pass | pass | 46794922755 |
 
-The two-writer rows that time out on Windows' own flush cost (`sqlite-delete-two-writers`, `sqlite-wal-two-writers`, `sqlite-delete-autocommit-share`, `sqlite-delete-control-volume`, `sqlite-delete-one-container-volume`) are recorded but not gated (SKIP with the result they would have); a lost committed row or a damaged file still fails them. The gate for the flush cost is `sqlitediag` (an engine commit at most 1.5x a Windows commit).
+The two-writer rows that time out on Windows' own flush cost (`sqlite-delete-two-writers`, `sqlite-wal-two-writers`, `sqlite-delete-autocommit-share`, `sqlite-wal-autocommit-share`, `sqlite-delete-control-volume`, `sqlite-delete-one-container-volume`) are recorded but not gated (SKIP with the result they would have); a lost committed row or a damaged file still fails them. The gate for the flush cost is `sqlitediag` (an engine commit at most 1.5x a Windows commit).
 
 ## Findings
 
