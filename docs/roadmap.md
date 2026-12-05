@@ -157,7 +157,6 @@ flowchart TB
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
-| Healthcheck scheduler missed a container | ⚠ open | Once in a while a container started with a healthcheck never had its check run, so it stayed starting; the next container in the same test was fine. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -173,7 +172,6 @@ flowchart TB
 **linux-ci**
 
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
-- `engine-healthcheck-missed`: Healthcheck scheduler missed a container
 
 **owner**
 
@@ -211,7 +209,7 @@ Generated on 2026-12-05.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 43 done</summary>
+<details><summary><b>Dec 2026</b>: 44 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -257,6 +255,7 @@ Generated on 2026-12-05.
 - `engine-keyring-quota`: Execs failed after about 200 (✔ fixed). After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring.
 - `engine-limits-linux-measured`: Limits measured on Linux (✔ done · mixed). The memory, CPU and process limits are checked on the Linux engine too (ci job limits-linux): memory, pids and cpuset as on Windows; --cpus undershoots its cap; the file cache is the host kernel's.
 - `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
+- `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s.
 
 </details>
 
@@ -302,7 +301,7 @@ Generated on 2026-12-05.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 30 nodes (28 done, 2 next)
+- [engine - engine](roadmap/tracks/engine.md): 30 nodes (29 done, 1 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 21 nodes (19 done, 2 next)
 <!-- END GENERATED: tracks -->

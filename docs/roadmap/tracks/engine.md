@@ -38,7 +38,7 @@ flowchart TB
     engine_run_stdin_hang>"✔ docker run -i<br/>sometimes never ended"]
     engine_keyring_quota>"✔ Execs failed after<br/>about 200"]
     engine_linux_cpu_cap_undershoot>"⚠ Linux CPU caps<br/>undershoot"]
-    engine_healthcheck_missed>"⚠ Healthcheck<br/>scheduler missed a<br/>container"]
+    engine_healthcheck_missed>"✔ Healthcheck<br/>scheduler missed a<br/>container"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -84,10 +84,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota succ
+    class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_healthcheck_missed succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve unrated
     class engine_limits_linux_measured mixed
-    class engine_linux_cpu_cap_undershoot,engine_healthcheck_missed finding
+    class engine_linux_cpu_cap_undershoot finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -125,7 +125,7 @@ flowchart TB
 | `engine-run-stdin-hang` | docker run -i sometimes never ended | defect | windows-ci | done | unrated | 2026-12-03 | 2026-12-03 |  |  |  |  | https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3u-unix-forward-eof.md; https://github.com/lhns/podman-portable/actions/runs/47140467302 |
 | `engine-keyring-quota` | Execs failed after about 200 | defect | windows-ci | done | unrated | 2026-12-04 | 2026-12-04 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47296322305; https://github.com/lhns/podman-portable/actions/runs/47296316897 |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot | defect | linux-ci | next | unrated | 2026-12-04 |  | engine-limits-linux-measured |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218246948 |
-| `engine-healthcheck-missed` | Healthcheck scheduler missed a container | defect | linux-ci | next | unrated | 2026-12-05 |  | engine-healthcheck-scheduler |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47475508103 |
+| `engine-healthcheck-missed` | Healthcheck scheduler missed a container | defect | linux-ci | done | unrated | 2026-12-05 | 2026-12-05 | engine-healthcheck-scheduler |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47475508103; https://github.com/lhns/podman-portable/actions/runs/47515385863; https://github.com/lhns/podman-portable/actions/runs/47519757862; https://github.com/lhns/podman-portable/actions/runs/47519760658; docs/adr/0017-healthcheck-reconcile.md |
 
 ### Details per node
 
@@ -160,7 +160,7 @@ flowchart TB
 | `engine-run-stdin-hang` | docker run -i sometimes never ended |  |  | Acceptance step 8's docker run -i --rm alpine cat, with input from a file, printed it and then sometimes never ended (about 3 of 16 legs, all modes): the engine's unix socket forward in runsc lost the client's end of input. Fixed in gvisor-windows (results 3u). | Cause and fix belong to gvisor-windows node runsc-unix-forward-eof: on Windows AF_UNIX a receive already waiting when the client shuts down its sending side is sometimes not woken; the forward now polls the socket before each receive. Red: ci 47140467302 attempt 2 (rewrite-fxsave), 47017655080 (native), train-5d 47159947168. Pin 0693162cd; green ci in results 3u. |  |  |  |  |
 | `engine-keyring-quota` | Execs failed after about 200 |  |  | After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring. | Found by the 90-minute soak with limits (from minute 59). crun joins a new session keyring per create and exec; the Sentry's KeySet never removes a key (pkg/sentry/kernel/auth/key.go), so its 200-key limit fills. Fix: keyring = false in engine/containers.conf; Linux CI check keyring-no-quota (250 execs and 30 runs). The Sentry's missing key release is not fixed. |  |  |  |  |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot |  |  | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. | The Sentry's tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks' measured CPU time instead; it is a change in gvisor-windows' Linux path and has no ADR yet. |  |  |  |  |
-| `engine-healthcheck-missed` | Healthcheck scheduler missed a container |  |  | Once in a while a container started with a healthcheck never had its check run, so it stayed starting; the next container in the same test was fine. | Seen once (ci run 47475508103, linux ubuntu-24.04): hcbad stayed starting for 60 s while hc, started 5 s earlier, was probed. Under investigation on branch healthcheck-sched: the loop logs its steps to the engine log, and app-check (Linux and Windows) starts 16 health-checked containers at once, restarts one, and starts 4 right after an engine start. |  |  |  |  |
+| `engine-healthcheck-missed` | Healthcheck scheduler missed a container |  |  | A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s. | Fails first: run 47515385863, where 4 to 14 of 16 containers started at once stayed starting on every Linux and Windows leg. The loop log showed the podman events reader alive but never delivering their starts, each while other containers' probes ran. With the fix (run 47519757862), podman events --stream=false found each missed start in the event file, and the reader logged no errors: the events were written and the file follower did not deliver them; the mechanism inside Podman is not pinned down. Fix (ADR 0017): a reconcile with podman ps every 5 s starts the scheduler of each running container that shows a health status and has none. Gates green: ci 47519757862 (all legs), workloads compose 47519760658. |  |  |  |  |
 
 ### Folded items per node
 
