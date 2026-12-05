@@ -24,7 +24,10 @@ pgdiag() { # why postgres did not start: log config, then the same command in th
   "$PODMAN" run --rm --name pgdiag -e POSTGRES_PASSWORD=pw "$PG" 2>&1 | head -60 | tee -a "$pgdiagf" &
   sleep 45; "$PODMAN" rm -f pgdiag >/dev/null 2>&1; wait
 }
-cleanup() { "$PODMAN" rm -f pg web pgdiag lg hc hcbad >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
+HCN=${HC_BURST:-16}
+hcburst=$(for i in $(seq 1 "$HCN"); do printf 'hcb%s ' "$i"; done; echo hcr1 hcr2 hcr3 hcr4)
+# shellcheck disable=SC2086
+cleanup() { "$PODMAN" rm -f pg web pgdiag lg hc hcbad $hcburst >/dev/null 2>&1; "$PODMAN" volume rm -f pgvol >/dev/null 2>&1; }
 trap cleanup EXIT
 cleanup
 
@@ -189,6 +192,56 @@ health_wait hc healthy 60 || fail "healthcheck: --health-cmd true not healthy in
 health_wait hcbad unhealthy 60 || fail "healthcheck: --health-cmd false not unhealthy in 60 s; last status [$hlast]"
 "$PODMAN" rm -f hc hcbad >/dev/null 2>&1
 end healthcheck
+
+# Every started container with a healthcheck gets its scheduler (engine-healthcheck-missed: run 47475508103 left one
+# "starting" for 60 s): many started at once, one stopped and started again, and some started right after an engine start.
+hc_start() { # names...: starts them in parallel, odd numbers with --health-cmd false, even with true
+  local n c bad; bad=$(mktemp)
+  for n in "$@"; do
+    c=false; [ $(( ${n##*[a-z]} % 2 )) = 0 ] && c=true
+    ( "$PODMAN" run -d --name "$n" --health-cmd $c --health-interval 2s --health-retries 1 "$IMG" sleep 600 >/dev/null 2>&1 || echo "$n" >> "$bad" ) &
+  done
+  wait
+  [ -s "$bad" ] && fail "healthcheck-burst: run $(tr '\n' ' ' < "$bad")"
+  rm -f "$bad"
+}
+hc_settle() { # seconds, names...: each must reach healthy (true) or unhealthy (false)
+  local secs=$1 d=$(( $(date +%s) + $1 )) n want st left; shift
+  left="$*"
+  while [ -n "$left" ] && [ "$(date +%s)" -lt "$d" ]; do
+    sleep 2; set -- $left; left=""
+    for n in "$@"; do
+      want=unhealthy; [ $(( ${n##*[a-z]} % 2 )) = 0 ] && want=healthy
+      st=$("$PODMAN" inspect -f '{{.State.Health.Status}}' "$n" 2>&1)
+      [ "$st" = "$want" ] || left="$left $n"
+    done
+  done
+  for n in $left; do
+    fail "healthcheck-burst: $n ($("$PODMAN" inspect -f '{{.ID}} health={{.State.Health.Status}} running={{.State.Running}} log={{len .State.Health.Log}}' "$n" 2>&1)) not $( [ $(( ${n##*[a-z]} % 2 )) = 0 ] && echo healthy || echo unhealthy) in $secs s"
+  done
+}
+begin healthcheck-burst
+# shellcheck disable=SC2086
+hc_start ${hcburst% hcr1*}
+hc_settle 90 ${hcburst% hcr1*}
+end healthcheck-burst-settled
+# Stop and start again: probes go on (the old scheduler may still sleep when the new start arrives).
+sig() { "$PODMAN" inspect -f '{{range .State.Health.Log}}{{.Start}};{{end}}' hcb1 2>&1; }
+"$PODMAN" stop -t 0 hcb1 >/dev/null 2>&1; s0=$(sig); "$PODMAN" start hcb1 >/dev/null 2>&1 || fail "healthcheck-burst: start hcb1 again"
+d=$(( $(date +%s) + 60 )); while [ "$(date +%s)" -lt "$d" ]; do s1=$(sig); [ -n "$s1" ] && [ "$s1" != "$s0" ] && break; sleep 2; done
+[ -n "$s1" ] && [ "$s1" != "$s0" ] || fail "healthcheck-burst: no probe of hcb1 in 60 s after it was started again; health log [$s1]"
+# shellcheck disable=SC2086
+"$PODMAN" rm -f -t 0 ${hcburst% hcr1*} >/dev/null 2>&1
+end healthcheck-burst-restart
+# Right after an engine start: the loop's first `podman ps` and its events reader race these starts.
+if [ -n "${ENGINE_CTL:-}" ]; then
+  "$ENGINE_CTL" restart >/dev/null 2>&1 || fail "healthcheck-burst: engine restart"
+  up=0; for _ in $(seq 120); do "$PODMAN" info >/dev/null 2>&1 && { up=1; break; }; sleep 1; done
+  [ $up = 1 ] || fail "healthcheck-burst: the engine does not answer in 120 s after its restart"
+  hc_start hcr1 hcr2 hcr3 hcr4
+  hc_settle 90 hcr1 hcr2 hcr3 hcr4
+fi
+end healthcheck-burst
 
 [ "$failed" = 0 ] && echo "APP PASS"
 exit "$failed"

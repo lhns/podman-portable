@@ -25,7 +25,10 @@ function Pg-Diag { # why postgres did not start: log config, then the same comma
     Remove-Job $j -Force
   }
 }
-function Cleanup { & $Podman rm -f pg web pgdiag *> $null; & $Podman volume rm -f pgvol *> $null }
+$IMG = 'mirror.gcr.io/library/alpine:3.20'
+$HcBurst = @(1..16 | ForEach-Object { "hcb$_" })
+$HcRestart = @(1..4 | ForEach-Object { "hcr$_" })
+function Cleanup { & $Podman rm -f pg web pgdiag hc hcbad @HcBurst @HcRestart *> $null; & $Podman volume rm -f pgvol *> $null }
 function Wait-Ready($c, $sec) { # pg_isready over TCP (the init server of the image listens on its socket only)
   $d = (Get-Date).AddSeconds($sec)
   while ((Get-Date) -lt $d) {
@@ -181,6 +184,72 @@ try {
   & $Podman restart web | Out-Null
   if ($LASTEXITCODE -ne 0) { Fail 'nginx: restart' }
   if (Wait-Http 60) { Stop-Phase nginx-restart-200 } else { Fail 'nginx: no 200 in 60 s after restart'; Diag web }
+
+  # --- healthchecks, run by the engine's own loop (engine/healthcheck-loop.sh, ADR 0011); twin of the Linux part
+  function Health($c) { (& $Podman inspect -f '{{.State.Health.Status}}' $c 2>&1 | Out-String).Trim() }
+  function Health-Wait($c, $want, $sec) {
+    $d = (Get-Date).AddSeconds($sec)
+    while ((Get-Date) -lt $d) { $script:hlast = Health $c; if ($script:hlast -eq $want) { return $true }; Start-Sleep 2 }
+    $false
+  }
+  Start-Phase healthcheck
+  & $Podman run -d --name hc --health-cmd true --health-interval 2s $IMG sleep 120 | Out-Null
+  if ($LASTEXITCODE -ne 0) { Fail 'healthcheck: run hc' }
+  if (-not (Health-Wait hc healthy 60)) { Fail "healthcheck: --health-cmd true not healthy in 60 s; last status [$script:hlast]" }
+  & $Podman run -d --name hcbad --health-cmd false --health-interval 2s --health-retries 2 $IMG sleep 120 | Out-Null
+  if ($LASTEXITCODE -ne 0) { Fail 'healthcheck: run hcbad' }
+  if (-not (Health-Wait hcbad unhealthy 60)) { Fail "healthcheck: --health-cmd false not unhealthy in 60 s; last status [$script:hlast]" }
+  & $Podman rm -f hc hcbad *> $null
+  Stop-Phase healthcheck
+
+  # Every started container with a healthcheck gets its scheduler (engine-healthcheck-missed: run 47475508103 left one
+  # "starting" for 60 s): many started at once, one stopped and started again, and some started right after an engine start.
+  function Want($n) { if ([int]($n -replace '^\D+') % 2 -eq 0) { 'healthy' } else { 'unhealthy' } }
+  function Hc-Start([string[]]$names) { # in parallel, odd numbers with --health-cmd false, even with true
+    $ps = foreach ($n in $names) {
+      $c = if ((Want $n) -eq 'healthy') { 'true' } else { 'false' }
+      Start-Process -FilePath $Podman -NoNewWindow -PassThru -RedirectStandardOutput "$env:TEMP\$n.out" -RedirectStandardError "$env:TEMP\$n.err" `
+        -ArgumentList @('run', '-d', '--name', $n, '--health-cmd', $c, '--health-interval', '2s', '--health-retries', '1', $IMG, 'sleep', '600')
+    }
+    $ps | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
+    foreach ($n in $names) {
+      & $Podman container exists $n *> $null
+      if ($LASTEXITCODE -ne 0) { Fail "healthcheck-burst: run ${n}: $("$(Get-Content "$env:TEMP\$n.err" -Raw -ErrorAction SilentlyContinue)".Trim())" }
+    }
+  }
+  function Hc-Settle($sec, [string[]]$names) { # each must reach healthy (true) or unhealthy (false)
+    $d = (Get-Date).AddSeconds($sec); $left = $names
+    while ($left.Count -gt 0 -and (Get-Date) -lt $d) {
+      Start-Sleep 2
+      $left = @($left | Where-Object { (Health $_) -ne (Want $_) })
+    }
+    foreach ($n in $left) {
+      Fail "healthcheck-burst: $n ($((& $Podman inspect -f '{{.ID}} health={{.State.Health.Status}} running={{.State.Running}} log={{len .State.Health.Log}}' $n 2>&1 | Out-String).Trim())) not $(Want $n) in $sec s"
+    }
+  }
+  Start-Phase healthcheck-burst
+  Hc-Start $HcBurst
+  Hc-Settle 90 $HcBurst
+  Stop-Phase healthcheck-burst-settled
+  # Stop and start again: probes go on (the old scheduler may still sleep when the new start arrives).
+  function Sig { (& $Podman inspect -f '{{range .State.Health.Log}}{{.Start}};{{end}}' hcb1 2>&1 | Out-String).Trim() }
+  & $Podman stop -t 0 hcb1 *> $null; $s0 = Sig; & $Podman start hcb1 *> $null
+  if ($LASTEXITCODE -ne 0) { Fail 'healthcheck-burst: start hcb1 again' }
+  $d = (Get-Date).AddSeconds(60)
+  do { $s1 = Sig; $probed = ($s1 -and $s1 -ne $s0); if (-not $probed) { Start-Sleep 2 } } while (-not $probed -and (Get-Date) -lt $d)
+  if (-not $probed) { Fail "healthcheck-burst: no probe of hcb1 in 60 s after it was started again; health log [$s1]" }
+  & $Podman rm -f -t 0 @HcBurst *> $null
+  Stop-Phase healthcheck-burst-restart
+  # Right after an engine start: the loop's first `podman ps` and its events reader race these starts.
+  if ($EngineCtl) {
+    & $EngineCtl restart *> $null
+    $d = (Get-Date).AddSeconds(120)
+    do { & $Podman info *> $null; $up = ($LASTEXITCODE -eq 0); if (-not $up) { Start-Sleep 1 } } while (-not $up -and (Get-Date) -lt $d)
+    if (-not $up) { Fail 'healthcheck-burst: the engine does not answer in 120 s after its restart' }
+    Hc-Start $HcRestart
+    Hc-Settle 90 $HcRestart
+  }
+  Stop-Phase healthcheck-burst
 } catch { Fail "script error: $_" } finally { Cleanup }
 if (-not $script:failed) { 'APP PASS' }
 exit ([int]$script:failed)

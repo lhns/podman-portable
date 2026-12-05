@@ -1261,3 +1261,23 @@
   overview: false
   plain: On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
   notes: The Sentry's tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks' measured CPU time instead; it is a change in gvisor-windows' Linux path and has no ADR yet.
+- id: engine-healthcheck-missed
+  title: Healthcheck scheduler missed a container
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47475508103
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - engine-healthcheck-scheduler
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-05'
+  end: ''
+  folded: []
+  overview: false
+  plain: Once in a while a container started with a healthcheck never had its check run, so it stayed starting; the next container in the same test was fine.
+  notes: 'Seen once (ci run 47475508103, linux ubuntu-24.04): hcbad stayed starting for 60 s while hc, started 5 s earlier, was probed. Under investigation on branch healthcheck-sched: the loop logs its steps to the engine log, and app-check (Linux and Windows) starts 16 health-checked containers at once, restarts one, and starts 4 right after an engine start.'

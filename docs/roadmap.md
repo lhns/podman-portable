@@ -157,6 +157,7 @@ flowchart TB
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
+| Healthcheck scheduler missed a container | ⚠ open | Once in a while a container started with a healthcheck never had its check run, so it stayed starting; the next container in the same test was fine. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.7.0 | ○ next | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -172,6 +173,7 @@ flowchart TB
 **linux-ci**
 
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
+- `engine-healthcheck-missed`: Healthcheck scheduler missed a container
 
 **owner**
 
@@ -203,7 +205,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-04.
+Generated on 2026-12-05.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -300,7 +302,7 @@ Generated on 2026-12-04.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 29 nodes (28 done, 1 next)
+- [engine - engine](roadmap/tracks/engine.md): 30 nodes (28 done, 2 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (2 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 21 nodes (19 done, 2 next)
 <!-- END GENERATED: tracks -->
