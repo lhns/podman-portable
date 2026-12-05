@@ -65,10 +65,12 @@ reconcile() {
     # $dir/.reconcile-off pauses it: the idle-cost measurement (workload hcidle) compares on and off.
     if [[ ! -e $dir/.reconcile-off ]]; then
       seen=()
-      for p in /proc/[0-9]*/cmdline; do
-        id= prev=
-        { IFS= read -r -d '' a && [[ $a == *conmon ]] &&
-            while IFS= read -r -d '' a; do [[ $prev == -c ]] && { id=$a; break; }; prev=$a; done; } 2>/dev/null < "$p"
+      for p in /proc/[0-9]*; do
+        id= prev= a=
+        # comm first, so only conmon's cmdline is read: a cmdline read copies from the process's memory, and a container's
+        # process should not pay for the scan (suspected in oom cpu-cap-4-0.5 at 0.55 to 0.56 cores).
+        read -r a 2>/dev/null < "$p/comm"; [[ $a == conmon ]] || continue
+        { while IFS= read -r -d '' a; do [[ $prev == -c ]] && { id=$a; break; }; prev=$a; done; } 2>/dev/null < "$p/cmdline"
         [[ -n $id && -z ${seen[$id]} ]] || continue
         seen[$id]=1
         [[ -e $dir/.none-$id ]] && continue  # inspected before: no healthcheck
