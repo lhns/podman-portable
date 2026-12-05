@@ -1077,21 +1077,23 @@
   title: Release v0.7.0
   track: release
   kind: feature
-  state: next
-  outcome: unrated
+  state: done
+  outcome: successful
   evidence:
   - README.md
-  verdict_quote: ''
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zb-v070-release-verdict.md
+  - https://github.com/lhns/podman-portable/releases/tag/v0.7.0
+  verdict_quote: every CI gate is green in all three modes and on Linux, the speed check has 0 FAIL, the 60-minute stress run has no hang, and the dev VM app check and durable-write check pass with the release candidate exe
   headline: ''
   depends_on: []
   replaced_by: []
   lane: owner
   start: '2026-12-03'
-  end: ''
+  end: '2026-12-05'
   folded: []
   overview: false
   plain: The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check.
-  notes: 'Plan of 2026-12-03. Known in v0.7.0: on the Linux engine a full store stops the engine and it does not recover after space is freed (engine-linux-full-store-recovery; isolation probe rows fill.store.*, fill.share.recover shown as known, run 47140474554). Fixed on branch space-reserve (2026-12-03): engine-linux-full-store-recovery (park-handles=off on the Linux share, gvisor-windows ADR 0045) and a 256 MiB disk reserve for the engine (engine-disk-reserve, ADR 0044); the full-store rows are gated again. Release-notes line: Stores from v0.5/v0.6: the first start checks the store once and removes images that an older version left damaged (pull them again; ADR 0016).'
+  notes: 'Plan of 2026-12-03. Known in v0.7.0: on the Linux engine a full store stops the engine and it does not recover after space is freed (engine-linux-full-store-recovery; isolation probe rows fill.store.*, fill.share.recover shown as known, run 47140474554). Fixed on branch space-reserve (2026-12-03): engine-linux-full-store-recovery (park-handles=off on the Linux share, gvisor-windows ADR 0045) and a 256 MiB disk reserve for the engine (engine-disk-reserve, ADR 0044); the full-store rows are gated again. Release-notes line: Stores from v0.5/v0.6: the first start checks the store once and removes images that an older version left damaged (pull them again; ADR 0016). 2026-12-05: released as v0.7.0 (pre-release, release run 47554642996) from main 49853a7, gvisor-windows a85a9d5d9; also carries the keyring fix and the healthcheck reconcile (ADR 0017).'
 - id: engine-limits-linux-measured
   title: Limits measured on Linux
   track: engine

@@ -11,7 +11,7 @@ Scope: release assets and how they are cut.
 flowchart TB
     release_asset_names{{"✔ Release files<br/>without versions"}}
     release_next["✔ Release v0.6.0"]
-    release_v070["○ Release v0.7.0"]
+    release_v070["✔ Release v0.7.0"]
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -27,8 +27,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class release_asset_names decided
-    class release_next succ
-    class release_v070 next
+    class release_next,release_v070 succ
 ```
 <!-- END GENERATED: track-release -->
 
@@ -39,7 +38,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions | owner-decision | owner | done | n/a | 2026-11-28 | 2026-11-28 |  |  |  |  | docs/adr/0006-release-asset-names.md |
 | `release-next` | Release v0.6.0 | feature | owner | done | successful | 2026-12-02 | 2026-12-03 |  |  |  | v0.6.0 | README.md; https://github.com/lhns/podman-portable/releases/tag/v0.6.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3o-release-verdict.md |
-| `release-v070` | Release v0.7.0 | feature | owner | next | unrated | 2026-12-03 |  |  |  |  |  | README.md |
+| `release-v070` | Release v0.7.0 | feature | owner | done | successful | 2026-12-03 | 2026-12-05 |  |  |  |  | README.md; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zb-v070-release-verdict.md; https://github.com/lhns/podman-portable/releases/tag/v0.7.0 |
 
 ### Details per node
 
@@ -47,7 +46,7 @@ flowchart TB
 |---|---|---|---|---|---|---|---|---|---|
 | `release-asset-names` | Release files without versions |  |  | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |  |  |  |  |  |
 | `release-next` | Release v0.6.0 | every gated speed row passes in every mode (0 FAIL) | v0.6.0 | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). Released 2026-12-03 as pre-release v0.6.0 from main 65d0660 (gvisor-windows 4fc00e2f4), release run 47024110520. |  |  |  |  |
-| `release-v070` | Release v0.7.0 |  |  | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. | Plan of 2026-12-03. Known in v0.7.0: on the Linux engine a full store stops the engine and it does not recover after space is freed (engine-linux-full-store-recovery; isolation probe rows fill.store.*, fill.share.recover shown as known, run 47140474554). Fixed on branch space-reserve (2026-12-03): engine-linux-full-store-recovery (park-handles=off on the Linux share, gvisor-windows ADR 0045) and a 256 MiB disk reserve for the engine (engine-disk-reserve, ADR 0044); the full-store rows are gated again. Release-notes line: Stores from v0.5/v0.6: the first start checks the store once and removes images that an older version left damaged (pull them again; ADR 0016). |  |  |  |  |
+| `release-v070` | Release v0.7.0 | every CI gate is green in all three modes and on Linux, the speed check has 0 FAIL, the 60-minute stress run has no hang, and the dev VM app check and durable-write check pass with the release candidate exe |  | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. | Plan of 2026-12-03. Known in v0.7.0: on the Linux engine a full store stops the engine and it does not recover after space is freed (engine-linux-full-store-recovery; isolation probe rows fill.store.*, fill.share.recover shown as known, run 47140474554). Fixed on branch space-reserve (2026-12-03): engine-linux-full-store-recovery (park-handles=off on the Linux share, gvisor-windows ADR 0045) and a 256 MiB disk reserve for the engine (engine-disk-reserve, ADR 0044); the full-store rows are gated again. Release-notes line: Stores from v0.5/v0.6: the first start checks the store once and removes images that an older version left damaged (pull them again; ADR 0016). 2026-12-05: released as v0.7.0 (pre-release, release run 47554642996) from main 49853a7, gvisor-windows a85a9d5d9; also carries the keyring fix and the healthcheck reconcile (ADR 0017). |  |  |  |  |
 
 ### Folded items per node
 
