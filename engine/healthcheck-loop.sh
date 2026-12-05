@@ -9,6 +9,11 @@
 dir=/run/podman-healthcheck
 mkdir -p "$dir"
 log() { echo "healthcheck-loop $(date +%T.%3N) $*" >&2; }
+# Waits without starting a process: an exec every few seconds kept the Sentry from going idle, so it never released the
+# file cache (workload oom, file-cache-returned, rewrite modes). A read with a timeout on a FIFO that nobody writes is a
+# builtin; the FIFO is opened read-write by this shell, so it never sees EOF.
+rm -f "$dir/.tick"; mkfifo "$dir/.tick" 2>/dev/null && exec {tick}<>"$dir/.tick"
+nap() { if [[ -n ${tick:-} ]]; then read -r -t "$1" -u "$tick" _; else sleep "$1"; fi; }
 
 # Go durations as podman inspect prints them (1m30s, 500ms, 2s) to whole seconds, at least 1.
 secs() {
@@ -36,7 +41,8 @@ schedule() { # id, source (event, reconcile)
   iv=$(secs "$iv")
   (
     n=0 last=
-    while sleep "$iv"; do
+    while :; do
+      nap "$iv"
       st=$(podman inspect --format '{{.State.Running}}' "$id" 2>&1); rc=$?
       # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
       if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
@@ -51,7 +57,7 @@ schedule() { # id, source (event, reconcile)
 
 # Reconcile: every running container needs a scheduler, or a mark that it has no healthcheck. Running containers are found
 # in /proc (each has a conmon "... -c <id> ..."), with shell builtins only: a podman ps every 5 s cost the idle engine
-# 1.5 to 5 % of a core (workload hcidle). Podman is called once per container, by schedule().
+# 1.5 to 5 % of a core (workload hcidle). Podman is called once per container, by schedule(); the idle loop starts no process.
 reconcile() {
   local p a prev id
   local -A seen
@@ -77,7 +83,7 @@ reconcile() {
       done
       for p in "$dir"/.none-*; do [[ -e $p && -z ${seen[${p##*/.none-}]} ]] && rm -f "$p"; done
     fi
-    sleep 5
+    nap 5
   done
 }
 reconcile &
