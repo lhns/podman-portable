@@ -3,7 +3,7 @@
 # systemd, never runs them, so a healthcheck stayed "starting" forever and `compose up --wait` / depends_on: service_healthy hung.
 # One scheduler per running container with a healthcheck: every interval it calls `podman healthcheck run`, which owns
 # start-period, retries, status and on-failure actions, as the systemd timer would.
-# Two ways to find containers: the `podman events` stream (fast) and a reconcile with `podman ps` every 5 s, because the
+# Two ways to find containers: the `podman events` stream (fast) and a reconcile over the running containers every 5 s, because the
 # stream drops start events while other podman processes write to the event file (ADR 0017).
 # Log lines "healthcheck-loop ..." go to stderr, i.e. the engine log.
 dir=/run/podman-healthcheck
@@ -27,7 +27,8 @@ schedule() { # id, source (event, reconcile)
   mkdir "$dir/$id" 2>/dev/null || return 0
   iv=$(podman inspect --format '{{if .Config.Healthcheck}}{{if .Config.Healthcheck.Test}}{{.Config.Healthcheck.Interval}}{{end}}{{end}}' "$id" 2>"$dir/$id/err"); rc=$?
   if [[ $rc != 0 || -z $iv || $iv == 0s || $iv == 0 ]]; then
-    # A failed inspect is retried by the next reconcile if the container still runs with a healthcheck.
+    # No healthcheck: marked, so the reconcile asks once. A failed inspect is retried by the next reconcile.
+    [[ $rc == 0 ]] && : > "$dir/.none-$id"
     [[ $rc != 0 && $src == reconcile ]] && log "$src ${id:0:12}: inspect rc=$rc $(head -c 300 "$dir/$id/err" | tr '\n' ' ')"
     rm -rf "$dir/$id"; return 0
   fi
@@ -48,25 +49,34 @@ schedule() { # id, source (event, reconcile)
   echo "$!" 2>/dev/null > "$dir/$id/pid"
 }
 
-# Reconcile: every running container with a healthcheck (podman ps shows its health status) needs a live scheduler.
+# Reconcile: every running container needs a scheduler, or a mark that it has no healthcheck. Running containers are found
+# in /proc (each has a conmon "... -c <id> ..."), with shell builtins only: a podman ps every 5 s cost the idle engine
+# 1.5 to 5 % of a core (workload hcidle). Podman is called once per container, by schedule().
 reconcile() {
-  local id st p
+  local p a prev id
+  local -A seen
   while true; do
     # $dir/.reconcile-off pauses it: the idle-cost measurement (workload hcidle) compares on and off.
-    if [[ -e $dir/.reconcile-off ]]; then sleep 5; continue; fi
-    # Read from a file, not a pipeline: the schedulers stay children of this long-lived shell, which reaps them.
-    # (No process substitution: the Windows engine has no /dev/fd.)
-    podman ps --no-trunc --format '{{.ID}} {{.Status}}' > "$dir/.ps" 2>/dev/null
-    while read -r id st; do
-      [[ $st =~ \((starting|healthy|unhealthy)\)$ ]] || continue
-      if [[ -d $dir/$id ]]; then
-        p=$(cat "$dir/$id/pid" 2>/dev/null)
-        [[ -z $p ]] && continue  # being scheduled
-        kill -0 "$p" 2>/dev/null && continue
-        log "reconcile ${id:0:12}: scheduler $p is gone"; rm -rf "$dir/$id"
-      fi
-      schedule "$id" reconcile
-    done < "$dir/.ps"
+    if [[ ! -e $dir/.reconcile-off ]]; then
+      seen=()
+      for p in /proc/[0-9]*/cmdline; do
+        id= prev=
+        { IFS= read -r -d '' a && [[ $a == *conmon ]] &&
+            while IFS= read -r -d '' a; do [[ $prev == -c ]] && { id=$a; break; }; prev=$a; done; } 2>/dev/null < "$p"
+        [[ -n $id && -z ${seen[$id]} ]] || continue
+        seen[$id]=1
+        [[ -e $dir/.none-$id ]] && continue  # inspected before: no healthcheck
+        if [[ -d $dir/$id ]]; then
+          a=
+          [[ -e $dir/$id/pid ]] && read -r a < "$dir/$id/pid"
+          [[ -z $a ]] && continue  # being scheduled
+          kill -0 "$a" 2>/dev/null && continue
+          log "reconcile ${id:0:12}: scheduler $a is gone"; rm -rf "$dir/$id"
+        fi
+        schedule "$id" reconcile
+      done
+      for p in "$dir"/.none-*; do [[ -e $p && -z ${seen[${p##*/.none-}]} ]] && rm -f "$p"; done
+    fi
     sleep 5
   done
 }
