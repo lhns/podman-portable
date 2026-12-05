@@ -132,6 +132,8 @@ CONTAINER_HOST=unix://$sock PODMAN_BIN="$bin/podman" ENGINE_CTL="$CTL" RESULTS_D
 step "app check: Java, postgres (restart, engine restart, SELECT 1 on the port), nginx"
 PODMAN="$bin/podman" ENGINE_CTL="$CTL" JAVA_DIR=/opt/ci/apps bash /opt/ci/app-check.sh 2>&1 | tee "$OUT/app.txt"
 [ "${PIPESTATUS[0]}" = 0 ] || bad "app check"
+# What the healthcheck loop had to repair (ADR 0017): reconcile catches and the events reader's errors.
+grep -h "healthcheck-loop .*\(reconcile\|events:\|scheduler .* is gone\)" "$HOME/.local/share/podman-portable/instances/default/logs/"*.err 2>/dev/null | cut -c1-250 | tail -60 | sed 's/^/linux-test: /'
 "$EXE" logs -n 40 > "$OUT/engine-logs.txt" 2>&1
 "$EXE" stop || bad "final stop"
 step "uninstall after stop removes the unpacked files, keeps the data"

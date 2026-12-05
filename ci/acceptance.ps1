@@ -103,6 +103,9 @@ $rc = $LASTEXITCODE
 # App check (Java, postgres, nginx): its output goes to results\app.txt; the workflow requires its APP PASS line.
 $app = & "$PSScriptRoot\app-check.ps1" -Podman $podman -EngineCtl $ctl 2>&1 | Tee-Object -FilePath "$results\app.txt"
 $app
+# What the healthcheck loop had to repair (ADR 0017): reconcile catches and the events reader's errors.
+Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -ErrorAction SilentlyContinue |
+  Select-String -Pattern 'healthcheck-loop .*(reconcile|events:|scheduler .* is gone)' | Select-Object -Last 60 | ForEach-Object { "$($_.Line)".Substring(0, [Math]::Min(250, "$($_.Line)".Length)) }
 # A client call starts a stopped engine by itself; it must come up with the share of the last start.
 & $Exe stop
 $o = & $docker run --rm -v "${cb}:/m" $pre cat /m/x.txt 2>&1 | Out-String; $o

@@ -57,7 +57,9 @@ schedule() { # id, source (event, reconcile)
 reconcile() {
   local id st p
   while true; do
-    # Not a pipeline: the schedulers stay children of this long-lived shell, which reaps them.
+    # Read from a file, not a pipeline: the schedulers stay children of this long-lived shell, which reaps them.
+    # (No process substitution: the Windows engine has no /dev/fd.)
+    podman ps --no-trunc --format '{{.ID}} {{.Status}}' > "$dir/.ps" 2>/dev/null
     while read -r id st; do
       [[ $st =~ \((starting|healthy|unhealthy)\)$ ]] || continue
       if [[ -d $dir/$id ]]; then
@@ -67,7 +69,7 @@ reconcile() {
         log "reconcile ${id:0:12}: scheduler $p is gone"; rm -rf "$dir/$id"
       fi
       schedule "$id" reconcile
-    done < <(podman ps --no-trunc --format '{{.ID}} {{.Status}}' 2>/dev/null)
+    done < "$dir/.ps"
     sleep 5
   done
 }
@@ -75,8 +77,9 @@ reconcile &
 
 log "start"
 while true; do
-  podman events --filter type=container --filter event=start --format '{{.ID}}' 2> >(while read -r l; do log "events: $l"; done) |
-    while read -r id; do schedule "$id" event; done
+  podman events --filter type=container --filter event=start --format '{{.ID}}' 2>&1 | while read -r l; do
+    if [[ $l =~ ^[0-9a-f]{64}$ ]]; then schedule "$l" event; else log "events: $l"; fi
+  done
   log "events reader ended rc=${PIPESTATUS[0]}"
   sleep 2
 done
