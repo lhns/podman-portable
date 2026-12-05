@@ -4,13 +4,13 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       soak_limits: {description: 'soak: run its containers with --memory 256m --cpus 0.5 and record their cgroup charge', default: 'false'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
-      linux_exe_run: {description: 'sqlite-linux: also run the Linux engine, its exe from this ci run (run ID)', default: ''}
+      linux_exe_run: {description: 'sqlite-linux, hcidle-linux: the Linux engine exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
@@ -42,7 +42,7 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill']]
+          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
@@ -227,6 +227,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: sqlite-linux, path: out, retention-days: 14}
+  # Linux twin of the hcidle workload: idle CPU of the healthcheck loop's reconcile (ADR 0017) on podman-portable's Linux engine.
+  hcidle-linux:
+    needs: plan
+    if: contains(format(',{0},', inputs.workloads), ',hcidle,') && inputs.linux_exe_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl, merge-multiple: true, run-id: '${{ inputs.linux_exe_run }}', github-token: '${{ github.token }}'}
+      - name: Reconcile on and off, as a fresh user
+        run: |
+          mkdir -p out
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          sudo cp -r ci/workloads/hcidle /opt/ci/hcidle; sudo chmod -R a+rX /opt/ci
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci; sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo -u ci -H env -i HOME=/home/ci USER=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/bin:/bin bash -c '
+            mkdir -p ~/share; /opt/ci/bin/podman-portable start --share ~/share || exit 1
+            export CONTAINER_HOST=unix://$(/opt/ci/bin/podman-portable status | sed -n "s/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p" | head -1)
+            PODMAN=/opt/ci/tools/podman bash /opt/ci/hcidle/linux.sh; rc=$?
+            /opt/ci/bin/podman-portable stop; exit $rc' 2>&1 | tee out/hcidle.txt
+          grep '^HCIDLE ' out/hcidle.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          grep -q '^HCIDLE reconcile-idle-.* FAIL' out/hcidle.txt && exit 1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: hcidle-linux, path: out, retention-days: 14}
   # The workload x mode table of this run, from every job's results.txt.
   table:
     needs: workload

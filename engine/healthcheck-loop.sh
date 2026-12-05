@@ -31,12 +31,7 @@ schedule() { # id, source (event, reconcile)
     [[ $rc != 0 && $src == reconcile ]] && log "$src ${id:0:12}: inspect rc=$rc $(head -c 300 "$dir/$id/err" | tr '\n' ' ')"
     rm -rf "$dir/$id"; return 0
   fi
-  if [[ $src == reconcile ]]; then
-    # Diagnostic: was the start event in the event file (stream dropped it) or never written?
-    log "$src ${id:0:12}: scheduled every $iv (missed by the events stream; start event in the file: $(podman events --stream=false --filter container="$id" --filter event=start --format '{{.ID}}' 2>/dev/null | grep -c "$id"))"
-  else
-    log "$src ${id:0:12}: scheduled every $iv"
-  fi
+  log "$src ${id:0:12}: scheduled every $iv"
   iv=$(secs "$iv")
   (
     n=0 last=
@@ -57,6 +52,8 @@ schedule() { # id, source (event, reconcile)
 reconcile() {
   local id st p
   while true; do
+    # $dir/.reconcile-off pauses it: the idle-cost measurement (workload hcidle) compares on and off.
+    if [[ -e $dir/.reconcile-off ]]; then sleep 5; continue; fi
     # Read from a file, not a pipeline: the schedulers stay children of this long-lived shell, which reaps them.
     # (No process substitution: the Windows engine has no /dev/fd.)
     podman ps --no-trunc --format '{{.ID}} {{.Status}}' > "$dir/.ps" 2>/dev/null
