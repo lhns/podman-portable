@@ -1,9 +1,11 @@
 #!/bin/bash
-# Runs container healthchecks in the engine (ADR 0011). Podman schedules them with systemd timers and, without systemd,
-# never runs them, so a healthcheck stayed "starting" forever and `compose up --wait` / depends_on: service_healthy hung.
-# One scheduler per started container with a healthcheck: every interval it calls `podman healthcheck run`, which owns
-# start-period, retries, status and on-failure actions, as the systemd timer would. Idle cost: one `podman events` reader.
-# Diagnostics (lines "healthcheck-loop ..." on stderr, i.e. the engine log) while a missed scheduler is investigated.
+# Runs container healthchecks in the engine (ADR 0011, ADR 0017). Podman schedules them with systemd timers and, without
+# systemd, never runs them, so a healthcheck stayed "starting" forever and `compose up --wait` / depends_on: service_healthy hung.
+# One scheduler per running container with a healthcheck: every interval it calls `podman healthcheck run`, which owns
+# start-period, retries, status and on-failure actions, as the systemd timer would.
+# Two ways to find containers: the `podman events` stream (fast) and a reconcile with `podman ps` every 5 s, because the
+# stream drops start events while other podman processes write to the event file (ADR 0017).
+# Log lines "healthcheck-loop ..." go to stderr, i.e. the engine log.
 dir=/run/podman-healthcheck
 mkdir -p "$dir"
 log() { echo "healthcheck-loop $(date +%T.%3N) $*" >&2; }
@@ -19,26 +21,31 @@ secs() {
   echo "$t"
 }
 
-schedule() { # id, source (ps, event)
+# Starts the scheduler of a container unless it has one: the lock dir $dir/<id> holds the scheduler's pid.
+schedule() { # id, source (event, reconcile)
   local id=$1 src=$2 iv rc
-  if ! mkdir "$dir/$id" 2>/dev/null; then
-    [[ $src == event ]] && log "$src ${id:0:12}: scheduler already there (pid $(cat "$dir/$id/pid" 2>/dev/null))"
-    return 0
-  fi
+  mkdir "$dir/$id" 2>/dev/null || return 0
   iv=$(podman inspect --format '{{if .Config.Healthcheck}}{{if .Config.Healthcheck.Test}}{{.Config.Healthcheck.Interval}}{{end}}{{end}}' "$id" 2>"$dir/$id/err"); rc=$?
   if [[ $rc != 0 || -z $iv || $iv == 0s || $iv == 0 ]]; then
-    [[ $rc != 0 || $src == event ]] && log "$src ${id:0:12}: not scheduled: inspect rc=$rc interval=[$iv] $(head -c 300 "$dir/$id/err" | tr '\n' ' ')"
+    # A failed inspect is retried by the next reconcile if the container still runs with a healthcheck.
+    [[ $rc != 0 && $src == reconcile ]] && log "$src ${id:0:12}: inspect rc=$rc $(head -c 300 "$dir/$id/err" | tr '\n' ' ')"
     rm -rf "$dir/$id"; return 0
   fi
-  log "$src ${id:0:12}: scheduled every $iv"
+  if [[ $src == reconcile ]]; then
+    # Diagnostic: was the start event in the event file (stream dropped it) or never written?
+    log "$src ${id:0:12}: scheduled every $iv (missed by the events stream; start event in the file: $(podman events --stream=false --filter container="$id" --filter event=start --format '{{.ID}}' 2>/dev/null | grep -c "$id"))"
+  else
+    log "$src ${id:0:12}: scheduled every $iv"
+  fi
   iv=$(secs "$iv")
   (
     n=0 last=
     while sleep "$iv"; do
       st=$(podman inspect --format '{{.State.Running}}' "$id" 2>&1); rc=$?
-      if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 300 | tr '\n' ' ')] rc=$rc"; break; fi
+      # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
+      if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
       out=$(podman healthcheck run "$id" 2>&1); rc=$?; n=$((n + 1))
-      [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 300 | tr '\n' ' ')"
+      [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 200 | tr '\n' ' ')"
       last=$rc
     done
     rm -rf "$dir/$id"
@@ -46,35 +53,30 @@ schedule() { # id, source (ps, event)
   echo "$!" 2>/dev/null > "$dir/$id/pid"
 }
 
-# Log-only audit: a running container with a healthcheck and no live scheduler is reported once, with what the loop saw of it.
-audit() {
+# Reconcile: every running container with a healthcheck (podman ps shows its health status) needs a live scheduler.
+reconcile() {
   local id st p
-  while sleep 5; do
-    podman ps --no-trunc --format '{{.ID}} {{.Status}}' 2>/dev/null | while read -r id st; do
+  while true; do
+    # Not a pipeline: the schedulers stay children of this long-lived shell, which reaps them.
+    while read -r id st; do
       [[ $st =~ \((starting|healthy|unhealthy)\)$ ]] || continue
-      p=$(cat "$dir/$id/pid" 2>/dev/null)
-      [[ -n $p ]] && kill -0 "$p" 2>/dev/null && continue
-      [[ -d $dir/$id && -z $p ]] && continue  # being scheduled
-      [[ -e $dir/.missing-$id ]] && continue
-      touch "$dir/.missing-$id"
-      log "audit MISSING ${id:0:12} [$st]: lock dir $([[ -d $dir/$id ]] && echo yes || echo no), pid [$p], start event $(grep -q "$id" "$dir/.events" 2>/dev/null && echo seen || echo 'not seen')"
-    done
+      if [[ -d $dir/$id ]]; then
+        p=$(cat "$dir/$id/pid" 2>/dev/null)
+        [[ -z $p ]] && continue  # being scheduled
+        kill -0 "$p" 2>/dev/null && continue
+        log "reconcile ${id:0:12}: scheduler $p is gone"; rm -rf "$dir/$id"
+      fi
+      schedule "$id" reconcile
+    done < <(podman ps --no-trunc --format '{{.ID}} {{.Status}}' 2>/dev/null)
+    sleep 5
   done
 }
-audit &
+reconcile &
 
 log "start"
 while true; do
-  # Containers that already run (this loop restarted) and then every start from now on.
-  ids=$(podman ps -q --no-trunc 2>"$dir/.ps-err"); rc=$?
-  log "ps sweep rc=$rc: $(echo $ids | wc -w) running $(head -c 300 "$dir/.ps-err" | tr '\n' ' ')"
-  for id in $ids; do schedule "$id" ps; done
-  log "events reader starts"
-  podman events --filter type=container --filter event=start --format '{{.ID}}' 2>"$dir/.events-err" | while read -r id; do
-    echo "$id" >> "$dir/.events"
-    log "event start ${id:0:12}"
-    schedule "$id" event
-  done
-  log "events reader ended rc=${PIPESTATUS[0]} $(head -c 300 "$dir/.events-err" | tr '\n' ' ')"
+  podman events --filter type=container --filter event=start --format '{{.ID}}' 2> >(while read -r l; do log "events: $l"; done) |
+    while read -r id; do schedule "$id" event; done
+  log "events reader ended rc=${PIPESTATUS[0]}"
   sleep 2
 done
