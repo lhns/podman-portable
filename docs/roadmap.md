@@ -255,7 +255,7 @@ Generated on 2026-12-05.
 - `engine-keyring-quota`: Execs failed after about 200 (✔ fixed). After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring.
 - `engine-limits-linux-measured`: Limits measured on Linux (✔ done · mixed). The memory, CPU and process limits are checked on the Linux engine too (ci job limits-linux): memory, pids and cpuset as on Windows; --cpus undershoots its cap; the file cache is the host kernel's.
 - `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
-- `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s.
+- `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost.
 
 </details>
 
