@@ -4,7 +4,6 @@ function Run-Py([string]$file, [string[]]$runArgs, [string[]]$pyArgs) {
   $b = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw $file) -replace "`r", '')))
   & $podman run --rm @runArgs $py sh -c "echo $b | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $($pyArgs -join ' ')" 2>&1 | Out-String
 }
-function Get-CommitMb { $o = Get-CimInstance Win32_OperatingSystem; [math]::Round(([double]$o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1024, 0) }
 
 # --- memory.current follows what a container allocated (1 GB under a 2 GB limit), and reads fast
 $o = Run-Py "$WorkloadDir\cgalloc.py" @('--memory', '2g') @('1024')

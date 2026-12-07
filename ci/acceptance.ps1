@@ -5,13 +5,7 @@ param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Exe, [
 $ErrorActionPreference = 'Continue'
 . "$PSScriptRoot\common.ps1"
 # Engine settings of the platform under test (gvisor-windows ADR 0020); the launcher passes its environment on to runsc.exe.
-switch ($FsMode) {
-  'native' { $env:WINSTUB_FSMODE = 'native' }
-  'rewrite' { $env:WINSTUB_FSMODE = 'rewrite' }
-  'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
-  'default' { }
-  default { throw "unknown mode $FsMode" }
-}
+Set-StubMode $FsMode -Also 'default'
 "fsmode=$FsMode WINSTUB_FSMODE=$env:WINSTUB_FSMODE"
 $work = "$Root\std"; $results = "$work\results"; New-Item -ItemType Directory -Force $work, "$work\share", $results | Out-Null
 # Checks besides the harness's 10 steps: one "EXTRA <name> PASS|FAIL" line each in results\extra.txt, which the workflow requires.

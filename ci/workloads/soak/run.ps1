@@ -19,7 +19,6 @@ if ($ok1 -and $ok2) {
   # SoakLimits (run.ps1 -SoakLimits true): both containers run with --memory 256m --cpus 0.5 and their cgroup charge is recorded.
   $lim = $SoakLimits -eq 'true'
   $limArgs = if ($lim) { @('--memory', '256m', '--cpus', '0.5') } else { @() }
-  function Get-CommitMb { $o = Get-CimInstance Win32_OperatingSystem; [math]::Round(([double]$o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1024, 0) }
   function Get-CgFile([string]$c, [string]$f) { (& $podman exec $c cat "/sys/fs/cgroup/$f" 2>&1 | Out-String).Trim() }
   function Get-CurMb([string]$c) { $v = Get-CgFile $c 'memory.current'; if ($v -match '^\d+$') { [math]::Round([double]$v / 1MB, 1) } else { $null } }
   # The engine's parent cgroup charge (MB, or -1), read from a fresh container as in oom/limits.ps1's memory-no-leak.

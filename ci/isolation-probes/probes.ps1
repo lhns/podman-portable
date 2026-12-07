@@ -123,12 +123,8 @@ function Pull-Image([string]$mirror, [string]$fallback) {
 
 # ---------------------------------------------------------------- engine
 if ($win -and $Exe) {
-  switch ($Mode) {
-    'native' { $env:WINSTUB_FSMODE = 'native' }
-    'rewrite' { $env:WINSTUB_FSMODE = 'rewrite' }
-    'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
-    default { throw "unknown mode $Mode" }
-  }
+  . "$PSScriptRoot\..\common.ps1"  # Windows only: the Linux targets get probes.ps1 copied alone
+  Set-StubMode $Mode
 }
 if ($LocalAppData) { New-Item -ItemType Directory -Force $LocalAppData | Out-Null; $env:LOCALAPPDATA = $LocalAppData }
 if ($XdgDataHome) { $env:XDG_DATA_HOME = $XdgDataHome }

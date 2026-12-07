@@ -10,3 +10,15 @@ function Engines { @(Get-CimInstance Win32_Process -Filter "Name='runsc.exe'" | 
 function ConnectionArgs([string]$status) {
   ($status -split [Environment]::NewLine | Where-Object { $_ -match '^\s*podman:' } | Select-Object -First 1) -replace '^\s*podman:\s*podman ', ''
 }
+# The engine settings of a test mode (gvisor-windows ADR 0020); the launcher passes its environment on to runsc.exe. $Also lists
+# modes that leave the settings alone (e.g. default).
+function Set-StubMode([string]$Mode, [string[]]$Also = @()) {
+  switch ($Mode) {
+    'native' { $env:WINSTUB_FSMODE = 'native' }
+    'rewrite' { $env:WINSTUB_FSMODE = 'rewrite' }
+    'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
+    default { if ($Also -notcontains $Mode) { throw "unknown mode $Mode" } }
+  }
+}
+# Host commit charge in MB (total virtual memory in use).
+function Get-CommitMb { $o = Get-CimInstance Win32_OperatingSystem; [math]::Round(([double]$o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1024, 0) }
