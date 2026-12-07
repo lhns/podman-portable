@@ -19,7 +19,13 @@ if ($Set) {
 if (-not $Check) { throw 'give -Set or -Check' }
 $Roots += Get-ChildItem "$env:SystemDrive\Users" -Directory -Filter 'ci-*' -Force -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'AppData\Local' }
 $named = 0; $bad = 0
-foreach ($f in $Roots | ForEach-Object { Get-ChildItem "$_\podman-portable\instances\*\logs" -Filter 'engine-*.err' -File -ErrorAction SilentlyContinue }) {
+# No wildcard in the path: a wildcard path is globbed segment by segment, and the hidden AppData is skipped without -Force.
+$logs = foreach ($r in $Roots) {
+  $inst = Join-Path $r 'podman-portable\instances'
+  "sandbox-variant: searching $inst (exists: $(Test-Path -LiteralPath $inst))" | Write-Host
+  if (Test-Path -LiteralPath $inst) { Get-ChildItem -LiteralPath $inst -Recurse -Force -File -Filter 'engine-*.err' -ErrorAction SilentlyContinue }
+}
+foreach ($f in $logs) {
   $l = Select-String -LiteralPath $f.FullName -Pattern 'winstub: sandbox (\S+) mitigations' | Select-Object -First 1
   if (-not $l) { "sandbox-variant: $($f.FullName): no variant line"; continue }
   $named++
