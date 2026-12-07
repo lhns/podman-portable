@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,5 +27,31 @@ func TestPipeExists(t *testing.T) {
 	defer windows.CloseHandle(h)
 	if !pipeExists(name) {
 		t.Fatalf("pipeExists(%q) is false for a pipe that exists", name)
+	}
+}
+
+// The mutex is released by the thread that took it even when the goroutine yields in between, so another thread can take it.
+func TestUserLockReleasedAcrossYields(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		release, err := userLock(5 * time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j := 0; j < 50; j++ {
+			runtime.Gosched()
+			time.Sleep(time.Millisecond)
+		}
+		release()
+		done := make(chan error, 1)
+		go func() {
+			r, err := userLock(2 * time.Second)
+			if err == nil {
+				r()
+			}
+			done <- err
+		}()
+		if err := <-done; err != nil {
+			t.Fatalf("round %d: the lock was not released: %v", i, err)
+		}
 	}
 }
