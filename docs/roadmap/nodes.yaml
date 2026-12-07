@@ -1293,3 +1293,273 @@
   overview: false
   plain: A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost.
   notes: 'Fails first: in run 47515385863, 4 to 14 of 16 containers started at once stayed starting on every Linux and Windows leg. The loop log showed the podman events reader alive but delivering none of about 50 such starts, each while other containers'' probes ran. In the fix run 47519757862 each start the reconcile caught was in the event file, which fits written-but-not-delivered but does not prove it (a queued event looks the same); the mechanism inside Podman''s file follower is open. Fix (ADR 0017): a reconcile with podman ps every 5 s starts the scheduler of each running container that shows a health status and has none. Gates green on 450659c: ci 47519757862 (all legs), workloads compose 47519760658. The intermediate run 47517768300 failed on Windows because its engine has no /dev/fd (process substitution). Idle cost (workload hcidle, reconcile on against off): podman ps every 5 s cost 0.015 to 0.05 cores (runs 47522431709, 47524302387), so the reconcile now finds running containers from conmon in /proc with shell builtins: -0.006 to +0.004 cores on Windows, 0.0001 to 0.003 on Linux (runs 47527025935, 47528912089). Final gates on 8fc865b: ci 47527022822 (all legs, 2 to 13 reconcile catches per leg), workloads compose 47527025935. Then workloads 47531047653 failed oom file-cache-returned in the rewrite modes (+2.1 GB at 60 s): the reconcile''s exec''d sleep 5 kept the engine from going idle. The loop now waits with a builtin read -t on a FIFO and starts no process when idle; the scan reads comm before cmdline (oom cpu-cap-4-0.5 had read 0.55 to 0.56). Final gates on 41cab64: ci 47542858456, workloads 47542862642 (all), both green.'
+- id: ci-cli-surface-sweep
+  title: Sweep untested Podman features
+  track: ci
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: One CI run that tries every Podman feature we have never run (restart policies, secrets, kube play, private registries, no network, custom DNS, devices, checkpoint, stop signals, startup healthchecks) against stock Podman and records what differs.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1. Features with no CI hit today (audit row 25, "unverified"): --restart within an engine life, podman secret, kube play, push/login/auth through the remote API, --network none, --internal egress, --dns, --add-host, --sysctl, -P and port ranges, --log-driver none/journald, --log-opt, detach keys, checkpoint/restore (CRIU absent in gVisor, likely fails), --device (/dev/fuse, /dev/net/tun), podman stats/top/cp columns, volume create --opt, --storage-opt size, --ipv6, --stop-signal/--stop-timeout/--sig-proxy, startup healthchecks (--health-startup-*) and --health-on-failure. Also covers -p x/udp (does run fail or carry on?) and -p with a host IP. Done when each feature has a probe row on both engines and the baseline. The sweep may re-rank the other nodes of this list; re-read them when it lands.'
+- id: ci-proxy-repro
+  title: Reproduce pulls behind a proxy
+  track: ci
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1 (fail-first probe for engine-proxy-ca-registry-config). Read from code, unprobed: the engine environment is fixed (spec_windows.go process env, engine/build-image.sh), pulls dial with net.Dial, and /etc/containers lives on the read-only erofs root under a memory overlay. Done when a red job shows the pull failing behind the proxy.'
+- id: engine-proxy-ca-registry-config
+  title: Proxy, CA and registry settings
+  track: engine
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-proxy-repro
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3, ranked first among the common-use items (blocks use in enterprise networks, audit row 7). Decided approach: pass the standard HTTP_PROXY/HTTPS_PROXY/NO_PROXY variables from the launcher to the engine, with the engine-internal addresses (the gateway 10.0.2.2, the container networks) added to NO_PROXY; a persisted config folder in the instance dir merged into /etc/containers at every engine start (registries.conf.d, certs.d, policy.json, extra CAs). Reproduce with a proxy in CI first (ci-proxy-repro). Read from code, unprobed.'
+- id: engine-restart-policy-on-start
+  title: Restart policies on engine start
+  track: engine
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-cli-surface-sweep
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Do what podman-restart.service runs (podman start --all --filter restart-policy=always, plus unless-stopped that were running) when the engine starts; starting the engine at logon stays optional. Read from code (the engine command runs only `system service`), unprobed; restart policies within one engine life are in the sweep. Audit row 12.'
+- id: launcher-engine-memory-cap
+  title: Cap the engine memory
+  track: launcher
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop.
+  notes: 'Audit row 13: a container without --memory took 11 GB in 16 s (workloads run 46782600538); ADR 0038 names an engine-wide cap as a follow-up. Approach: a launcher option that writes memory.max of /libpod_parent. Podman on Linux has no cap either, so this is a gap against Docker Desktop. The real OOM end of an unlimited container is not yet reached in CI.'
+- id: launcher-host-loopback-option
+  title: Opt-in host localhost access
+  track: launcher
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Blocked on the owner decision gw:net-host-loopback-decision (in gvisor-windows; cross-repo, so no edge here) which waits for gw:platform-appcontainer-stubs-default. Approach: opt-in `start --host-loopback` with a port allowlist, never open by default. Audit row 10.'
+- id: launcher-multiple-shares
+  title: Several shared folders
+  track: launcher
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-cli-surface-sweep
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: More than one folder can be shared with containers, or the share can change without ending every container.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 4, design first. Today one --share is the only bind root and changing it means stop/start (audit row 11; acceptance bind-outside-share, run 47810667627). Waits for the sweep because it may re-rank this item.'
+- id: engine-events-dropped
+  title: Events dropped by podman events
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47515385863
+  - https://github.com/lhns/podman-portable/actions/runs/47519757862
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: podman events sometimes misses container start events, so tools that follow events could miss state changes.
+  notes: 'Audit row 16, measured: runs 47515385863 and 47519757862 (ADR 0017 works around it for healthchecks only). The file events logger drops events while probes write to the event file; find the cause or switch the backend. Which tools are affected is unverified.'
+- id: engine-rootless-report
+  title: Linux engine reports wrong mode
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47218280681
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: 'On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping.'
+  notes: 'Audit row 19, measured: run 47218280681; docs/agent-workspace.md (agent-workspace remaps and cannot write its binds). Options: document a probe tools can use, or patch the report in the Podman build.'
+- id: engine-userns-auto
+  title: Make --userns=auto work
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47810672992
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: podman run --userns=auto works instead of failing.
+  notes: 'Audit row 26, measured: probe info.userns.auto (run 47810672992) fails on both the engine and the baseline that uses the engine config, so the cause is likely config (a missing containers subuid/subgid range is a guess; the run details were not checked). Check the cause first. Id-mapped mounts (MOUNT_ATTR_IDMAP gives EINVAL) are a separate larger gap.'
+- id: release-docs-refresh
+  title: Refresh the isolation and workload docs
+  track: release
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/47810680525
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: none
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
+  notes: 'Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38).'
+- id: engine-gpu-decision
+  title: GPU and devices in scope?
+  track: engine
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out.
+  notes: 'Audit row 29: no nvproxy on Windows, none on the Linux engine, no block devices (ADR 0038); --gpus is unverified. Large (L). The CI sweep covers --device /dev/fuse and /dev/net/tun only.'
+- id: engine-egress-policy-decision
+  title: Per-container network egress policy?
+  track: engine
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe.
+  notes: 'Audit row 31: the Windows Firewall and corporate per-app rules see one identity. netavark isolation inside the engine works (net.cross.* probes, run 47810672992). Evidence is design-level; relation to the AppContainer default (gw:platform-appcontainer-stubs-default) is open.'
+- id: engine-systemd-decision
+  title: Quadlet and systemd out of scope?
+  track: engine
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence:
+  - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd.
+  notes: 'Audit row 20: ADR 0011 and engine/containers.conf (no systemd; healthchecks run from the engine loop). Running systemd inside containers is untested (the sweep may probe it). Recommended: document as out of scope.'

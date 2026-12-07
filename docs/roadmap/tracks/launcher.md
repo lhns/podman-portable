@@ -16,6 +16,9 @@ flowchart TB
     launcher_first_run_unpack[/"✔ Smaller first-run<br/>unpack"/]
     launcher_easy_upgrades["✔ Easy upgrades"]
     launcher_autostart_keeps_share>"✔ Auto-start keeps the<br/>share"]
+    launcher_engine_memory_cap["○ Cap the engine<br/>memory"]
+    launcher_host_loopback_option["⛔ Opt-in host<br/>localhost access"]
+    launcher_multiple_shares["⛔ Several shared<br/>folders"]
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ launcher_embedded_clients
     launcher_single_exe ~~~ launcher_pipe_name_per_user
@@ -24,6 +27,10 @@ flowchart TB
     launcher_pipe_name_per_user ~~~ launcher_first_run_unpack
     launcher_first_run_unpack ~~~ launcher_easy_upgrades
     launcher_first_run_unpack ~~~ launcher_autostart_keeps_share
+    launcher_first_run_unpack ~~~ launcher_engine_memory_cap
+    launcher_easy_upgrades ~~~ launcher_host_loopback_option
+    launcher_autostart_keeps_share ~~~ launcher_multiple_shares
+    launcher_engine_memory_cap ~~~ launcher_multiple_shares
     launcher_single_exe --> launcher_linux
     launcher_single_exe --> launcher_embedded_clients
     launcher_first_run_unpack --> launcher_easy_upgrades
@@ -43,6 +50,8 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,launcher_embedded_clients,launcher_first_run_unpack,launcher_easy_upgrades unrated
     class launcher_pipe_name_per_user,launcher_autostart_keeps_share succ
+    class launcher_engine_memory_cap next
+    class launcher_host_loopback_option,launcher_multiple_shares blocked
 ```
 <!-- END GENERATED: track-launcher -->
 
@@ -58,6 +67,9 @@ flowchart TB
 | `launcher-first-run-unpack` | Smaller first-run unpack | experiment | windows-ci | done | unrated | 2026-11-28 | 2026-11-29 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/46190726236; https://github.com/lhns/podman-portable/actions/runs/46201908654; docs/adr/0008-minimal-engine-root.md; https://github.com/lhns/podman-portable/releases/tag/v0.5.0 |
 | `launcher-easy-upgrades` | Easy upgrades | feature | windows-ci | done | unrated | 2026-11-29 | 2026-11-29 | launcher-first-run-unpack |  |  |  | docs/adr/0009-upgrades.md; https://github.com/lhns/podman-portable/actions/runs/46203785393 |
 | `launcher-autostart-keeps-share` | Auto-start keeps the share | defect | windows-ci | done | unrated | 2026-12-01 | 2026-12-02 |  |  |  |  | docs/adr/0010-engine-translates-windows-bind-paths.md; https://github.com/lhns/podman-portable/actions/runs/46765616168; https://github.com/lhns/podman-portable/actions/runs/46768740146 |
+| `launcher-engine-memory-cap` | Cap the engine memory | feature | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `launcher-host-loopback-option` | Opt-in host localhost access | feature | owner | blocked | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `launcher-multiple-shares` | Several shared folders | feature | windows-ci | blocked | unrated | 2026-12-08 |  | ci-cli-surface-sweep |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 
 ### Details per node
 
@@ -70,6 +82,9 @@ flowchart TB
 | `launcher-first-run-unpack` | Smaller first-run unpack |  |  | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. | Built on branch first-run-unpack: the engine root is the RPM closure of podman plus an allowlist (ADR 0008), 656 MB down to 215 MB; five qemu emulators kept; the Windows exe is 127 MB (was 173), the zip 164 MB (was 273); a first start unpacks about 390 MB in about 5 s on Windows (about 1 s on Linux, 394 MB). Old version folders are removed after a new engine answers, never instances, bin, the lock or the running version. Foreign-architecture containers still fail with "Exec format error" (no binfmt_misc in the Sentry; the gvisor-windows tree has the node). Done when: the branch is merged and a release carries it. Not chosen: mapping the image from the exe, a compressed image read by the Sentry. |  |  |  |  |
 | `launcher-easy-upgrades` | Easy upgrades |  |  | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. | Built on branch upgrade: `podman-portable upgrade`; `start` from a strictly newer exe does it when no container runs and refuses otherwise; client calls only print a hint on a terminal; rollback starts the old engine again if the new one does not answer. Done when: the ci jobs upgrade and upgrade-linux (v0.4.0 to this build, with data and a share) are green and the branch is merged. Not built: downloading the release by itself. |  |  |  |  |
 | `launcher-autostart-keeps-share` | Auto-start keeps the share |  |  | A podman or docker call that started a stopped engine started it without the share; start now records its share and the auto-start uses it. | Red in ci 46765616168 (acceptance EXTRA autostart-keeps-share), green in 46768740146; unit test TestAutoStartOptionsFollowLastStart. |  |  |  |  |
+| `launcher-engine-memory-cap` | Cap the engine memory |  |  | An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop. | Audit row 13: a container without --memory took 11 GB in 16 s (workloads run 46782600538); ADR 0038 names an engine-wide cap as a follow-up. Approach: a launcher option that writes memory.max of /libpod_parent. Podman on Linux has no cap either, so this is a gap against Docker Desktop. The real OOM end of an unlimited container is not yet reached in CI. |  |  |  |  |
+| `launcher-host-loopback-option` | Opt-in host localhost access |  |  | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Blocked on the owner decision gw:net-host-loopback-decision (in gvisor-windows; cross-repo, so no edge here) which waits for gw:platform-appcontainer-stubs-default. Approach: opt-in `start --host-loopback` with a port allowlist, never open by default. Audit row 10. |  |  |  |  |
+| `launcher-multiple-shares` | Several shared folders |  |  | More than one folder can be shared with containers, or the share can change without ending every container. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 4, design first. Today one --share is the only bind root and changing it means stop/start (audit row 11; acceptance bind-outside-share, run 47810667627). Waits for the sweep because it may re-rank this item. |  |  |  |  |
 
 ### Folded items per node
 
