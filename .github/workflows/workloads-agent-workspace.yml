@@ -10,11 +10,13 @@ on:
       modes: {description: 'modes of the launch-time job (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
       harness_modes: {description: 'modes of the harness jobs (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
       share_handles: {description: '--share-handles of each job (JSON list: short, parked; ADR 0014)', default: '["short"]'}
+      sandbox: {description: "the Windows engine's stub sandbox variant (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty: the default (lockdown). Not for the upgrade job, whose old release may not know the value", default: ''}
 concurrency:
   group: workloads-agent-workspace-${{ github.ref }}
   cancel-in-progress: true
 env:
   AW_REF: ${{ inputs.aw_ref || '7d66d0bd168c6772d18d2a5d9d5e123c798acfe6' }}
+  SANDBOX_VARIANT: ${{ inputs.sandbox }}
 jobs:
   # The Windows exe, built as ci.yml builds it (runsc.exe from the pinned gvisor-windows commit, the engine image, the payload).
   runsc:
@@ -124,6 +126,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: aw-podman-portable-exe, path: 'C:\awbin', run-id: "${{ inputs.exe_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: aw.ps1 as a standard user
         shell: pwsh
         continue-on-error: true
@@ -139,6 +144,10 @@ jobs:
           $r
           "### ${{ matrix.part }} (${{ matrix.harness }}, ${{ matrix.mode }}, ${{ matrix.handles }})", '', '```', ($r -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           if (-not ($r -match '^AW PASS') -or ($r -match '^AW FAIL')) { exit 1 }
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       - name: Engine logs
         if: failure()
         shell: pwsh
