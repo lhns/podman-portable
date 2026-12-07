@@ -11,7 +11,7 @@ on:
       version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
       debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
       gvisor_ref: {description: 'build runsc and the harness from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned)', default: ''}
-      sandbox: {description: "the Windows engine's stub sandbox variant (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty: the default (lockdown). Not for the upgrade job, whose old release may not know the value", default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
   workflow_call:
     inputs:
       version: {type: string, default: ''}

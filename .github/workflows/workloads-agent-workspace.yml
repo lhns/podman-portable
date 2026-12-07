@@ -5,17 +5,17 @@ on:
   workflow_dispatch:
     inputs:
       exe_run: {description: 'reuse the Windows exe of this run id (skips the build)', default: ''}
-      aw_ref: {description: 'agent-workspace commit', default: '7d66d0bd168c6772d18d2a5d9d5e123c798acfe6'}
+      aw_ref: {description: 'agent-workspace commit', default: 'ee8d8939d9c69e2882a6503964de0d482012aff4'}
       harnesses: {description: 'harness images (JSON list)', default: '["claude","opencode","pi","cline","hermes"]'}
       modes: {description: 'modes of the launch-time job (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
       harness_modes: {description: 'modes of the harness jobs (JSON list)', default: '["native","rewrite","rewrite-fxsave"]'}
       share_handles: {description: '--share-handles of each job (JSON list: short, parked; ADR 0014)', default: '["short"]'}
-      sandbox: {description: "the Windows engine's stub sandbox variant (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty: the default (lockdown). Not for the upgrade job, whose old release may not know the value", default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
 concurrency:
   group: workloads-agent-workspace-${{ github.ref }}
   cancel-in-progress: true
 env:
-  AW_REF: ${{ inputs.aw_ref || '7d66d0bd168c6772d18d2a5d9d5e123c798acfe6' }}
+  AW_REF: ${{ inputs.aw_ref || 'ee8d8939d9c69e2882a6503964de0d482012aff4' }}
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
 jobs:
   # The Windows exe, built as ci.yml builds it (runsc.exe from the pinned gvisor-windows commit, the engine image, the payload).
@@ -160,7 +160,7 @@ jobs:
           path: |
             C:\aw\results
             C:\aw\engine
-  # The Linux leg, claude only and allowed to fail: the Linux binary built as ci.yml builds it, run-agent.sh as a fresh user.
+  # The Linux leg, claude only, required since agent-workspace probes rootless engines (its PR #78, ADR 0030): the Linux binary built as ci.yml builds it, run-agent.sh as a fresh user.
   runsc-linux:
     if: ${{ !inputs.exe_run }}
     runs-on: ubuntu-latest
@@ -214,7 +214,6 @@ jobs:
   linux:
     needs: [launcher-linux]
     if: ${{ always() && (needs.launcher-linux.result == 'success' || needs.launcher-linux.result == 'skipped') }}
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

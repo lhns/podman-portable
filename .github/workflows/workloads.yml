@@ -12,7 +12,7 @@ on:
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
       linux_exe_run: {description: 'sqlite-linux, hcidle-linux: the Linux engine exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
-      sandbox: {description: "the Windows engine's stub sandbox variant (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty: the default (lockdown). Not for the upgrade job, whose old release may not know the value", default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"

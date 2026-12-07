@@ -11,7 +11,7 @@ on:
       only_fill: {description: 'run the disk-fill jobs only', type: boolean, default: false}
       fill_rounds: {description: 'how many times each disk-fill job runs (separate runners)', default: '1'}
       runsc_extra: {description: 'extra runsc flags for the Linux engine (RUNSC_EXTRA_FLAGS), e.g. --debug --debug-log=/tmp/isores/dbg/ --strace', default: ''}
-      sandbox: {description: "the Windows engine's stub sandbox variant (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty: the default (lockdown). Not for the upgrade job, whose old release may not know the value", default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
 env:
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
 permissions:
