@@ -10,7 +10,7 @@ on:
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       soak_limits: {description: 'soak: run its containers with --memory 256m --cpus 0.5 and record their cgroup charge', default: 'false'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
-      linux_exe_run: {description: 'sqlite-linux, hcidle-linux: the Linux engine exe from this ci run (run ID)', default: ''}
+      linux_exe_run: {description: 'sqlite-linux, hcidle-linux, mode linux: the Linux engine exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
       runsc_extra: {description: 'RUNSC_EXTRA_FLAGS of the engine in each job, for a diagnosis rerun (e.g. --debug --debug-log=C:\wl\out\dbg\ --strace)', default: ''}
 env:
