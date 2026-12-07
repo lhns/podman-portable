@@ -172,6 +172,9 @@ func upgradeEngine(home string, in *instance, s *engineState, timeout int) (int,
 		return 1, fmt.Errorf("upgrade failed and the old engine's bundle is gone, so it was not restarted; run `podman-portable start`: %v", err)
 	}
 	if rc2, err2 := startEngine(home, in, back); err2 != nil || rc2 != 0 {
+		if err2 == nil {
+			err2 = fmt.Errorf("exit code %d", rc2)
+		}
 		return 1, fmt.Errorf("upgrade failed (%v) and version %s did not start again either (%v)", err, s.Version, err2)
 	}
 	return 1, fmt.Errorf("upgrade failed (%v); the engine of version %s runs again", err, s.Version)
