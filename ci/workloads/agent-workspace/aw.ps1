@@ -22,7 +22,7 @@ function Tail([string]$s, [int]$n = 6) { (($s -split "`r?`n" | Where-Object { $_
 
 switch ($Mode) {
   'native' { $env:WINSTUB_FSMODE = 'native' }
-  'rewrite' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_KEEP_AVX512 = '1' }
+  'rewrite' { $env:WINSTUB_FSMODE = 'rewrite' }
   'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
   default { throw "unknown mode $Mode" }
 }

@@ -40,10 +40,7 @@ func (f payloadFile) asset() string {
 }
 
 type payloadInfo struct {
-	Files            []payloadFile `json:"files"`
-	Image            string        `json:"image"`
-	PodmanVersion    string        `json:"podmanVersion"`
-	GvisorWindowsRef string        `json:"gvisorWindowsRef"`
+	Files []payloadFile `json:"files"`
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
