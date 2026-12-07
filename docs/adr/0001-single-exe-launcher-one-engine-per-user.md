@@ -1,6 +1,6 @@
 # 0001. One launcher exe, payload embedded, one engine per user
 
-- Status: Accepted (owner decision on the engine model)
+- Status: Accepted (owner decision on the engine model); partly superseded by ADR 0004 (the pipe name) and ADR 0002 (the release)
 - Date: 2026-11-28
 
 ## Context

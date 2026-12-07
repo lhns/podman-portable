@@ -571,7 +571,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: limits-linux, path: /opt/ci/out, retention-days: 14}
-  # A distro with SELinux enforcing: the latest Fedora Cloud image under KVM (when the runner has /dev/kvm), the launcher
+  # A distro with SELinux enforcing: the latest Fedora Cloud image (KVM when the runner has /dev/kvm, else software emulation), the launcher
   # as an unprivileged user inside it: start, a container, compose.
   linux-fedora:
     needs: [launcher-linux]

@@ -102,7 +102,7 @@ Use:
     podman system connection add --default podman-portable-default unix:///run/user/1000/podman-portable/podman.sock
     DOCKER_HOST=unix:///run/user/1000/podman-portable/podman.sock
 
-Options of `start`: `--share DIR` (a folder containers may bind-mount from; it is visible in the engine at the same path), `--storage-driver overlay|vfs`, `--timeout SECONDS`. As on Windows there is one engine per user, enforced by a lock file in the data folder; a second `start` attaches and says so.
+Options of `start`: `--share DIR` (a folder containers may bind-mount from; it is visible in the engine at the same path), `--storage-driver overlay|vfs`, `--disk-reserve MIB` (free space the engine keeps, default 256, 0 = off), `--timeout SECONDS`. As on Windows there is one engine per user, enforced by a lock file in the data folder; a second `start` attaches and says so.
 
 Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podman-portable`): `<version>/` is the unpacked runsc, its sidecars and the engine root (`rootfs/`); `instances/default/` holds `storage` (images, containers, volumes), `logs`, `engine.json` and the lock files. The socket is in `$XDG_RUNTIME_DIR/podman-portable/` (mode 0600 in a 0700 folder), or in `instances/default/sock/` without `XDG_RUNTIME_DIR`.
 
@@ -131,7 +131,7 @@ The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest 
 
 - storage driver `overlay` on the Sentry's overlay (`vfs` selectable), storage on a Windows folder so images and volumes survive restarts;
 - published ports through the windows-nat gateway, and Windows bind paths from `docker compose` translated by the API server (a `podman-machine` marker file of type `hyperv` and `gateway.containers.internal` in the image, [ADR 0010](docs/adr/0010-engine-translates-windows-bind-paths.md));
-- the engine listens on TCP 8888 inside the sandbox and runsc relays it to the pipe and a unix socket, both for the current user only; inside the engine the API is also on `/run/podman/podman.sock`, linked as `/var/run/docker.sock`, so containers that mount the Docker socket (Testcontainers' Ryuk, docker-in-docker clients) work ([ADR 0012](docs/adr/0012-docker-socket-in-engine.md)); mounting it gives that container control of the engine, as with Docker (the unauthenticated TCP listener is reachable from any container at the bridge gateway too, see [docs/isolation.md](docs/isolation.md));
+- Podman listens only on `/run/podman/podman.sock` inside the sandbox (linked as `/var/run/docker.sock`); runsc relays the pipe and a unix socket on the host to it, both for the current user only, and no TCP listener is reachable from containers ([ADR 0013](docs/adr/0013-engine-api-on-a-unix-socket-only.md), [docs/isolation.md](docs/isolation.md)). Containers that mount the Docker socket (Testcontainers' Ryuk, docker-in-docker clients) work ([ADR 0012](docs/adr/0012-docker-socket-in-engine.md)); mounting it gives that container control of the engine, as with Docker;
 - `containers.conf` and `storage.conf` for a sandbox without systemd (cgroupfs manager on the Sentry's cgroup2 tree, file events, k8s-file logs, crun);
 - the mounts of a container runtime in the spec (proc, sysfs, cgroup2, devpts, tmpfs for `/dev`, `/dev/shm`, `/run`, `/tmp`, `/var/tmp`, device nodes), `/etc/resolv.conf` with the virtual DNS of the NAT, all capabilities;
 - runsc flags `--network=windows-nat`, `--overlay2=root:memory`, `--in-sandbox-cgroup=v2`;
