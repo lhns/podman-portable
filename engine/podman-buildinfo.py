@@ -15,7 +15,8 @@ pkg, out, commit = sys.argv[1:4]
 def info(path):
     """(go version, {setting: value}, [deps]) of a Go binary."""
     o = subprocess.run(['go', 'version', '-m', path], check=True, capture_output=True, text=True).stdout.splitlines()
-    ver, build, deps = o[0].split(': ', 1)[1].split()[0], {}, []
+    # (Fedora's toolchain writes go1.27.3-X:nodwarf5 where go.dev's with GOEXPERIMENT=nodwarf5 writes go1.27.3 X:nodwarf5)
+    ver, build, deps = re.sub(r'[- ]X:', ' X:', o[0].split(': ', 1)[1].strip()), {}, []
     for l in o[1:]:
         f = l.lstrip('\t').split('\t')
         if f[0] == 'build':

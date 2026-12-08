@@ -12,11 +12,14 @@ want=$(go version -m /usr/bin/podman | awk 'NR==1 {print $2}')
 have=$(go version | awk '{print $3}')
 go version -m /usr/bin/podman | grep -v $'	dep	' || true
 echo "packaged podman $tag built with $want; Fedora go is $have"
-if [ "$want" != "$have" ]; then
+# Fedora's toolchain names its default experiments in the version (go1.27.3-X:nodwarf5): go.dev's release is go1.27.3,
+# built here with GOEXPERIMENT set to them.
+if [ "${want%%-X:*}" != "${have%%-X:*}" ]; then
   case $(uname -m) in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "arch $(uname -m)"; exit 1 ;; esac
-  curl -fsSL "https://go.dev/dl/$want.linux-$a.tar.gz" | tar -xz -C /tmp
+  curl -fsSL "https://go.dev/dl/${want%%-X:*}.linux-$a.tar.gz" | tar -xz -C /tmp
   export PATH=/tmp/go/bin:$PATH
-  go version
+  case $want in *-X:*) export GOEXPERIMENT=${want#*-X:} ;; esac
+  go version; echo "GOEXPERIMENT=${GOEXPERIMENT:-}"
 fi
 git clone -q --depth 1 --branch "$tag" https://github.com/containers/podman /src
 cd /src
