@@ -61,6 +61,7 @@ gantt
     GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-08
     Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-08
     Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-08
+    AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
     Podman state DB in WAL mode :active, engine_podman_sqlite_wal, 2026-12-08, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28

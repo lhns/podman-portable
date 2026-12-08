@@ -1563,6 +1563,42 @@
   overview: false
   plain: The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd.
   notes: 'Audit row 20: ADR 0011 and engine/containers.conf (no systemd; healthchecks run from the engine loop). Running systemd inside containers is untested (the sweep may probe it). Recommended: document as out of scope.'
+- id: engine-appcontainer-default-evidence
+  title: AppContainer stubs through podman-portable's gates
+  track: engine
+  kind: experiment
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/appcontainer-evidence.md
+  - https://github.com/lhns/podman-portable/actions/runs/47948810983
+  - https://github.com/lhns/podman-portable/actions/runs/47948816513
+  - https://github.com/lhns/podman-portable/actions/runs/47948822645
+  - https://github.com/lhns/podman-portable/actions/runs/47948828843
+  - https://github.com/lhns/podman-portable/actions/runs/47943781562
+  - https://github.com/lhns/podman-portable/actions/runs/47943787167
+  - https://github.com/lhns/podman-portable/actions/runs/47943792967
+  - https://github.com/lhns/podman-portable/actions/runs/47943797763
+  - https://github.com/lhns/gvisor-windows/actions/runs/47956511373
+  - https://github.com/lhns/podman-portable/actions/runs/48018674758
+  - https://github.com/lhns/podman-portable/actions/runs/48018688503
+  - https://github.com/lhns/podman-portable/actions/runs/48018702863
+  - https://github.com/lhns/podman-portable/actions/runs/48018716151
+  - https://github.com/lhns/podman-portable/actions/runs/48018681254
+  - https://github.com/lhns/podman-portable/actions/runs/48018695819
+  - https://github.com/lhns/podman-portable/actions/runs/48018709638
+  - https://github.com/lhns/podman-portable/actions/runs/48018721673
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-07'
+  end: '2026-12-08'
+  folded: []
+  overview: false
+  plain: 'Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable''s own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.'
+  notes: 'Owner: yes, as the next release''s change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows.'
 - id: engine-podman-sqlite-wal
   title: Podman state DB in WAL mode
   track: engine

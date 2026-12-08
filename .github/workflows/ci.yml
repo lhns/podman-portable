@@ -11,6 +11,7 @@ on:
       version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
       debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
       gvisor_ref: {description: 'build runsc and the harness from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned)', default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
   workflow_call:
     inputs:
       version: {type: string, default: ''}
@@ -18,6 +19,7 @@ on:
       runs: {type: string, default: '1'}
       zip: {type: boolean, default: false}
       gvisor_ref: {type: string, default: ''}
+      sandbox: {type: string, default: ''}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -26,6 +28,7 @@ env:
   DOCKER_VERSION: "27.3.1"
   COMPOSE_VERSION: "2.29.7"
   GVISOR_REF: ${{ inputs.gvisor_ref }}
+  SANDBOX_VARIANT: ${{ inputs.sandbox }}
 jobs:
   # The tech tree (tech-tree.yaml) is checked with the lhns/design-skills scripts.
   tech-tree:
@@ -84,6 +87,9 @@ jobs:
       - uses: ./.github/actions/clients
       - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
         shell: pwsh
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Single exe and zip launcher as a standard user
         shell: pwsh
         run: |
@@ -93,6 +99,10 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\clean-machine-test.ps1",'-Exe','C:\rt\exe\podman-portable.exe','-Zip',$zip,'-Podman',$podman,'-Docker',$docker `
             -GrantPath C:\rt,$PWD -TimeoutSeconds 2100
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       # The engine's logs and its RUNSC_HANG_DUMP (set by clean-machine-test.ps1), also when the test was killed at its timeout.
       - name: Engine logs
         if: failure() || cancelled()
@@ -114,11 +124,18 @@ jobs:
       - uses: ./.github/actions/clients
       - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
         shell: pwsh
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Users A and B at the same time
         shell: pwsh
         run: |
           $docker = (Get-ChildItem -Recurse C:\rt\tools\docker -Filter docker.exe | Select-Object -First 1).FullName
           & ci/isolation-run.ps1 -Exe C:\rt\exe\podman-portable.exe -Docker $docker
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       - name: Engine logs
         if: failure() || cancelled()
         shell: pwsh
@@ -182,12 +199,19 @@ jobs:
         with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\rt\exe'}
       - run: Rename-Item (Get-ChildItem C:\rt\exe -Filter 'podman-portable-*.exe').FullName podman-portable.exe
         shell: pwsh
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Store check as a standard user
         shell: pwsh
         run: |
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\store-check-test.ps1",'-Exe','C:\rt\exe\podman-portable.exe' `
             -GrantPath C:\rt,$PWD -TimeoutSeconds 1500
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       - name: Engine logs
         if: failure() || cancelled()
         shell: pwsh
@@ -259,6 +283,9 @@ jobs:
       - if: matrix.variant == 'zip'
         shell: pwsh
         run: Expand-Archive (Get-ChildItem C:\ci\zipdl -Filter *.zip).FullName C:\ci\zip
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Acceptance as a standard user
         shell: pwsh
         continue-on-error: true
@@ -282,6 +309,10 @@ jobs:
           $app = Get-Content -Raw C:\ci\std\results\app.txt
           "### app check (${{ matrix.mode }})", '', '```', (($app -split "`n" | Where-Object { $_ -match '^APP (TIME|FAIL|PASS)|tps' }) -join "`n"), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           if ($app -notmatch '(?m)^APP PASS' -or $app -match '(?m)^APP FAIL') { 'app check failed'; exit 1 }
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       - name: Engine logs
         if: failure()
         shell: pwsh

@@ -239,7 +239,7 @@ Generated on 2026-12-08.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 45 done</summary>
+<details><summary><b>Dec 2026</b>: 46 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -287,6 +287,7 @@ Generated on 2026-12-08.
 - `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
 - `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost.
 - `release-v070`: Release v0.7.0 (✔ done · successful). The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check.
+- `engine-appcontainer-default-evidence`: AppContainer stubs through podman-portable's gates (✔ done · unrated). Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.
 
 </details>
 
@@ -332,7 +333,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 39 nodes (29 done, 1 in progress, 7 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 40 nodes (30 done, 1 in progress, 7 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->

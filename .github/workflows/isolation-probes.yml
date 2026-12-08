@@ -11,6 +11,9 @@ on:
       only_fill: {description: 'run the disk-fill jobs only', type: boolean, default: false}
       fill_rounds: {description: 'how many times each disk-fill job runs (separate runners)', default: '1'}
       runsc_extra: {description: 'extra runsc flags for the Linux engine (RUNSC_EXTRA_FLAGS), e.g. --debug --debug-log=/tmp/isores/dbg/ --strace', default: ''}
+      sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
+env:
+  SANDBOX_VARIANT: ${{ inputs.sandbox }}
 permissions:
   contents: read
   actions: read
@@ -77,6 +80,9 @@ jobs:
           New-Item -ItemType Directory -Force C:\wl\bin | Out-Null
           Copy-Item (Get-ChildItem C:\wl\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wl\bin\podman-portable.exe
           & ci/isolation-probes/prepare-windows.ps1 -Root C:\iso -Outside C:\isoout
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Probes as a standard user
         shell: pwsh
         continue-on-error: true
@@ -84,6 +90,10 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Target','windows-${{ matrix.mode }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Share','C:\iso\share','-Outside','C:\isoout','-Out','C:\isores' `
             -GrantPath C:\wl\bin,$PWD -WritablePath C:\iso,C:\isoout,C:\isores -TimeoutSeconds 6300
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check
       - name: Engine logs
         if: always()
         shell: pwsh
@@ -290,6 +300,9 @@ jobs:
           New-Item -ItemType Directory -Force S:\lad, S:\share | Out-Null
           icacls S:\ /grant 'Users:(OI)(CI)M' | Out-Null
           Get-Volume S | Format-List DriveLetter, Size, SizeRemaining
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
       - name: Fill as a standard user
         shell: pwsh
         continue-on-error: true
@@ -297,6 +310,10 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\isolation-probes\probes.ps1",'-Group','fill','-Reserve','${{ matrix.reserve }}','-Target','windows-native','-Mode','native','-Exe','C:\wl\bin\podman-portable.exe','-Share','S:\share','-LocalAppData','S:\lad','-Out','C:\isores' `
             -GrantPath C:\wl\bin,$PWD -WritablePath C:\isores -TimeoutSeconds 6300
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check -Roots S:\lad
       - name: Engine logs
         if: always()
         shell: pwsh

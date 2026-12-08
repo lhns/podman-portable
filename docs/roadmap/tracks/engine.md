@@ -39,6 +39,7 @@ flowchart TB
     engine_keyring_quota>"✔ Execs failed after<br/>about 200"]
     engine_linux_cpu_cap_undershoot>"⚠ Linux CPU caps<br/>undershoot"]
     engine_healthcheck_missed>"✔ Healthcheck<br/>scheduler missed a<br/>container"]
+    engine_appcontainer_default_evidence[/"✔ AppContainer stubs<br/>through podman-<br/>portable's gates"/]
     engine_proxy_ca_registry_config["⛔ Proxy, CA and<br/>registry settings"]
     engine_restart_policy_on_start["⛔ Restart policies on<br/>engine start"]
     engine_events_dropped>"⚠ Events dropped by<br/>podman events"]
@@ -72,12 +73,15 @@ flowchart TB
     engine_linux_full_store_recovery ~~~ engine_keyring_quota
     engine_disk_reserve ~~~ engine_linux_cpu_cap_undershoot
     engine_run_stdin_hang ~~~ engine_healthcheck_missed
-    engine_keyring_quota ~~~ engine_proxy_ca_registry_config
-    engine_linux_cpu_cap_undershoot ~~~ engine_restart_policy_on_start
-    engine_healthcheck_missed ~~~ engine_events_dropped
+    engine_keyring_quota ~~~ engine_appcontainer_default_evidence
+    engine_linux_cpu_cap_undershoot ~~~ engine_proxy_ca_registry_config
+    engine_healthcheck_missed ~~~ engine_restart_policy_on_start
+    engine_appcontainer_default_evidence ~~~ engine_events_dropped
     engine_proxy_ca_registry_config ~~~ engine_rootless_report
     engine_restart_policy_on_start ~~~ engine_userns_auto
     engine_events_dropped ~~~ engine_podman_sqlite_wal
+    engine_rootless_report ~~~ engine_podman_sqlite_wal
+    engine_userns_auto ~~~ engine_podman_sqlite_wal
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -97,7 +101,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_healthcheck_missed succ
-    class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve unrated
+    class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence unrated
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot,engine_events_dropped,engine_rootless_report,engine_userns_auto finding
     class engine_proxy_ca_registry_config,engine_restart_policy_on_start blocked
@@ -148,6 +152,7 @@ flowchart TB
 | `engine-gpu-decision` | GPU and devices in scope? | owner-decision | owner | next | n/a | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-egress-policy-decision` | Per-container network egress policy? | owner-decision | owner | next | n/a | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-systemd-decision` | Quadlet and systemd out of scope? | owner-decision | owner | next | n/a | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates | experiment | windows-ci | done | unrated | 2026-12-07 | 2026-12-08 |  |  |  |  | docs/appcontainer-evidence.md; https://github.com/lhns/podman-portable/actions/runs/47948810983; https://github.com/lhns/podman-portable/actions/runs/47948816513; https://github.com/lhns/podman-portable/actions/runs/47948822645; https://github.com/lhns/podman-portable/actions/runs/47948828843; https://github.com/lhns/podman-portable/actions/runs/47943781562; https://github.com/lhns/podman-portable/actions/runs/47943787167; https://github.com/lhns/podman-portable/actions/runs/47943792967; https://github.com/lhns/podman-portable/actions/runs/47943797763; https://github.com/lhns/gvisor-windows/actions/runs/47956511373; https://github.com/lhns/podman-portable/actions/runs/48018674758; https://github.com/lhns/podman-portable/actions/runs/48018688503; https://github.com/lhns/podman-portable/actions/runs/48018702863; https://github.com/lhns/podman-portable/actions/runs/48018716151; https://github.com/lhns/podman-portable/actions/runs/48018681254; https://github.com/lhns/podman-portable/actions/runs/48018695819; https://github.com/lhns/podman-portable/actions/runs/48018709638; https://github.com/lhns/podman-portable/actions/runs/48018721673 |
 | `engine-podman-sqlite-wal` | Podman state DB in WAL mode | feature | windows-ci | in-progress | unrated | 2026-12-08 |  |  |  |  |  | docs/adr/0018-podman-sqlite-wal.md |
 
 ### Details per node
@@ -192,6 +197,7 @@ flowchart TB
 | `engine-gpu-decision` | GPU and devices in scope? |  |  | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. | Audit row 29: no nvproxy on Windows, none on the Linux engine, no block devices (ADR 0038); --gpus is unverified. Large (L). The CI sweep covers --device /dev/fuse and /dev/net/tun only. |  |  |  |  |
 | `engine-egress-policy-decision` | Per-container network egress policy? |  |  | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. | Audit row 31: the Windows Firewall and corporate per-app rules see one identity. netavark isolation inside the engine works (net.cross.* probes, run 47810672992). Evidence is design-level; relation to the AppContainer default (gw:platform-appcontainer-stubs-default) is open. |  |  |  |  |
 | `engine-systemd-decision` | Quadlet and systemd out of scope? |  |  | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. | Audit row 20: ADR 0011 and engine/containers.conf (no systemd; healthchecks run from the engine loop). Running systemd inside containers is untested (the sweep may probe it). Recommended: document as out of scope. |  |  |  |  |
+| `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates |  |  | Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer. | Owner: yes, as the next release's change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows. |  |  |  |  |
 | `engine-podman-sqlite-wal` | Podman state DB in WAL mode |  |  | Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost. | Owner decision 2026-12-08 (ADR 0018). Patch engine/podman-sqlite-wal.patch, build engine/build-podman.sh, check workloads job walflush. Open until CI is green; power loss is untested. |  |  |  |  |
 
 ### Folded items per node
