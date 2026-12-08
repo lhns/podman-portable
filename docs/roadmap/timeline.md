@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-08. Open bars end on that date.
+Generated on 2026-12-09. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -19,9 +19,9 @@ gantt
     Smaller first-run unpack :launcher_first_run_unpack, 2026-11-28, 2026-11-29
     Easy upgrades :launcher_easy_upgrades, 2026-11-29, 2026-11-29
     Auto-start keeps the share :launcher_autostart_keeps_share, 2026-12-01, 2026-12-02
-    Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-08
-    Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-08
-    Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-08
+    Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-09
+    Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-09
+    Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-09
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
@@ -51,24 +51,25 @@ gantt
     Keep disk room for the engine :engine_disk_reserve, 2026-12-03, 2026-12-03
     docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
-    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-08
+    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-09
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
-    Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-08
-    Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-08
-    Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-08
-    Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-08
-    Make --userns=auto work :engine_userns_auto, 2026-12-08, 2026-12-08
-    GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-08
-    Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-08
-    Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-08
+    Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-09
+    Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-09
+    Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-09
+    Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-09
+    Make --userns=auto work :engine_userns_auto, 2026-12-08, 2026-12-09
+    GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-09
+    Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-09
+    Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-09
     AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
-    Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-08
+    Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-09
     Re-check image store after outside chan… :engine_store_recheck, 2026-12-08, 2026-12-08
+    cpu-cap-4-0.5 overshoots to 0.55 :engine_cpu_cap_4_overshoot, 2026-12-08, 2026-12-09
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
     Release v0.7.0 :release_v070, 2026-12-03, 2026-12-05
-    Refresh the isolation and workload docs :active, release_docs_refresh, 2026-12-08, 2026-12-08
+    Refresh the isolation and workload docs :active, release_docs_refresh, 2026-12-08, 2026-12-09
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -88,10 +89,10 @@ gantt
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
     Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
-    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-08
-    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-08
+    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-09
+    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-09
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
-    Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-08
-    Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-08
+    Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-09
+    Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-09
 ```
 <!-- END GENERATED: timeline -->

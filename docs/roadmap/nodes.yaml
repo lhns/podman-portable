@@ -1638,3 +1638,22 @@
   overview: false
   plain: A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
   notes: 'Branch store-damage. A Temp cleaner that deletes by last-access age removed image files of a store under %TEMP% while the engine was stopped; the once-per-store marker of ADR 0016 hid it. The scan looks at directory write times of image layers (container layers skipped). The store bind also gets host-atime (gvisor-windows node fs-host-atime, ADR 0055), which only delays such loss. Fail-first CI: ci/store-check-test.ps1. 2026-12-08: Merged into pin-post070 2026-12-08; ci 48142419010 green on the branch.'
+- id: engine-cpu-cap-4-overshoot
+  title: cpu-cap-4-0.5 overshoots to 0.55
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/48074286824
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check.
+  notes: 'oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed.'

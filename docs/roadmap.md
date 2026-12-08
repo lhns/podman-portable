@@ -169,6 +169,7 @@ flowchart TB
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
+| cpu-cap-4-0.5 overshoots to 0.55 | ⚠ open | With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -189,6 +190,7 @@ flowchart TB
 - `ci-proxy-repro`: Reproduce pulls behind a proxy
 - `launcher-engine-memory-cap`: Cap the engine memory
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
+- `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
 
 **linux-ci**
 
@@ -230,7 +232,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-08.
+Generated on 2026-12-09.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -331,7 +333,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 41 nodes (31 done, 8 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 42 nodes (31 done, 9 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->
