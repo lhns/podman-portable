@@ -42,7 +42,8 @@ func engineSpec(id, root, storage, share, shareHandles, driver string, reserve i
 		tmpfs("/var/tmp", "mode=1777"),
 		// cache=watched: the store trusts its dentry cache while a watch on the host folder sees changes (a cold pull took 370 s
 		// without it, 71 s with it; gvisor-windows docs/results/2t-cold-pull.md). Needs a runsc with that fix; the --share bind keeps the default.
-		bind("/var/lib/containers", storage, append([]string{"cache=watched"}, reserveOpt...)...),
+		// host-atime (gvisor-windows ADR 0055): guests cannot set atime in the store, so NTFS keeps its own access time.
+		bind("/var/lib/containers", storage, append([]string{"cache=watched", "host-atime"}, reserveOpt...)...),
 	}
 	if share != "" {
 		// Files and folders Windows made (no stored mode) are rwx for everyone, as Docker Desktop shows its Windows binds:

@@ -1,6 +1,6 @@
 # 0016. Store check once after upgrade
 
-- Status: Accepted (coordinator, for v0.7.0)
+- Status: Superseded by 0019
 - Date: 2026-12-03
 
 ## Context

@@ -64,6 +64,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	os.WriteFile(in.path("share"), []byte(share), 0o644)                  // for the next auto-start (autoStartOptions)
 	os.WriteFile(in.path("share-handles"), []byte(o.shareHandles), 0o644) // likewise
 	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644)   // likewise
+	warnIfInTemp(in.data)
 	spec := o.spec
 	if spec == nil {
 		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve)), "", " "); err != nil {

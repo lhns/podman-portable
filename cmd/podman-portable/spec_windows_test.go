@@ -28,7 +28,7 @@ func TestEngineSpec(t *testing.T) {
 		}
 	}
 	// cache=watched is on the store bind only, not on the shared folder; the share's default modes are rwx for all.
-	store := `"options":["rbind","rw","case-sensitive","cache=watched"],"source":"C:\\d\\storage"`
+	store := `"options":["rbind","rw","case-sensitive","cache=watched","host-atime"],"source":"C:\\d\\storage"`
 	share := `"options":["rbind","rw","case-sensitive","dir-mode=0777","file-mode=0777","park-handles=off"],"source":"D:\\work"`
 	if !strings.Contains(s, store) || !strings.Contains(s, share) || strings.Count(s, "cache=watched") != 1 {
 		t.Errorf("cache=watched must be on the store bind only: %s", s)
@@ -67,6 +67,36 @@ func TestEngineSpecReserve(t *testing.T) {
 	if strings.Contains(string(off), "reserve") {
 		t.Errorf("reserve 0 left the option in: %s", off)
 	}
+}
+
+// host-atime (gvisor-windows ADR 0055) is on the store bind only, not on the share.
+func TestEngineSpecHostAtimeOnStoreOnly(t *testing.T) {
+	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0)
+	raw, _ := json.Marshal(spec)
+	var back struct {
+		Mounts []struct {
+			Destination string
+			Options     []string
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"mounts":`+mountsJSON(t, raw)+`}`), &back); err != nil {
+		t.Fatal(err)
+	}
+	for _, mt := range back.Mounts {
+		has := strings.Contains(strings.Join(mt.Options, ","), "host-atime")
+		if want := mt.Destination == "/var/lib/containers"; has != want {
+			t.Errorf("%s: host-atime %v, want %v", mt.Destination, has, want)
+		}
+	}
+}
+
+func mountsJSON(t *testing.T, raw []byte) string {
+	t.Helper()
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		t.Fatal(err)
+	}
+	return string(top["mounts"])
 }
 
 // An engine.json of a build before --share-handles has no shareHandles: an upgrade starts the new engine with short handles.

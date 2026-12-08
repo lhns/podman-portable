@@ -26,6 +26,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - `podman events` can drop container start events. `pp:engine-events-dropped`.
 - Linux engine: `--cpus` undershoots (`--cpus 0.5` gives 0.30 to 0.41 cores). `pp:engine-linux-cpu-cap-undershoot`.
 - Linux engine: `podman info` says `Rootless: false` although it runs rootless, which can mislead tools that pick a uid strategy from it. `pp:engine-rootless-report`.
+- Windows: guests cannot set the access time of files in the image store, volumes or container layers (`touch -a`, `cp -p` and `tar` keep NTFS's own access time), so a Temp cleaner that deletes by last-access age cannot be fooled by an old time from a tar; keep the data folder out of `%TEMP%`. `pp:engine-store-recheck`.
 - No systemd: no Quadlet, `podman generate systemd` or `auto-update`; healthchecks run from the engine's own loop. By design. `pp:engine-systemd-decision`.
 - No GPU or host devices (`--gpus`, `/dev/dri`), no block devices (unverified for `--gpus`). `pp:engine-gpu-decision`.
 - No IPv6 beyond loopback, no ICMP to the internet (`ping 8.8.8.8` fails), no multicast; `--network host` is the engine's network, not the host's. No tree node yet.

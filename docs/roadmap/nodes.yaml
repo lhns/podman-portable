@@ -1618,3 +1618,22 @@
   overview: false
   plain: The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release.
   notes: Release-blocking. On gvisor-windows branch start-hotspot the default of the text cache is 256 MB and adds about 330 MB to the engine. Before that branch merges and the pin moves, run the podman-portable oom and soak workloads (and read the engine memory numbers the README quotes) against that exe; update the README memory figures if they change.
+- id: engine-store-recheck
+  title: Re-check image store after outside changes
+  track: engine
+  kind: defect
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0019-store-recheck-after-outside-changes.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
+  notes: 'Branch store-damage. A Temp cleaner that deletes by last-access age removed image files of a store under %TEMP% while the engine was stopped; the once-per-store marker of ADR 0016 hid it. The scan looks at directory write times of image layers (container layers skipped). The store bind also gets host-atime (gvisor-windows node fs-host-atime, ADR 0055), which only delays such loss. Fail-first CI: ci/store-check-test.ps1.'

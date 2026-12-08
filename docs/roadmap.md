@@ -169,6 +169,7 @@ flowchart TB
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
+| Re-check image store after outside changes | ⚠ open | A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -330,7 +331,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 40 nodes (30 done, 8 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 41 nodes (30 done, 1 in progress, 8 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->

@@ -4,22 +4,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 )
 
-// Store check (ADR 0016). v0.5 and v0.6 could leave a half-removed layer behind (metadata in layers.json, no diff folder).
-// Once per store, right after the engine answers, Podman's own check removes the images such layers belong to.
+// Store check (ADR 0016, ADR 0019). v0.5 and v0.6 could leave a half-removed layer behind, and a Windows Temp cleaner can delete
+// the files of image layers while the engine is stopped. Podman's own full check, with repair, removes the images such layers
+// belong to. It runs when the marker is missing and when a layer folder changed from outside since the last check.
 const storeCheckMarker = "store-check-v1"
 
-// storeCheck runs the check once per store over the engine socket sock (on Linux the supervisor's, not in.sock); it never fails the start. The marker is written only after a check that
-// finished, so a failed one runs again on the next start.
+// storeCheck runs the check over the engine socket sock (on Linux the supervisor's, not in.sock) when needed; it never fails the
+// start. The marker is rewritten after every check that finished (its mtime is the stamp of the scan), so a failed one runs
+// again on the next start.
 func storeCheck(in *instance, sock string) {
 	marker := in.path(storeCheckMarker)
-	if _, err := os.Stat(marker); err == nil {
+	st, err := os.Stat(marker)
+	if err == nil && !imageLayersChangedSince(in.path("storage", "storage"), st.ModTime()) {
 		return
 	}
 	lines, err := runStoreCheck(sock)
@@ -31,6 +36,72 @@ func storeCheck(in *instance, sock string) {
 		fmt.Fprintln(os.Stderr, l)
 	}
 	os.WriteFile(marker, []byte("done\n"), 0o644)
+}
+
+// imageLayersChangedSince reports whether an image layer's folders were changed from outside: a directory under
+// overlay/<id>/diff with a write time later than both the marker (stamp) and the layer's link file (its creation). Deleting a
+// file bumps its directory's write time, and only directories are statted. Container layers are skipped (the engine changes
+// them), as are volatile ones.
+func imageLayersChangedSince(store string, stamp time.Time) bool {
+	skip := map[string]bool{}
+	var cs []struct{ Layer string }
+	readJSON(filepath.Join(store, "overlay-containers", "containers.json"), &cs)
+	for _, c := range cs {
+		skip[c.Layer] = true
+	}
+	var vs []struct{ ID string }
+	readJSON(filepath.Join(store, "overlay-layers", "volatile-layers.json"), &vs)
+	for _, v := range vs {
+		skip[v.ID] = true
+	}
+	var ls []struct{ ID string }
+	readJSON(filepath.Join(store, "overlay-layers", "layers.json"), &ls)
+	for _, l := range ls {
+		if skip[l.ID] || strings.ContainsAny(l.ID, `/\`) {
+			continue
+		}
+		base := stamp
+		if st, err := os.Stat(filepath.Join(store, "overlay", l.ID, "link")); err == nil && st.ModTime().After(base) {
+			base = st.ModTime()
+		}
+		changed := false
+		filepath.WalkDir(filepath.Join(store, "overlay", l.ID, "diff"), func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || !d.IsDir() {
+				return nil
+			}
+			if fi, err := d.Info(); err == nil && fi.ModTime().After(base) {
+				changed = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		if changed {
+			return true
+		}
+	}
+	return false
+}
+
+func readJSON(path string, v any) {
+	if b, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(b, v)
+	}
+}
+
+// inTempDir reports whether dir is tmp or lies below it (cleaned absolute paths, case-insensitive, on a path-segment boundary).
+func inTempDir(dir, tmp string) bool {
+	d, t := strings.ToLower(filepath.Clean(dir)), strings.ToLower(filepath.Clean(tmp))
+	if t == "." || !filepath.IsAbs(d) || !filepath.IsAbs(t) {
+		return false
+	}
+	return d == t || strings.HasPrefix(d, strings.TrimRight(t, `/\`)+string(filepath.Separator))
+}
+
+// warnIfInTemp prints one line when the data folder is under Temp, where a cleaner that deletes by last-access age can remove image files.
+func warnIfInTemp(data string) {
+	if abs, err := filepath.Abs(data); err == nil && inTempDir(abs, os.TempDir()) {
+		fmt.Fprintf(os.Stderr, "podman-portable: warning: the data folder %s is inside the Temp folder; Windows cleanup can delete image files there. Use a folder outside Temp (see README).\n", abs)
+	}
 }
 
 func runStoreCheck(sock string) ([]string, error) {
@@ -72,11 +143,11 @@ func storeCheckLines(body []byte) ([]string, error) {
 				what = what[:12]
 			}
 		}
-		out = append(out, fmt.Sprintf("podman-portable: removed damaged image %s left by an older version (pull it again)", what))
+		out = append(out, fmt.Sprintf("podman-portable: removed damaged image %s (files of it were missing; pull it again)", what))
 	}
 	sort.Strings(out)
 	if len(out) == 0 && len(rep.RemovedLayers) > 0 {
-		out = append(out, fmt.Sprintf("podman-portable: removed %d damaged layers left by an older version", len(rep.RemovedLayers)))
+		out = append(out, fmt.Sprintf("podman-portable: removed %d damaged layers (files of them were missing; pull the images again)", len(rep.RemovedLayers)))
 	}
 	return out, nil
 }
