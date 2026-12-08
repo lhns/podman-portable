@@ -1563,3 +1563,22 @@
   overview: false
   plain: The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd.
   notes: 'Audit row 20: ADR 0011 and engine/containers.conf (no systemd; healthchecks run from the engine loop). Running systemd inside containers is untested (the sweep may probe it). Recommended: document as out of scope.'
+- id: engine-podman-sqlite-wal
+  title: Podman state DB in WAL mode
+  track: engine
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence:
+  - docs/adr/0018-podman-sqlite-wal.md
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost.
+  notes: Owner decision 2026-12-08 (ADR 0018). Patch engine/podman-sqlite-wal.patch, build engine/build-podman.sh, check workloads job walflush. Open until CI is green; power loss is untested.

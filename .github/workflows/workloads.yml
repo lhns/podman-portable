@@ -4,7 +4,7 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
@@ -41,8 +41,11 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle']]
+          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle', 'walflush']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
+          # walflush is a job of its own (below), not a matrix entry.
+          w = [x for x in w if x != 'walflush']
+          if not w: raise SystemExit('walflush runs beside at least one matrix workload (or with all)')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
@@ -117,6 +120,54 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
+  # ADR 0018: disk flushes per `podman run` of this build against a release, and an engine kill in the middle of a create loop.
+  walflush:
+    name: walflush
+    needs: [plan, launcher]
+    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != '')) && (inputs.workloads == 'all' || inputs.workloads == '' || contains(format(',{0},', inputs.workloads), ',walflush,'))
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: The exe of release ${{ inputs.exe_release }}
+        if: needs.plan.outputs.exe_run == 'release'
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download '${{ inputs.exe_release }}' -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wal\dl
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.exe_run != 'release'
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wal\dl'
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Exes (this build, and release v0.7.0 without the patch)
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          New-Item -ItemType Directory -Force C:\wal\bin, C:\wal\old, C:\wal\work, C:\wal\out | Out-Null
+          Copy-Item (Get-ChildItem C:\wal\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wal\bin\podman-portable.exe
+          gh release download v0.7.0 -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wal\old
+          Rename-Item (Get-ChildItem C:\wal\old -Filter '*.exe').FullName podman-portable.exe
+          Get-ChildItem C:\wal\bin, C:\wal\old | Select-Object FullName, Length
+      - name: Flushes and crash test as a standard user
+        shell: pwsh
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\wal-flush-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Old','C:\wal\old\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out' `
+            -GrantPath C:\wal\bin,C:\wal\old,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 2700
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: if (Test-Path C:\wal\out\wal-flush.md) { Get-Content C:\wal\out\wal-flush.md | Add-Content $env:GITHUB_STEP_SUMMARY }
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\wal\out\engine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: wal-flush, path: 'C:\wal\out', retention-days: 14}
   # The Linux control of sqlitediag (node engine-sqlite-rollback-lock): the sqlite cases with stock rootless Podman on the
   # runner, and with podman-portable's Linux engine when linux_exe_run names a ci run; plus an strace of SQLite's commit.
   sqlite-linux:

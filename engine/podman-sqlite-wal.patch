@@ -1,0 +1,25 @@
+diff --git a/libpod/sqlite_state.go b/libpod/sqlite_state.go
+index 24fb7aa..7f478ef 100644
+--- a/libpod/sqlite_state.go
++++ b/libpod/sqlite_state.go
+@@ -34,8 +34,10 @@ const (
+ 	sqliteDbFilename = "db.sql"
+ 	// Deal with timezone automatically.
+ 	sqliteOptionLocation = "_loc=auto"
+-	// Force an fsync after each transaction (https://www.sqlite.org/pragma.html#pragma_synchronous).
+-	sqliteOptionSynchronous = "&_sync=FULL"
++	// podman-portable: WAL with synchronous=NORMAL (docs/adr/0018-podman-sqlite-wal.md); was FULL.
++	sqliteOptionSynchronous = "&_sync=NORMAL"
++	// Write-ahead log, persistent in the database file (https://www.sqlite.org/pragma.html#pragma_journal_mode).
++	sqliteOptionJournalMode = "&_journal_mode=WAL"
+ 	// Allow foreign keys (https://www.sqlite.org/pragma.html#pragma_foreign_keys).
+ 	sqliteOptionForeignKeys = "&_foreign_keys=1"
+ 	// Make sure that transactions happen exclusively.
+@@ -47,6 +49,7 @@ const (
+ 	sqliteOptions = "?" +
+ 		sqliteOptionLocation +
+ 		sqliteOptionSynchronous +
++		sqliteOptionJournalMode +
+ 		sqliteOptionForeignKeys +
+ 		sqliteOptionTXLock +
+ 		sqliteOptionCaseSensitiveLike
