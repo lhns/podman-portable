@@ -1,25 +1,59 @@
 diff --git a/libpod/sqlite_state.go b/libpod/sqlite_state.go
-index 24fb7aa..7f478ef 100644
+index 24fb7aa..cf1a0e8 100644
 --- a/libpod/sqlite_state.go
 +++ b/libpod/sqlite_state.go
-@@ -34,8 +34,10 @@ const (
+@@ -34,8 +34,8 @@ const (
  	sqliteDbFilename = "db.sql"
  	// Deal with timezone automatically.
  	sqliteOptionLocation = "_loc=auto"
 -	// Force an fsync after each transaction (https://www.sqlite.org/pragma.html#pragma_synchronous).
 -	sqliteOptionSynchronous = "&_sync=FULL"
-+	// podman-portable: WAL with synchronous=NORMAL (docs/adr/0018-podman-sqlite-wal.md); was FULL.
++	// podman-portable: synchronous=NORMAL in WAL mode (docs/adr/0018-podman-sqlite-wal.md); was FULL.
 +	sqliteOptionSynchronous = "&_sync=NORMAL"
-+	// Write-ahead log, persistent in the database file (https://www.sqlite.org/pragma.html#pragma_journal_mode).
-+	sqliteOptionJournalMode = "&_journal_mode=WAL"
  	// Allow foreign keys (https://www.sqlite.org/pragma.html#pragma_foreign_keys).
  	sqliteOptionForeignKeys = "&_foreign_keys=1"
  	// Make sure that transactions happen exclusively.
-@@ -47,6 +49,7 @@ const (
- 	sqliteOptions = "?" +
- 		sqliteOptionLocation +
- 		sqliteOptionSynchronous +
-+		sqliteOptionJournalMode +
- 		sqliteOptionForeignKeys +
- 		sqliteOptionTXLock +
- 		sqliteOptionCaseSensitiveLike
+@@ -89,6 +89,10 @@ func NewSqliteState(runtime *Runtime) (_ State, defErr error) {
+ 		}
+ 	}()
+ 
++	if err := sqliteUseWAL(conn); err != nil {
++		return nil, err
++	}
++
+ 	if err := initSQLiteDB(conn); err != nil {
+ 		return nil, err
+ 	}
+@@ -100,6 +104,32 @@ func NewSqliteState(runtime *Runtime) (_ State, defErr error) {
+ 	return state, nil
+ }
+ 
++// sqliteUseWAL puts the database in WAL mode once (podman-portable, docs/adr/0018-podman-sqlite-wal.md). The mode is
++// kept in the file, so connections do not set it: switching a rollback-journal file needs a lock upgrade that SQLite
++// does not wait for, and two processes switching at once failed with "database is locked". The switch is retried
++// until it takes; anything but WAL is an error, as synchronous=NORMAL is only safe in WAL mode.
++func sqliteUseWAL(conn *sql.DB) error {
++	deadline := time.Now().Add(100 * time.Second)
++	for {
++		var mode string
++		err := conn.QueryRow("PRAGMA journal_mode;").Scan(&mode)
++		if err == nil && !strings.EqualFold(mode, "wal") {
++			err = conn.QueryRow("PRAGMA journal_mode = WAL;").Scan(&mode)
++		}
++		if err == nil && strings.EqualFold(mode, "wal") {
++			return nil
++		}
++		if err == nil {
++			err = fmt.Errorf("journal mode is %q", mode)
++		}
++		if time.Now().After(deadline) {
++			return fmt.Errorf("podman-portable: setting the WAL journal mode of the database: %w", err)
++		}
++		logrus.Debugf("Setting the WAL journal mode, will retry: %v", err)
++		time.Sleep(50 * time.Millisecond)
++	}
++}
++
+ // Name gets the name of the current DB backend.
+ func (s *SQLiteState) Name() string {
+ 	return config.DBBackendSQLite.String()

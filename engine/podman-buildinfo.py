@@ -106,10 +106,11 @@ same('podman --version', v(pkg), v(out))
 data = open(out, 'rb').read()
 # libpod's options are one constant string. containers/image's blob-info cache has its own
 # "?_loc=auto&_sync=FULL&_foreign_keys=1&_txlock=exclusive", so the unpatched libpod string is told by its &_cslike=TRUE.
-new = b'?_loc=auto&_sync=NORMAL&_journal_mode=WAL&_foreign_keys=1&_txlock=exclusive&_cslike=TRUE'
+new = b'?_loc=auto&_sync=NORMAL&_foreign_keys=1&_txlock=exclusive&_cslike=TRUE'
+wal = b'podman-portable: setting the WAL journal mode of the database'  # (sqliteUseWAL's error text)
 old = b'?_loc=auto&_sync=FULL&_foreign_keys=1&_txlock=exclusive&_cslike=TRUE'
 print(f'patched libpod options in the binary: {new in data}; unpatched: {old in data}')
-if new not in data or old in data:
+if new not in data or wal not in data or old in data:
     bad.append('patch not in the binary')
 print(f'sizes: packaged {os.path.getsize(pkg)}, patched {os.path.getsize(out)}')
 if bad:
