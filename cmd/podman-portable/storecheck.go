@@ -65,11 +65,13 @@ func imageLayersChangedSince(store string, stamp time.Time) bool {
 			base = st.ModTime()
 		}
 		changed := false
-		filepath.WalkDir(filepath.Join(store, "overlay", l.ID, "diff"), func(_ string, d fs.DirEntry, err error) error {
+		filepath.WalkDir(filepath.Join(store, "overlay", l.ID, "diff"), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || !d.IsDir() {
 				return nil
 			}
-			if fi, err := d.Info(); err == nil && fi.ModTime().After(base) {
+			// Lstat, not d.Info: on Windows the listing carries the time NTFS copies into the parent folder, which a delete updates
+			// only later; Lstat opens the folder and reads its own time.
+			if fi, err := os.Lstat(p); err == nil && fi.ModTime().After(base) {
 				changed = true
 				return fs.SkipAll
 			}
