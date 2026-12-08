@@ -20,7 +20,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - Containers cannot reach services on the host's localhost; `host.containers.internal` does not map to it. Workaround: listen on the host's LAN address. `pp:launcher-host-loopback-option`.
 - One `--share` only; a bind outside it fails, and changing it ends every container. Workaround: share a broad folder. `pp:launcher-multiple-shares`.
 - Containers with `--restart=always` or `unless-stopped` are not restarted when the engine starts (after `stop`/`start`, an upgrade or a reboot). Workaround: start them by hand. `pp:engine-restart-policy-on-start`.
-- Images of another architecture fail (`--platform linux/arm64`: `Exec format error`; no binfmt_misc, so qemu builds fail too). No tree node yet.
+- Images of another architecture fail (`--platform linux/arm64`: `Exec format error`; no binfmt_misc, so qemu builds fail too). Node `gw:sentry-foreign-arch-containers`.
 - Windows reports a fixed 2 GB `MemTotal` in `/proc/meminfo`, so JVMs without `-Xmx` and auto-tuning databases size themselves from it. Workaround: set the heap or memory explicitly. `gw:sentry-meminfo-windows`.
 - There is no engine-wide memory cap and no default per-container limit; a container without `--memory` can take host memory until it runs out. Workaround: always pass `--memory`. `pp:launcher-engine-memory-cap`.
 - `podman events` can drop container start events. `pp:engine-events-dropped`.
