@@ -11,6 +11,7 @@
 param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Part,
   [string]$Harness = 'claude', [string]$Mode = 'native', [string]$AwRef = 'main', [string]$ShareHandles = '')
 $ErrorActionPreference = 'Continue'
+. "$PSScriptRoot\..\..\common.ps1"
 $results = "$Root\results"; New-Item -ItemType Directory -Force $results | Out-Null
 $out = "$results\aw.txt"
 function Rec([string]$kind, [string]$name, [string]$detail) {
@@ -20,12 +21,7 @@ function Rec([string]$kind, [string]$name, [string]$detail) {
 function Check([string]$name, [bool]$ok, [string]$detail) { Rec $(if ($ok) { 'PASS' } else { 'FAIL' }) $name $detail }
 function Tail([string]$s, [int]$n = 6) { (($s -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last $n) -join ' | ' }
 
-switch ($Mode) {
-  'native' { $env:WINSTUB_FSMODE = 'native' }
-  'rewrite' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_KEEP_AVX512 = '1' }
-  'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
-  default { throw "unknown mode $Mode" }
-}
+Set-StubMode $Mode
 Rec INFO mode "$Mode part=$Part harness=$Harness share-handles=$(if ($ShareHandles) { $ShareHandles } else { 'default' }) user=$env:USERNAME"
 & $Exe install | Out-Null
 $bin = "$env:LOCALAPPDATA\podman-portable\bin"

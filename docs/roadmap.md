@@ -155,9 +155,20 @@ flowchart TB
 | Linux launcher on rootless runsc | ✔ done · unrated | The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox. |
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
+| Cap the engine memory | ○ next | An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop. |
+| Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
+| Several shared folders | ⛔ blocked | More than one folder can be shared with containers, or the share can change without ending every container. |
 | Linux install before first start | ⚠ open | On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
+| Proxy, CA and registry settings | ⛔ blocked | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
+| Restart policies on engine start | ⛔ blocked | Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux. |
+| Events dropped by podman events | ⚠ open | podman events sometimes misses container start events, so tools that follow events could miss state changes. |
+| Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
+| Make --userns=auto work | ⚠ open | podman run --userns=auto works instead of failing. |
+| GPU and devices in scope? | ○ next | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. |
+| Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
+| Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Double-mapped JIT code crashes | ⚠ open | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. |
 | .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
 | ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
@@ -165,11 +176,14 @@ flowchart TB
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
+| Refresh the isolation and workload docs | ○ next | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
+| Sweep untested Podman features | ○ next | One CI run that tries every Podman feature we have never run (restart policies, secrets, kube play, private registries, no network, custom DNS, devices, checkpoint, stop signals, startup healthchecks) against stock Podman and records what differs. |
+| Reproduce pulls behind a proxy | ○ next | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -177,6 +191,9 @@ flowchart TB
 <!-- BEGIN GENERATED: ready-now -->
 **windows-ci**
 
+- `ci-cli-surface-sweep`: Sweep untested Podman features
+- `ci-proxy-repro`: Reproduce pulls behind a proxy
+- `launcher-engine-memory-cap`: Cap the engine memory
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes
 - `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes
 - `engine-win-ptrace`: ptrace does not work on Windows
@@ -186,6 +203,9 @@ flowchart TB
 **linux-ci**
 
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
+- `engine-events-dropped`: Events dropped by podman events
+- `engine-rootless-report`: Linux engine reports wrong mode
+- `engine-userns-auto`: Make --userns=auto work
 - `launcher-linux-install-fresh-home`: Linux install before first start
 - `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM
 
@@ -193,6 +213,10 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
+
+**none**
+
+- `release-docs-refresh`: Refresh the isolation and workload docs
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -210,7 +234,9 @@ _None._
 ## Waiting on the owner
 
 <!-- BEGIN GENERATED: waiting-on-owner -->
-_None._
+- `engine-gpu-decision`: GPU and devices in scope?
+- `engine-egress-policy-decision`: Per-container network egress policy?
+- `engine-systemd-decision`: Quadlet and systemd out of scope?
 <!-- END GENERATED: waiting-on-owner -->
 
 ## Timeline
@@ -317,8 +343,8 @@ Generated on 2026-12-08.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [launcher - launcher](roadmap/tracks/launcher.md): 8 nodes (7 done, 1 next)
-- [engine - engine](roadmap/tracks/engine.md): 36 nodes (29 done, 7 next)
-- [release - release](roadmap/tracks/release.md): 3 nodes (3 done)
-- [ci - ci](roadmap/tracks/ci.md): 22 nodes (20 done, 2 next)
+- [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (7 done, 2 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 44 nodes (29 done, 13 next, 2 blocked)
+- [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 next)
+- [ci - ci](roadmap/tracks/ci.md): 24 nodes (20 done, 4 next)
 <!-- END GENERATED: tracks -->

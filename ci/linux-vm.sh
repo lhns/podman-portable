@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Boots the latest Fedora Cloud image (SELinux enforcing) under KVM on the runner and runs ci/linux-vm-guest.sh in it as an
-# unprivileged user. No /dev/kvm: reports "skipped" and exits 0.
+# Boots the latest Fedora Cloud image (SELinux enforcing) on the runner (KVM when /dev/kvm is writable, else slow software
+# emulation, TCG) and runs ci/linux-vm-guest.sh in it as an unprivileged user.
 # Usage: linux-vm.sh <launcher>        Output: $OUT (default ./vm-out): console.log, guest.log, summary.txt
 set -euo pipefail
 exe=$(realpath "$1"); here=$(cd "$(dirname "$0")" && pwd)

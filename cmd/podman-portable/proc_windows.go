@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,6 +100,8 @@ func lockFile(path string, wait time.Duration) (release func(), err error) {
 }
 
 // userLock takes the per-user named mutex of the engine (any copy of the exe, any session of the user) and waits up to wait.
+// A Windows mutex belongs to the OS thread that took it and only that thread can release it, so the calling goroutine is pinned
+// to its thread until release runs, which must be on the same goroutine (the callers defer it).
 func userLock(wait time.Duration) (release func(), err error) {
 	sid, err := currentSID()
 	if err != nil {
@@ -112,12 +115,14 @@ func userLock(wait time.Duration) (release func(), err error) {
 	if h == 0 {
 		return nil, err
 	}
+	runtime.LockOSThread()
 	ev, _ := windows.WaitForSingleObject(h, uint32(wait.Milliseconds()))
 	if ev != windows.WAIT_OBJECT_0 && ev != windows.WAIT_ABANDONED {
+		runtime.UnlockOSThread()
 		windows.CloseHandle(h)
 		return nil, fmt.Errorf("another podman-portable start of this user did not finish within %s", wait)
 	}
-	return func() { windows.ReleaseMutex(h); windows.CloseHandle(h) }, nil
+	return func() { windows.ReleaseMutex(h); runtime.UnlockOSThread(); windows.CloseHandle(h) }, nil
 }
 
 // pipeExists reports whether the named pipe \\.\pipe\name exists.

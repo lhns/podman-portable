@@ -53,11 +53,15 @@ func runClient(tool string, args []string) int {
 		fmt.Fprintln(os.Stderr, "podman-portable: starting the engine")
 		o := autoStartOptions(in)
 		saved := os.Stdout
-		if null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
+		null, nerr := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+		if nerr == nil {
 			os.Stdout = null
 		}
 		rc, err := cmdStart(home, o)
 		os.Stdout = saved
+		if nerr == nil {
+			null.Close()
+		}
 		if err != nil {
 			return fail(err)
 		}

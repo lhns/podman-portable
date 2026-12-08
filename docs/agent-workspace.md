@@ -1,10 +1,10 @@
 # Workload: agent-workspace on the docker shim
 
-**Verdict:** On the gvisor-windows pin of the v0.7.0 merge train, agent-workspace's harnesses run on podman-portable's docker as a standard user: the published harness images unpack, `claude --version`, `opencode --version` and hermes (on the Python uv downloads) run in all three modes, and every harness passes agent-workspace's smoke test (runs 47108244730, 47118203318). Not ours: the Linux leg (`.claude not writable`, an agent-workspace uid choice that fails the same on stock rootless Podman; below) and agent-workspace's own hermes-state script on its Linux image.
+**Verdict:** On the gvisor-windows pin of the v0.7.0 merge train, agent-workspace's harnesses run on podman-portable's docker as a standard user: the published harness images unpack, `claude --version`, `opencode --version` and hermes (on the Python uv downloads) run in all three modes, and every harness passes agent-workspace's smoke test (runs 47108244730, 47118203318). The Linux leg failed on an agent-workspace uid choice (`.claude not writable`, the same on stock rootless Podman; below); agent-workspace PR #78 (merged, now ee8d8939d) fixed it and the leg passes (run 47935285309). Not ours: agent-workspace's own hermes-state script on its Linux image.
 
 In detail: `run-agent.bat` picks the Linux images, its compose binds of the checkout and the workspace work, the agent user (uid 1000) writes into the workspace, `git status` works and agent-workspace's start and launch tests pass. Every published harness image fails to unpack (lchown of a symlink), and in the locally built images native binaries fail to execute with ENOMEM (claude, cline, hermes' Python): they are non-PIE programs fixed at 0x200000, below the engine's guest range (gvisor-windows results 3k, ADR 0035).
 
-CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `ci/workloads/agent-workspace/`. agent-workspace at 7d66d0b, as a fresh standard user, `C:\aw` as the share, the checkout at `C:\aw\agent-workspace` and also the workspace (as in agent-workspace's own Windows CI). No API keys.
+CI: `.github/workflows/workloads-agent-workspace.yml` (dispatch only), scripts `ci/workloads/agent-workspace/`. agent-workspace at ee8d8939d (the workflow's `aw_ref` input; runs before the Linux fix used 7d66d0b), as a fresh standard user, `C:\aw` as the share, the checkout at `C:\aw\agent-workspace` and also the workspace (as in agent-workspace's own Windows CI). No API keys.
 
 | run | head | what it shows |
 |---|---|---|
@@ -54,7 +54,7 @@ The rows below are the findings before these fixes.
 | **Piped stdin does not end a `docker compose run`**: `echo hello \| docker compose run -T` prints `hello` and keeps running; `echo hello \| docker run -i` (podman client, unix socket) ends. agent-workspace's "piped stdin reaches the harness" hangs the same way. | probe `stdin-eof-*` | suspected: half-close not relayed by runsc's `--pipe-forward` (compose uses the named pipe); not isolated |
 | **A bind outside the share** fails with `statfs /mnt/c/Users/.../aw-outside: no such file or directory` (compose and docker run): the engine sees only the share. | probe | by design (gvisor-windows ADR 0018); the launcher now says after the failed call that the folder is outside the share and how to share it (acceptance `bind-outside-share`) |
 | **run.bat prints "Access is denied." on most launches, and `shared\.last-harness` stays at an earlier run's** (its timestamp lags the last launch; the launch dir is still removed). Inferred: its `move` onto `.last-harness` fails because the launcher core read that file less than a second before (gvisor-windows ADR 0032, parked handles). | harness and time `leftovers-*` | fixed by short handles on the share (podman-portable ADR 0014, default from share-handle-option): the move worked in every run (run 46865469304, `.last-harness` written 2 s before the end against 69 s and 115 s with parked handles) |
-| **Linux leg** (claude): `/home/agent/.claude not writable`, and `touch` in the workspace is denied. | job `linux`, run 47218280681 | agent-workspace (below) |
+| **Linux leg** (claude): `/home/agent/.claude not writable`, and `touch` in the workspace is denied. Fixed in agent-workspace PR #78; green at ee8d8939d. | job `linux`, run 47218280681; passing: 47935285309 | agent-workspace (below) |
 
 ## The Linux leg: agent-workspace's uid remap on a rootless engine
 
@@ -68,7 +68,7 @@ Run 47218280681, same lines without agent-workspace (`AW INFO bind-*` and the jo
 | stock rootless Podman (runner) | `0:0` | Permission denied | (not run) |
 | rootful Docker (runner) | `1001:1001` | yes | (not run) |
 
-So agent-workspace fails the same on stock rootless Podman; podman-portable is not changed for it. What agent-workspace could do: treat Podman as rootless when `{{.Host.Security.Rootless}}` is true, and keep the agent as root on rootless engines (root is the host user there). One catch on our side, recorded here: podman-portable's engine reports `Host.Security.Rootless: false` (Podman runs as root inside the sandbox), so a check of that flag does not see it; a direct probe does (`stat -c %u` of a bind of a folder the user owns gives 0).
+So agent-workspace failed the same on stock rootless Podman; podman-portable was not changed for it. agent-workspace PR #78 (ADR 30 there, merged, now ee8d8939d) detects a rootless engine by a probe (a read-only bind and `stat -c %u`, owner 0 means rootless) and runs the agent as uid 0 there; the Linux leg passes with it (run 47935285309). A check of `{{.Host.Security.Rootless}}` would not have worked, as podman-portable's engine reports `Host.Security.Rootless: false` (Podman runs as root inside the sandbox), so a check of that flag does not see it.
 
 ## Replace by rename while a container reads (gvisor-windows ADR 0032)
 
