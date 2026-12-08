@@ -15,7 +15,8 @@ if ($p1 -and $p2) {
     if (-not $built) { $b.Out | Set-Content "$Out/goupx-build.log" }
     $last = ($b.Out -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / '
     # BuildKit (stock docker) may hide the RUN output, so the marker is only noted; a failing RUN fails the build anyway.
-    Result 'goupx-build' $built "exit $($b.Rc) in $($b.Secs) s; RUN marker in the build output: $marker; last lines: [$last]"
+    $steps = (@('GO-BUILD-OK', 'UPX-PACK-OK', 'UPX-TEST-OK', 'UPX-RUN-IN-BUILD') | Where-Object { $b.Out -match $_ }) -join ','
+    Result 'goupx-build' $built "exit $($b.Rc) in $($b.Secs) s; steps done (markers): [$steps]; RUN marker in the build output: $marker; last lines: [$last]"
     if ($built) {
       & $podman rm -f $ctr *> $null
       $r = Invoke-Timed 120 @('run', '--rm', '--name', $ctr, $tag)
@@ -26,7 +27,7 @@ if ($p1 -and $p2) {
     foreach ($u in '0', '1') {
       $x = Run-ShTimed 300 $goImg "$WorkloadDir/repro.sh" @('--name', 'wl-goupx-repro', '-e', "UPGRADE=$u")
       & $podman rm -f wl-goupx-repro *> $null
-      $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(LINK|APT)|rror|nable|such' } | Select-Object -First 8) -join ' / '
+      $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(LINK|APT)|rror|nable|such' } | Select-Object -First 12) -join ' / '
       if ($u -eq '0') { Result 'goupx-repro-hardlink' ($x.Out -match 'LINK-LOWER rc=0' -and $x.Out -match 'LINK-UPPER rc=0') "exit $($x.Rc): [$m]" }
       else { Result 'goupx-repro-apt-upgrade' ($x.Out -match 'APT-UPGRADE rc=0') "exit $($x.Rc) in $($x.Secs) s: [$m]" }
     }

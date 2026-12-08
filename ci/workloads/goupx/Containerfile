@@ -9,10 +9,11 @@ RUN curl -fsSLo /tmp/upx.tar.xz https://github.com/upx/upx/releases/download/v4.
  && install -m755 /tmp/upx-4.2.4-amd64_linux/upx /usr/local/bin/upx
 WORKDIR /src
 COPY hello.go .
-RUN CGO_ENABLED=0 go build -ldflags='-s -w' -o hello hello.go \
- && upx --best --lzma hello \
- && upx -t hello \
- && echo "UPX-RUN-IN-BUILD $(./hello)"
+# One step each, so a failure names its program (round 3: a syscall the lazy patching missed killed this step on Windows).
+RUN CGO_ENABLED=0 go build -ldflags='-s -w' -o hello hello.go && echo "GO-BUILD-OK $(./hello)"
+RUN upx --best --lzma hello && echo UPX-PACK-OK
+RUN upx -t hello && echo UPX-TEST-OK
+RUN echo "UPX-RUN-IN-BUILD $(./hello)"
 
 FROM docker.io/library/debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 COPY --from=build /src/hello /usr/local/bin/hello
