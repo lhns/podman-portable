@@ -169,7 +169,6 @@ flowchart TB
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
-| Re-check image store after outside changes | ⚠ open | A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -237,7 +236,7 @@ Generated on 2026-12-08.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 46 done</summary>
+<details><summary><b>Dec 2026</b>: 47 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -286,6 +285,7 @@ Generated on 2026-12-08.
 - `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost.
 - `release-v070`: Release v0.7.0 (✔ done · successful). The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check.
 - `engine-appcontainer-default-evidence`: AppContainer stubs through podman-portable's gates (✔ done · unrated). Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.
+- `engine-store-recheck`: Re-check image store after outside changes (✔ fixed). A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
 
 </details>
 
@@ -331,7 +331,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 41 nodes (30 done, 1 in progress, 8 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 41 nodes (31 done, 8 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->

@@ -1622,18 +1622,19 @@
   title: Re-check image store after outside changes
   track: engine
   kind: defect
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - docs/adr/0019-store-recheck-after-outside-changes.md
+  - https://github.com/lhns/podman-portable/actions/runs/48142419010
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-08
   folded: []
   overview: false
   plain: A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
-  notes: 'Branch store-damage. A Temp cleaner that deletes by last-access age removed image files of a store under %TEMP% while the engine was stopped; the once-per-store marker of ADR 0016 hid it. The scan looks at directory write times of image layers (container layers skipped). The store bind also gets host-atime (gvisor-windows node fs-host-atime, ADR 0055), which only delays such loss. Fail-first CI: ci/store-check-test.ps1.'
+  notes: 'Branch store-damage. A Temp cleaner that deletes by last-access age removed image files of a store under %TEMP% while the engine was stopped; the once-per-store marker of ADR 0016 hid it. The scan looks at directory write times of image layers (container layers skipped). The store bind also gets host-atime (gvisor-windows node fs-host-atime, ADR 0055), which only delays such loss. Fail-first CI: ci/store-check-test.ps1. 2026-12-08: Merged into pin-post070 2026-12-08; ci 48142419010 green on the branch.'
