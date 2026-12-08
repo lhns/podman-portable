@@ -9,23 +9,42 @@ function Stop-Clean([string]$name, [string]$check, [int]$sec = 20) {
   $rc = $LASTEXITCODE; $secs = [int]((Get-Date) - $t).TotalSeconds; $st = Ctr-State $name
   Result $check ($rc -eq 0 -and $secs -lt $sec) "stop exit $rc in $secs s (kill after $sec s); then $st"
 }
+$auth = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('wl:wlpass')); 'Content-Type' = 'application/json' }
+function Api([string]$method, [string]$path, [string]$body = '') {
+  $a = @{ UseBasicParsing = $true; TimeoutSec = 30; SkipHttpErrorCheck = $true; Method = $method; Headers = $auth; Uri = "http://127.0.0.1:18120/api/$path" }
+  if ($body) { $a.Body = $body }
+  Invoke-WebRequest @a
+}
+# Start-Rabbit <env args>: the broker, ready when the management API answers from the host. No exec before that: a root CLI
+# call before the server wrote its .erlang.cookie creates it root-owned and the server then fails with eacces (round 1).
+function Start-Rabbit([string[]]$envArgs) {
+  & $podman rm -f $ctr *> $null
+  $o = & $podman run -d --name $ctr -e RABBITMQ_DEFAULT_USER=wl -e RABBITMQ_DEFAULT_PASS=wlpass @envArgs -p 127.0.0.1:18120:15672 $img 2>&1 | Out-String
+  $rc = $LASTEXITCODE
+  $t = Get-Date; $box = @{ up = $false }
+  if ($rc -eq 0) {
+    Wait-Until 180 {
+      try { $box.up = (Api 'Get' 'overview').StatusCode -eq 200 } catch {}
+      $box.up -or (& $podman inspect --format '{{.State.Running}}' $ctr 2>&1 | Out-String).Trim() -ne 'true'  # gone: stop waiting
+    } | Out-Null
+  }
+  $up = $box.up
+  [pscustomobject]@{ Up = [bool]$up; Rc = $rc; Out = $o.Trim(); Secs = [int]((Get-Date) - $t).TotalSeconds; St = (Ctr-State $ctr) }
+}
 if (Pull $img) {
   try {
-    & $podman rm -f $ctr *> $null
-    $o = & $podman run -d --name $ctr -e RABBITMQ_DEFAULT_USER=wl -e RABBITMQ_DEFAULT_PASS=wlpass -p 127.0.0.1:18120:15672 $img 2>&1 | Out-String
-    $rc = $LASTEXITCODE
-    $t = Get-Date; $box = @{ out = '' }
-    $up = $rc -eq 0 -and (Wait-Until 180 { $box.out = (& $podman exec $ctr rabbitmq-diagnostics -q ping 2>&1 | Out-String).Trim(); $LASTEXITCODE -eq 0 })
-    $secs = [int]((Get-Date) - $t).TotalSeconds
-    $st = Ctr-State $ctr
-    Result 'rabbitmq-ping' $up "$(if ($rc -eq 0) { "ping $(if ($up) { 'ok' } else { 'failed' }) after $secs s: [$($box.out)]" } else { "run failed rc ${rc}: $($o.Trim())" }); container $st [$(Log-Tail $ctr)]"
+    $s = Start-Rabbit @()
+    $ping = if ($s.Up) { (& $podman exec --user rabbitmq $ctr rabbitmq-diagnostics -q ping 2>&1 | Out-String).Trim() } else { '' }
+    $up = $s.Up -and $LASTEXITCODE -eq 0
+    Result 'rabbitmq-ping' $up "$(if ($s.Rc -eq 0) { "API $(if ($s.Up) { 'up' } else { 'not up' }) after $($s.Secs) s, ping [$ping]" } else { "run failed rc $($s.Rc): $($s.Out)" }); container $($s.St) [$(Log-Tail $ctr)]"
+    if (-not $s.Up) {
+      # Diagnosis: the BEAM JIT with single-mapped code memory (default: the same pages mapped twice, RW and RX).
+      Copy-Item "$Out/ctr-$ctr.log" "$Out/ctr-$ctr-default.log" -ErrorAction SilentlyContinue
+      $s2 = Start-Rabbit @('-e', 'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true')
+      Result 'rabbitmq-jit-single-map' $s2.Up "+JMsingle true: API $(if ($s2.Up) { 'up' } else { 'not up' }) after $($s2.Secs) s; container $($s2.St) [$(Log-Tail $ctr)]"
+      $up = $s2.Up
+    }
     if ($up) {
-      $auth = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('wl:wlpass')); 'Content-Type' = 'application/json' }
-      function Api([string]$method, [string]$path, [string]$body = '') {
-        $a = @{ UseBasicParsing = $true; TimeoutSec = 30; SkipHttpErrorCheck = $true; Method = $method; Headers = $auth; Uri = "http://127.0.0.1:18120/api/$path" }
-        if ($body) { $a.Body = $body }
-        Invoke-WebRequest @a
-      }
       $step = 'wait-api'; $got = ''
       try {
         # The management plugin can start after the broker answers ping.

@@ -14,7 +14,8 @@ if (Pull $dindImg) {
     $t = Get-Date; $box = @{ out = '' }
     $up = $rc -eq 0 -and (Wait-Until 90 {
         $box.out = (& $podman exec $ctr docker info --format '{{.ServerVersion}}' 2>&1 | Out-String).Trim()
-        if ($LASTEXITCODE -eq 0) { $true } else { (& $podman inspect --format '{{.State.Running}}' $ctr 2>&1 | Out-String).Trim() -ne 'true' }
+        # docker info exits 0 with an error message while dockerd is not up, so the version is the signal
+        if ($box.out -match '^\d+\.\d+') { $true } else { (& $podman inspect --format '{{.State.Running}}' $ctr 2>&1 | Out-String).Trim() -ne 'true' }
       })
     $up = $up -and $box.out -match '^\d+\.\d+'
     $secs = [int]((Get-Date) - $t).TotalSeconds
@@ -34,7 +35,7 @@ if (Pull $dindImg) {
 if (Pull $sysImg) {
   try {
     foreach ($v in 'privileged', 'default') {
-      $extra = if ($v -eq 'privileged') { @('--privileged') } else { @() }
+      $extra = @(if ($v -eq 'privileged') { '--privileged' })  # @(): a bare string would splat as characters
       $ctr = "wl-systemd-${v}"
       & $podman rm -f $ctr *> $null
       $o = & $podman run -d --name $ctr @extra -e container=docker --tmpfs /run --tmpfs /run/lock $sysImg 2>&1 | Out-String

@@ -17,6 +17,8 @@ if (Pull $img) {
     $st = Ctr-State $ctr
     $ok = $r -and $r.Ok -and $r.Body -match 'BUN sum=12390 version='
     Result 'bun-serve' $ok "$(if ($r) { "HTTP $($r.Code) after $($r.Secs) s: [$($r.Body)]" } else { "run failed rc ${rc}: $($o.Trim())" }); expected sum 12390; container $st [$(Log-Tail $ctr)]"
+    # Who is PID 1 (bun itself, or an init the engine adds): round 1 stopped in 1 s on gVisor but not on stock Docker.
+    Result 'bun-pid1' $true "/proc/1/comm [$((& $podman exec $ctr cat /proc/1/comm 2>&1 | Out-String).Trim())]"
     Stop-Clean $ctr 'bun-clean-stop'
     & $podman rm -f $ctr *> $null
 

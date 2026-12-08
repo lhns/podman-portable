@@ -8,6 +8,7 @@ if (Pull $img) {
     & $podman rm -f $ctr *> $null
     $r = Run-ShTimed 300 $img "$WorkloadDir/debug.sh" @('--name', $ctr, '--cap-add', 'SYS_PTRACE', '--security-opt', 'seccomp=unconfined')
     $o = $r.Out
+    $o | Set-Content "$Out/debuggers.txt"
     $tail = ($o -split '\r?\n' | Select-Object -Last 6) -join ' / '
     $flags = 'run with --cap-add SYS_PTRACE --security-opt seccomp=unconfined'
     Result 'debuggers-apt' ($o -match 'APT rc=0') "container exit $($r.Rc) in $($r.Secs) s; apt: [$(Field $o 'APT rc=(\d+)')]; $flags$(if ($o -notmatch 'APT rc=0') { "; output tail: [$tail]" })"

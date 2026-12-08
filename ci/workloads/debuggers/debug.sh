@@ -5,7 +5,7 @@ echo "APT rc=$?"
 tail -n 2 /tmp/apt.log
 strace -f -o /tmp/st true
 echo "STRACE rc=$? lines=$(wc -l </tmp/st)"
-tail -n 2 /tmp/st
+sed 's/^/STRACE-OUT /' /tmp/st | head -n 5
 gdb -batch -ex run --args /bin/true >/tmp/gdb.out 2>&1
 echo "GDB rc=$? normal=$(grep -c 'exited normally' /tmp/gdb.out)"
 tail -n 3 /tmp/gdb.out

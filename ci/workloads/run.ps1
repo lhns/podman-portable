@@ -126,6 +126,9 @@ $ShareGuest = if ($IsLinux) { $Share } else { '/mnt/' + $Share.Substring(0, 1).T
 $Pipe = ''
 if ($Mode -eq 'stock') { $podman = 'docker'; $docker = 'docker'; & $docker version --format 'stock docker {{.Server.Version}}' }
 else {
+  # Linux: install as the first command fails on a fresh user (it writes installed.json into a home folder only start
+  # creates; tree node launcher-linux-install-fresh-home), so the folder is made here.
+  if ($IsLinux) { New-Item -ItemType Directory -Force "$(if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { "$HOME/.local/share" })/podman-portable" | Out-Null }
   & $Exe install
   if ($LASTEXITCODE -ne 0) { Check 'launcher-install' $false "exit $LASTEXITCODE"; exit 1 }
   if ($IsLinux) { $podman = "$HOME/.local/bin/podman"; $docker = "$HOME/.local/bin/docker" }
