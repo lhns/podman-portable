@@ -9,6 +9,7 @@ Review of 2026-12-02 (coordinator with Fable). Each line says whether it was mea
 - Untested: whether current builds run the stub processes with the low-integrity restricted token proven only on the dev VM (gvisor-windows ADR 0004, row S4).
 - Linux engine: real gVisor, rootless (`--rootless --ignore-cgroups --platform=systrap`).
 - Work: gvisor-windows node `platform-windows-security-boundary`, branch `security-boundary`.
+- Measured with AppContainer stubs (`WINSTUB_SANDBOX=appcontainer`, gvisor-windows ADR 0050; a stub can no longer open a socket, reach host loopback or read the registry): the probe table matches lockdown in every Windows column and container networking works ([appcontainer-evidence.md](appcontainer-evidence.md)).
 
 ## 2. Resource limits
 - Measured on main: `--memory 256m` is accepted and ignored (`cgroups = "disabled"` in `engine/containers.conf`); a container without a limit took 11 GB of host memory while runsc.exe's own counters showed about 0.56 GB and the guest's MemTotal read 2 GB (workloads run 46782600538).

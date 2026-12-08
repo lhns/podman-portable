@@ -39,6 +39,7 @@ flowchart TB
     engine_keyring_quota>"✔ Execs failed after<br/>about 200"]
     engine_linux_cpu_cap_undershoot>"⚠ Linux CPU caps<br/>undershoot"]
     engine_healthcheck_missed>"✔ Healthcheck<br/>scheduler missed a<br/>container"]
+    engine_appcontainer_default_evidence[/"▶ AppContainer stubs<br/>through podman-<br/>portable's gates"/]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -66,6 +67,9 @@ flowchart TB
     engine_linux_full_store_recovery ~~~ engine_keyring_quota
     engine_disk_reserve ~~~ engine_linux_cpu_cap_undershoot
     engine_run_stdin_hang ~~~ engine_healthcheck_missed
+    engine_keyring_quota ~~~ engine_appcontainer_default_evidence
+    engine_linux_cpu_cap_undershoot ~~~ engine_appcontainer_default_evidence
+    engine_healthcheck_missed ~~~ engine_appcontainer_default_evidence
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -88,6 +92,7 @@ flowchart TB
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve unrated
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot finding
+    class engine_appcontainer_default_evidence inprog
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -126,6 +131,7 @@ flowchart TB
 | `engine-keyring-quota` | Execs failed after about 200 | defect | windows-ci | done | unrated | 2026-12-04 | 2026-12-04 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47296322305; https://github.com/lhns/podman-portable/actions/runs/47296316897 |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot | defect | linux-ci | next | unrated | 2026-12-04 |  | engine-limits-linux-measured |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218246948 |
 | `engine-healthcheck-missed` | Healthcheck scheduler missed a container | defect | linux-ci | done | unrated | 2026-12-05 | 2026-12-05 | engine-healthcheck-scheduler |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47475508103; https://github.com/lhns/podman-portable/actions/runs/47515385863; https://github.com/lhns/podman-portable/actions/runs/47519757862; https://github.com/lhns/podman-portable/actions/runs/47519760658; docs/adr/0017-healthcheck-reconcile.md; https://github.com/lhns/podman-portable/actions/runs/47527022822; https://github.com/lhns/podman-portable/actions/runs/47527025935; https://github.com/lhns/podman-portable/actions/runs/47528912089; https://github.com/lhns/podman-portable/actions/runs/47531047653; https://github.com/lhns/podman-portable/actions/runs/47542858456; https://github.com/lhns/podman-portable/actions/runs/47542862642 |
+| `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates | experiment | windows-ci | in-progress | unrated | 2026-12-07 |  |  |  |  |  | docs/appcontainer-evidence.md; https://github.com/lhns/podman-portable/actions/runs/47948810983; https://github.com/lhns/podman-portable/actions/runs/47948816513; https://github.com/lhns/podman-portable/actions/runs/47948822645; https://github.com/lhns/podman-portable/actions/runs/47948828843; https://github.com/lhns/podman-portable/actions/runs/47943781562; https://github.com/lhns/podman-portable/actions/runs/47943787167; https://github.com/lhns/podman-portable/actions/runs/47943792967; https://github.com/lhns/podman-portable/actions/runs/47943797763; https://github.com/lhns/gvisor-windows/actions/runs/47956511373 |
 
 ### Details per node
 
@@ -161,6 +167,7 @@ flowchart TB
 | `engine-keyring-quota` | Execs failed after about 200 |  |  | After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring. | Found by the 90-minute soak with limits (from minute 59). crun joins a new session keyring per create and exec; the Sentry's KeySet never removes a key (pkg/sentry/kernel/auth/key.go), so its 200-key limit fills. Fix: keyring = false in engine/containers.conf; Linux CI check keyring-no-quota (250 execs and 30 runs). The Sentry's missing key release is not fixed. |  |  |  |  |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot |  |  | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. | The Sentry's tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks' measured CPU time instead; it is a change in gvisor-windows' Linux path and has no ADR yet. |  |  |  |  |
 | `engine-healthcheck-missed` | Healthcheck scheduler missed a container |  |  | A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost. | Fails first: in run 47515385863, 4 to 14 of 16 containers started at once stayed starting on every Linux and Windows leg. The loop log showed the podman events reader alive but delivering none of about 50 such starts, each while other containers' probes ran. In the fix run 47519757862 each start the reconcile caught was in the event file, which fits written-but-not-delivered but does not prove it (a queued event looks the same); the mechanism inside Podman's file follower is open. Fix (ADR 0017): a reconcile with podman ps every 5 s starts the scheduler of each running container that shows a health status and has none. Gates green on 450659c: ci 47519757862 (all legs), workloads compose 47519760658. The intermediate run 47517768300 failed on Windows because its engine has no /dev/fd (process substitution). Idle cost (workload hcidle, reconcile on against off): podman ps every 5 s cost 0.015 to 0.05 cores (runs 47522431709, 47524302387), so the reconcile now finds running containers from conmon in /proc with shell builtins: -0.006 to +0.004 cores on Windows, 0.0001 to 0.003 on Linux (runs 47527025935, 47528912089). Final gates on 8fc865b: ci 47527022822 (all legs, 2 to 13 reconcile catches per leg), workloads compose 47527025935. Then workloads 47531047653 failed oom file-cache-returned in the rewrite modes (+2.1 GB at 60 s): the reconcile's exec'd sleep 5 kept the engine from going idle. The loop now waits with a builtin read -t on a FIFO and starts no process when idle; the scan reads comm before cmdline (oom cpu-cap-4-0.5 had read 0.55 to 0.56). Final gates on 41cab64: ci 47542858456, workloads 47542862642 (all), both green. |  |  |  |  |
+| `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates |  |  | Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer. | Owner: yes, as the next release's change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; the engine logs must name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, soaks with limits and every workload but one SQLite row pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. Open: sqlite-wal-control-volume failed once (rewrite, 47948822645; BUSY timeouts, no data loss); paired sqlite reruns 48018674758, 48018688503, 48018702863, 48018716151 (AppContainer) against 48018681254, 48018695819, 48018709638, 48018721673 (lockdown) decide whether it is the known host-flush contention. Not covered: the upgrade job. |  |  |  |  |
 
 ### Folded items per node
 

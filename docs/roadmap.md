@@ -157,6 +157,7 @@ flowchart TB
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
+| AppContainer stubs through podman-portable's gates | ▶ in progress | Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -181,7 +182,9 @@ flowchart TB
 ## Running
 
 <!-- BEGIN GENERATED: running -->
-_None._
+**windows-ci**
+
+- `engine-appcontainer-default-evidence`: AppContainer stubs through podman-portable's gates
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -201,7 +204,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-05.
+Generated on 2026-12-08.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -300,7 +303,7 @@ Generated on 2026-12-05.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 30 nodes (29 done, 1 next)
+- [engine - engine](roadmap/tracks/engine.md): 31 nodes (29 done, 1 in progress, 1 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (3 done)
 - [ci - ci](roadmap/tracks/ci.md): 21 nodes (19 done, 2 next)
 <!-- END GENERATED: tracks -->

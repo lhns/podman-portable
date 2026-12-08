@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-05. Open bars end on that date.
+Generated on 2026-12-08. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -48,8 +48,9 @@ gantt
     Keep disk room for the engine :engine_disk_reserve, 2026-12-03, 2026-12-03
     docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
-    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-05
+    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-08
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
+    AppContainer stubs through podman-porta… :active, engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
@@ -73,8 +74,8 @@ gantt
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
     Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
-    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-05
-    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-05
+    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-08
+    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-08
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
 ```
 <!-- END GENERATED: timeline -->
