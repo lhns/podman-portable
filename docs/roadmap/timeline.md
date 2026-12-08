@@ -62,11 +62,12 @@ gantt
     Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-08
     Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-08
     AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
+    Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
     Release v0.7.0 :release_v070, 2026-12-03, 2026-12-05
-    Refresh the isolation and workload docs :release_docs_refresh, 2026-12-08, 2026-12-08
+    Refresh the isolation and workload docs :active, release_docs_refresh, 2026-12-08, 2026-12-08
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29

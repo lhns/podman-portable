@@ -1491,7 +1491,7 @@
   title: Refresh the isolation and workload docs
   track: release
   kind: tooling
-  state: next
+  state: in-progress
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/47810680525
@@ -1505,7 +1505,7 @@
   folded: []
   overview: false
   plain: The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
-  notes: 'Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38).'
+  notes: 'Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38). 2026-12-08: docs/limits.md written (security boundary, Podman parity gaps, apps that do not run) and linked from the README; the two review documents are kept under docs/reviews. Still open: the workloads.md and isolation.md verdicts, and the README notes for `podman machine` and the compose version.'
 - id: engine-gpu-decision
   title: GPU and devices in scope?
   track: engine
@@ -1599,3 +1599,22 @@
   overview: false
   plain: 'Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable''s own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.'
   notes: 'Owner: yes, as the next release''s change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows.'
+- id: engine-textcache-256-memory-check
+  title: Check text cache 256 MB against soak
+  track: engine
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - gvisor-windows branch start-hotspot (not merged)
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release.
+  notes: Release-blocking. On gvisor-windows branch start-hotspot the default of the text cache is 256 MB and adds about 330 MB to the engine. Before that branch merges and the pin moves, run the podman-portable oom and soak workloads (and read the engine memory numbers the README quotes) against that exe; update the README memory figures if they change.

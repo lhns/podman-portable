@@ -45,6 +45,7 @@ flowchart TB
     engine_events_dropped>"⚠ Events dropped by<br/>podman events"]
     engine_rootless_report>"⚠ Linux engine reports<br/>wrong mode"]
     engine_userns_auto>"⚠ Make --userns=auto<br/>work"]
+    engine_textcache_256_memory_check[/"○ Check text cache 256<br/>MB against soak"/]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -78,6 +79,9 @@ flowchart TB
     engine_appcontainer_default_evidence ~~~ engine_events_dropped
     engine_proxy_ca_registry_config ~~~ engine_rootless_report
     engine_restart_policy_on_start ~~~ engine_userns_auto
+    engine_events_dropped ~~~ engine_textcache_256_memory_check
+    engine_rootless_report ~~~ engine_textcache_256_memory_check
+    engine_userns_auto ~~~ engine_textcache_256_memory_check
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -101,6 +105,7 @@ flowchart TB
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot,engine_events_dropped,engine_rootless_report,engine_userns_auto finding
     class engine_proxy_ca_registry_config,engine_restart_policy_on_start blocked
+    class engine_textcache_256_memory_check next
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -148,6 +153,7 @@ flowchart TB
 | `engine-egress-policy-decision` | Per-container network egress policy? | owner-decision | owner | next | n/a | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-systemd-decision` | Quadlet and systemd out of scope? | owner-decision | owner | next | n/a | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates | experiment | windows-ci | done | unrated | 2026-12-07 | 2026-12-08 |  |  |  |  | docs/appcontainer-evidence.md; https://github.com/lhns/podman-portable/actions/runs/47948810983; https://github.com/lhns/podman-portable/actions/runs/47948816513; https://github.com/lhns/podman-portable/actions/runs/47948822645; https://github.com/lhns/podman-portable/actions/runs/47948828843; https://github.com/lhns/podman-portable/actions/runs/47943781562; https://github.com/lhns/podman-portable/actions/runs/47943787167; https://github.com/lhns/podman-portable/actions/runs/47943792967; https://github.com/lhns/podman-portable/actions/runs/47943797763; https://github.com/lhns/gvisor-windows/actions/runs/47956511373; https://github.com/lhns/podman-portable/actions/runs/48018674758; https://github.com/lhns/podman-portable/actions/runs/48018688503; https://github.com/lhns/podman-portable/actions/runs/48018702863; https://github.com/lhns/podman-portable/actions/runs/48018716151; https://github.com/lhns/podman-portable/actions/runs/48018681254; https://github.com/lhns/podman-portable/actions/runs/48018695819; https://github.com/lhns/podman-portable/actions/runs/48018709638; https://github.com/lhns/podman-portable/actions/runs/48018721673 |
+| `engine-textcache-256-memory-check` | Check text cache 256 MB against soak | experiment | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | gvisor-windows branch start-hotspot (not merged) |
 
 ### Details per node
 
@@ -192,6 +198,7 @@ flowchart TB
 | `engine-egress-policy-decision` | Per-container network egress policy? |  |  | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. | Audit row 31: the Windows Firewall and corporate per-app rules see one identity. netavark isolation inside the engine works (net.cross.* probes, run 47810672992). Evidence is design-level; relation to the AppContainer default (gw:platform-appcontainer-stubs-default) is open. |  |  |  |  |
 | `engine-systemd-decision` | Quadlet and systemd out of scope? |  |  | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. | Audit row 20: ADR 0011 and engine/containers.conf (no systemd; healthchecks run from the engine loop). Running systemd inside containers is untested (the sweep may probe it). Recommended: document as out of scope. |  |  |  |  |
 | `engine-appcontainer-default-evidence` | AppContainer stubs through podman-portable's gates |  |  | Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer. | Owner: yes, as the next release's change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows. |  |  |  |  |
+| `engine-textcache-256-memory-check` | Check text cache 256 MB against soak |  |  | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. | Release-blocking. On gvisor-windows branch start-hotspot the default of the text cache is 256 MB and adds about 330 MB to the engine. Before that branch merges and the pin moves, run the podman-portable oom and soak workloads (and read the engine memory numbers the README quotes) against that exe; update the README memory figures if they change. |  |  |  |  |
 
 ### Folded items per node
 
