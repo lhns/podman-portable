@@ -39,6 +39,12 @@ flowchart TB
     engine_keyring_quota>"✔ Execs failed after<br/>about 200"]
     engine_linux_cpu_cap_undershoot>"⚠ Linux CPU caps<br/>undershoot"]
     engine_healthcheck_missed>"✔ Healthcheck<br/>scheduler missed a<br/>container"]
+    engine_win_jit_double_map>"⚠ Double-mapped JIT<br/>code crashes"]
+    engine_win_dotnet_rewrite_segv>"⚠ .NET crashes in<br/>rewrite modes"]
+    engine_win_ptrace>"⚠ ptrace does not work<br/>on Windows"]
+    engine_dpkg_inuse_lib>"⚠ Replacing an in-use<br/>library panics"]
+    engine_win_clickhouse_slow_start>"⚠ ClickHouse server<br/>starts slowly"]
+    engine_linux_pull_unpack_eperm>"⚠ Linux engine layer<br/>unpack EPERM"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -66,10 +72,20 @@ flowchart TB
     engine_linux_full_store_recovery ~~~ engine_keyring_quota
     engine_disk_reserve ~~~ engine_linux_cpu_cap_undershoot
     engine_run_stdin_hang ~~~ engine_healthcheck_missed
+    engine_keyring_quota ~~~ engine_win_jit_double_map
+    engine_linux_cpu_cap_undershoot ~~~ engine_win_jit_double_map
+    engine_healthcheck_missed ~~~ engine_win_jit_double_map
+    engine_win_jit_double_map ~~~ engine_win_dotnet_rewrite_segv
+    engine_win_jit_double_map ~~~ engine_win_ptrace
+    engine_win_jit_double_map ~~~ engine_dpkg_inuse_lib
+    engine_win_dotnet_rewrite_segv ~~~ engine_win_clickhouse_slow_start
+    engine_win_ptrace ~~~ engine_linux_pull_unpack_eperm
+    engine_dpkg_inuse_lib ~~~ engine_linux_pull_unpack_eperm
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
     engine_healthcheck_scheduler --> engine_healthcheck_missed
+    engine_win_jit_double_map --> engine_win_dotnet_rewrite_segv
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -87,7 +103,7 @@ flowchart TB
     class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_healthcheck_missed succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve unrated
     class engine_limits_linux_measured mixed
-    class engine_linux_cpu_cap_undershoot finding
+    class engine_linux_cpu_cap_undershoot,engine_win_jit_double_map,engine_win_dotnet_rewrite_segv,engine_win_ptrace,engine_dpkg_inuse_lib,engine_win_clickhouse_slow_start,engine_linux_pull_unpack_eperm finding
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -126,6 +142,12 @@ flowchart TB
 | `engine-keyring-quota` | Execs failed after about 200 | defect | windows-ci | done | unrated | 2026-12-04 | 2026-12-04 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47296322305; https://github.com/lhns/podman-portable/actions/runs/47296316897 |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot | defect | linux-ci | next | unrated | 2026-12-04 |  | engine-limits-linux-measured |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218246948 |
 | `engine-healthcheck-missed` | Healthcheck scheduler missed a container | defect | linux-ci | done | unrated | 2026-12-05 | 2026-12-05 | engine-healthcheck-scheduler |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47475508103; https://github.com/lhns/podman-portable/actions/runs/47515385863; https://github.com/lhns/podman-portable/actions/runs/47519757862; https://github.com/lhns/podman-portable/actions/runs/47519760658; docs/adr/0017-healthcheck-reconcile.md; https://github.com/lhns/podman-portable/actions/runs/47527022822; https://github.com/lhns/podman-portable/actions/runs/47527025935; https://github.com/lhns/podman-portable/actions/runs/47528912089; https://github.com/lhns/podman-portable/actions/runs/47531047653; https://github.com/lhns/podman-portable/actions/runs/47542858456; https://github.com/lhns/podman-portable/actions/runs/47542862642 |
+| `engine-win-jit-double-map` | Double-mapped JIT code crashes | defect | windows-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925 |
+| `engine-win-dotnet-rewrite-segv` | .NET crashes in rewrite modes | defect | windows-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps, engine-win-jit-double-map |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925 |
+| `engine-win-ptrace` | ptrace does not work on Windows | defect | windows-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925 |
+| `engine-dpkg-inuse-lib` | Replacing an in-use library panics | defect | windows-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
+| `engine-win-clickhouse-slow-start` | ClickHouse server starts slowly | defect | windows-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925 |
+| `engine-linux-pull-unpack-eperm` | Linux engine layer unpack EPERM | defect | linux-ci | next | unrated | 2026-12-08 |  | ci-wl-hard-apps |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
 
 ### Details per node
 
@@ -161,6 +183,12 @@ flowchart TB
 | `engine-keyring-quota` | Execs failed after about 200 |  |  | After about 200 container starts and execs in one engine's life, every further podman exec and podman run failed with "crun: join keyctl: Disk quota exceeded"; the engine no longer gives each container a session keyring. | Found by the 90-minute soak with limits (from minute 59). crun joins a new session keyring per create and exec; the Sentry's KeySet never removes a key (pkg/sentry/kernel/auth/key.go), so its 200-key limit fills. Fix: keyring = false in engine/containers.conf; Linux CI check keyring-no-quota (250 execs and 30 runs). The Sentry's missing key release is not fixed. |  |  |  |  |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot |  |  | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. | The Sentry's tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks' measured CPU time instead; it is a change in gvisor-windows' Linux path and has no ADR yet. |  |  |  |  |
 | `engine-healthcheck-missed` | Healthcheck scheduler missed a container |  |  | A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost. | Fails first: in run 47515385863, 4 to 14 of 16 containers started at once stayed starting on every Linux and Windows leg. The loop log showed the podman events reader alive but delivering none of about 50 such starts, each while other containers' probes ran. In the fix run 47519757862 each start the reconcile caught was in the event file, which fits written-but-not-delivered but does not prove it (a queued event looks the same); the mechanism inside Podman's file follower is open. Fix (ADR 0017): a reconcile with podman ps every 5 s starts the scheduler of each running container that shows a health status and has none. Gates green on 450659c: ci 47519757862 (all legs), workloads compose 47519760658. The intermediate run 47517768300 failed on Windows because its engine has no /dev/fd (process substitution). Idle cost (workload hcidle, reconcile on against off): podman ps every 5 s cost 0.015 to 0.05 cores (runs 47522431709, 47524302387), so the reconcile now finds running containers from conmon in /proc with shell builtins: -0.006 to +0.004 cores on Windows, 0.0001 to 0.003 on Linux (runs 47527025935, 47528912089). Final gates on 8fc865b: ci 47527022822 (all legs, 2 to 13 reconcile catches per leg), workloads compose 47527025935. Then workloads 47531047653 failed oom file-cache-returned in the rewrite modes (+2.1 GB at 60 s): the reconcile's exec'd sleep 5 kept the engine from going idle. The loop now waits with a builtin read -t on a FIFO and starts no process when idle; the scan reads comm before cmdline (oom cpu-cap-4-0.5 had read 0.55 to 0.56). Final gates on 41cab64: ci 47542858456, workloads 47542862642 (all), both green. |  |  |  |  |
+| `engine-win-jit-double-map` | Double-mapped JIT code crashes |  |  | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. | .NET ASP.NET sample exits 139 with no output in all three modes; DOTNET_EnableWriteXorExecute=0 passes natively. RabbitMQ 3.13 exits 1 (function_clause in erl_init:start) or 139 (rewrite); RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true passes in all three modes. The Linux engine and stock Docker pass both. Same on f9723f2bc4 (47952446925). Next: a small repro (memfd mapped RW and RX, write through one, execute through the other) in gvisor-windows guests. |  |  |  |  |
+| `engine-win-dotnet-rewrite-segv` | .NET crashes in rewrite modes |  |  | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. | DOTNET_EnableWriteXorExecute=0 (and DOTNET_TieredCompilation=0): exit 139 in rewrite and rewrite-fxsave, pass in native. Likely JIT-written code meeting the syscall/%fs patching (ADR 0042, 0046, 0047, 0051); not confirmed. Next: a rerun with runsc_extra debug logging, or WINSTUB diagnostics of the faulting address. |  |  |  |  |
+| `engine-win-ptrace` | ptrace does not work on Windows |  |  | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. | debian 12 with --cap-add SYS_PTRACE --security-opt seccomp=unconfined: strace -f true exits 1 after one trace line; gdb -batch -ex run --args /bin/true says "ptrace: Input/output error", the program exits 127; a breakpoint in write never hits. Linux engine and stock pass. Same on f9723f2bc4. |  |  |  |  |
+| `engine-dpkg-inuse-lib` | Replacing an in-use library panics |  |  | apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV). | Trigger: apt-get install xz-utils in golang:1.23.12-bookworm upgrades liblzma5 (podman build RUN step). Windows, all modes, both pins: panic nil lisafs.ClientFD in gofer.handleReadWriter.Read from FileRangeSet.Fill under mm.HandleUserFault (gofer dentry.Translate via overlay); the API connection drops, the launcher starts a new engine. Linux engine: dpkg "unable to make backup link of ./lib/x86_64-linux-gnu/liblzma.so.5.4.1 before installing new version: No such device". Stock passes. Repro checks goupx-repro-hardlink and goupx-repro-apt-upgrade (round 3). |  |  |  |  |
+| `engine-win-clickhouse-slow-start` | ClickHouse server starts slowly |  |  | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. | SELECT 1 after 128 s native, 197 s rewrite, 296 s rewrite-fxsave (old pin 187, 203, 262 s); Linux engine 3 s, stock 2 s. clickhouse local (no server) 8 to 16 s against 1 to 5 s. Round 1 failed the rewrite modes on a 180 s deadline. Cause open: the server starts many thread pools and maps large regions. Next: profile the start (windows-profile) or count threads and mmaps. |  |  |  |  |
+| `engine-linux-pull-unpack-eperm` | Linux engine layer unpack EPERM |  |  | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. | writing blob: adding layer sha256:88cafb2c95...: unpacking failed (exit status 1; operation not permitted), round 2 (the Linux engine did not run in round 1; exe of ci 47810667627, gvisor-windows f9723f2bc4). Round 3 checks whether it repeats. |  |  |  |  |
 
 ### Folded items per node
 

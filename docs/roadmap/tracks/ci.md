@@ -30,6 +30,7 @@ flowchart TB
     ci_owner_sleep_resume[/"○ Sleep and resume<br/>with containers<br/>running"/]
     ci_owner_agent_workspace_menus[/"○ agent-workspace<br/>menus on a real<br/>terminal"/]
     ci_soak_with_limits[/"✔ Long run with limits<br/>set"/]
+    ci_wl_hard_apps[/"✔ Harder apps as<br/>workloads"/]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
@@ -51,8 +52,8 @@ flowchart TB
     ci_wl_cpu ~~~ ci_owner_sleep_resume
     ci_wl_compose ~~~ ci_owner_agent_workspace_menus
     ci_isolation_probes ~~~ ci_soak_with_limits
-    ci_owner_sleep_resume ~~~ ci_soak_with_limits
-    ci_owner_agent_workspace_menus ~~~ ci_soak_with_limits
+    ci_owner_sleep_resume ~~~ ci_wl_hard_apps
+    ci_owner_agent_workspace_menus ~~~ ci_wl_hard_apps
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     ci_workloads --> ci_wl_node
@@ -64,6 +65,7 @@ flowchart TB
     ci_workloads --> ci_wl_oom
     ci_workloads --> ci_wl_cpu
     ci_workloads --> ci_wl_compose
+    ci_workloads --> ci_wl_hard_apps
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -78,7 +80,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes unrated
+    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes,ci_wl_hard_apps unrated
     class ci_own_tech_tree decided
     class ci_workload_agent_workspace mixed
     class ci_owner_sleep_resume,ci_owner_agent_workspace_menus next
@@ -112,6 +114,7 @@ flowchart TB
 | `ci-owner-sleep-resume` | Sleep and resume with containers running | experiment | owner | next | unrated | 2026-12-02 |  |  |  |  |  | docs/workloads.md |
 | `ci-owner-agent-workspace-menus` | agent-workspace menus on a real terminal | experiment | owner | next | unrated | 2026-12-02 |  |  |  |  |  | docs/agent-workspace.md |
 | `ci-soak-with-limits` | Long run with limits set | experiment | windows-ci | done | successful | 2026-12-03 | 2026-12-04 |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47218274797; https://github.com/lhns/podman-portable/actions/runs/47296322305 |
+| `ci-wl-hard-apps` | Harder apps as workloads | experiment | windows-ci | done | unrated | 2026-12-08 | 2026-12-08 | ci-workloads |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
 
 ### Details per node
 
@@ -138,6 +141,7 @@ flowchart TB
 | `ci-owner-sleep-resume` | Sleep and resume with containers running |  |  | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. | From the workloads run; also a host without XSAVE in rewrite-fxsave (the dev VM), a real out-of-memory end on a small machine, and a 90-minute soak in the rewrite modes. |  |  |  |  |
 | `ci-owner-agent-workspace-menus` | agent-workspace menus on a real terminal |  |  | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. | agent-workspace README: run-agent with no arguments, a folder with an earlier conversation, and --exec cmd /c ver. |  |  |  |  |
 | `ci-soak-with-limits` | Long run with limits set | With --memory 256m --cpus 0.5 each soak container's memory.current stayed flat over 20 and 90 minutes and nothing stayed charged after removal; the run found that the engine ran out of session keyrings after about 200 container starts and execs. |  | The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak. | Input soak_limits of workloads.yml. Charge: web 14 to 18 MB, worker 0.1 MB, flat; /libpod_parent 44 to 47 MB after rm (the reading container's own). runsc.exe working set 0.38 to 0.49 GB native, private 0.8 to 0.9 GB at the end of 20 min rewrite. Defect found: engine-keyring-quota. |  |  |  |  |
+| `ci-wl-hard-apps` | Harder apps as workloads |  |  | Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate. | Workloads hard (dispatch workloads=hard; not in all). Round 1 47944546673, round 2 47952441481, old-pin control 47952446925 (same failures on f9723f2bc4), round 3 47964809096 (goupx without apt, its repro checks, the OpenSearch pull on the Linux engine). Checks are info (run.ps1 Result) until listed in $Gated; promoted after passing in all Windows modes in rounds 1 and 2. |  |  |  |  |
 
 ### Folded items per node
 

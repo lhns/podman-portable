@@ -155,8 +155,15 @@ flowchart TB
 | Linux launcher on rootless runsc | ✔ done · unrated | The same launcher source builds a Linux binary that runs the engine in a rootless runsc, with a supervisor that relays client connections into the sandbox. |
 | Smaller first-run unpack | ✔ done · unrated | The podman-portable binary unpacked about 830 MB on the first start of each version and never removed old version folders; the engine root is now an allowlist from the same pinned image, and old versions are removed. |
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
+| Linux install before first start | ⚠ open | On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
+| Double-mapped JIT code crashes | ⚠ open | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. |
+| .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
+| ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
+| Replacing an in-use library panics | ⚠ open | apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV). |
+| ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
+| Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -168,9 +175,19 @@ flowchart TB
 ## Ready now
 
 <!-- BEGIN GENERATED: ready-now -->
+**windows-ci**
+
+- `engine-win-jit-double-map`: Double-mapped JIT code crashes
+- `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes
+- `engine-win-ptrace`: ptrace does not work on Windows
+- `engine-dpkg-inuse-lib`: Replacing an in-use library panics
+- `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
+
 **linux-ci**
 
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
+- `launcher-linux-install-fresh-home`: Linux install before first start
+- `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM
 
 **owner**
 
@@ -201,13 +218,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-05.
+Generated on 2026-12-08.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 45 done</summary>
+<details><summary><b>Dec 2026</b>: 46 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -255,6 +272,7 @@ Generated on 2026-12-05.
 - `engine-linux-container-logs`: Container logs lost on Linux (✔ fixed). `podman logs` printed nothing for containers with the default log driver (Linux and Windows): the engine used journald and there is no journal.
 - `engine-healthcheck-missed`: Healthcheck scheduler missed a container (✔ fixed). A container started with a healthcheck sometimes never had its check run and stayed starting, because the engine's event stream dropped its start; the engine now also looks for such containers every 5 s, at no measurable idle cost.
 - `release-v070`: Release v0.7.0 (✔ done · successful). The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check.
+- `ci-wl-hard-apps`: Harder apps as workloads (✔ done · unrated). Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate.
 
 </details>
 
@@ -299,8 +317,8 @@ Generated on 2026-12-05.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [launcher - launcher](roadmap/tracks/launcher.md): 7 nodes (7 done)
-- [engine - engine](roadmap/tracks/engine.md): 30 nodes (29 done, 1 next)
+- [launcher - launcher](roadmap/tracks/launcher.md): 8 nodes (7 done, 1 next)
+- [engine - engine](roadmap/tracks/engine.md): 36 nodes (29 done, 7 next)
 - [release - release](roadmap/tracks/release.md): 3 nodes (3 done)
-- [ci - ci](roadmap/tracks/ci.md): 21 nodes (19 done, 2 next)
+- [ci - ci](roadmap/tracks/ci.md): 22 nodes (20 done, 2 next)
 <!-- END GENERATED: tracks -->

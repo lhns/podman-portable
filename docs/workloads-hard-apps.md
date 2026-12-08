@@ -1,0 +1,109 @@
+# Harder apps
+
+Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes. Their checks that passed in two runs now gate. Five real failures remain:
+- .NET and RabbitMQ crash at start on Windows. Both run once their JIT code is not double-mapped (.NET only natively).
+- ptrace does not work on Windows.
+- dpkg replacing an in-use library crashes the Sentry on Windows and fails on the Linux engine.
+- ClickHouse's server takes 2 to 5 minutes to start on Windows, against 3 s on the Linux engine.
+
+The Linux engine passes everything except two items, which run 47964809096 rechecks:
+- the OpenSearch pull (a layer fails to unpack);
+- the dpkg case.
+
+Docker-in-docker and systemd were probed as out of scope.
+
+These are the `hard` workloads of `.github/workflows/workloads.yml` (dispatch with `workloads=hard`; not in `all`). There is one script per app in `ci/workloads/<app>/`, with the images pinned by tag and digest.
+
+A check is info until it is listed in its script's `$Gated` (helper `Result` in `ci/workloads/run.ps1`); the table job shows info checks that would fail as "info fail". Modes:
+- `linux`: podman-portable's Linux engine, as a fresh user, with the exe of a ci run (`linux_exe_run`).
+- `stock`: the Linux runner's own Docker, the control. A failure there means the script is wrong.
+
+Pins:
+- Windows: gvisor-windows a2a7864692.
+- Linux engine: the exe of ci run 47810667627, from gvisor-windows f9723f2bc4.
+- Control run 47952446925 reran the Windows failures with the f9723f2bc4 exe. Every result was the same, so none is new with the bump.
+
+Runs:
+- 47944546673 (round 1): Linux engine jobs void (launcher defect below), several script bugs.
+- 47952441481 (round 2).
+- 47952446925 (old-pin control).
+
+## Results (round 2)
+
+| app | native | rewrite | rewrite-fxsave | linux | stock |
+|---|---|---|---|---|---|
+| openresty (LuaJIT handler) | pass | pass | pass | pass | pass |
+| php (fpm + nginx, opcache JIT; WordPress + MariaDB compose) | pass | pass | pass | pass | pass |
+| dotnet (ASP.NET sample, `dotnet --info`) | **SIGSEGV at start**; runs with W^X off | **SIGSEGV**, also with W^X off | **SIGSEGV**, also with W^X off | pass | pass |
+| rabbitmq (3.13 management, publish/get) | **crash at start**; runs with `+JMsingle true` | same | same | pass | pass |
+| bun (server, CPU loop) | pass | pass | pass | pass | pass |
+| deno (server, CPU loop) | pass | pass | pass | pass | pass |
+| search (OpenSearch 2.19 single node) | pass | pass | pass | **pull fails** (layer unpack EPERM) | pass |
+| mongodb 8.0 | pass | pass | pass | pass | pass |
+| clickhouse 24.8 | pass, server start 128 s | pass, 197 s | pass, 296 s | pass, 3 s | pass, 2 s |
+| kafka 3.9 (KRaft) | pass | pass | pass | pass | pass |
+| etcd 3.5 | pass | pass | pass | pass | pass |
+| monitoring (Prometheus self-scrape, Grafana health) | pass | pass | pass | pass | pass |
+| ruby (Sinatra, YJIT) | pass | pass | pass | pass | pass |
+| debuggers (strace, gdb) | **ptrace fails** (apt pass) | same | same | pass | pass |
+| firefox (Playwright image, JS-painted pixel) | pass | pass | pass | pass | pass |
+| goupx (Go + UPX built with `podman build`) | **build: Sentry panic** in apt | same | same | **build: dpkg ENODEV** | pass |
+| outofscope: dind | dockerd up; a container fails (BPF_PROG_ATTACH) | same | same | same | ok |
+| outofscope: systemd as PID 1 | running (with and without --privileged) | same | same | same | exits 255 (runner cgroups) |
+
+Gating since round 2: every check of openresty, php, deno, kafka, mongodb (8.0), monitoring, ruby, search and firefox, plus:
+- `bun-serve`, `bun-cpu-loop`;
+- etcd `put-get`, `wal-fsync`, `clean-stop`;
+- `dotnet-info`;
+- `debuggers-apt`.
+
+They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
+
+## Failures
+
+- **.NET: SIGSEGV at start on Windows (exit 139, no output).**
+  - Modes: all three Windows modes. The Linux engine and stock pass, so the cause is in the Windows port.
+  - Natively, `DOTNET_EnableWriteXorExecute=0` makes it pass. W^X maps the JIT's code pages twice from one shared memory object, one view writable and one executable, so the native failure is the double mapping.
+  - In the rewrite modes it still crashes with W^X off, and with tiered compilation off too. There is a second cause there, likely JIT-written code meeting the syscall patching. Not confirmed.
+  - `dotnet --info` passes everywhere, but in this runtime-only image it runs no managed code.
+  - Repro: `podman run --rm -p 8080:8080 mcr.microsoft.com/dotnet/samples:aspnetapp` exits 139; add `-e DOTNET_EnableWriteXorExecute=0` (native mode) and it serves.
+- **RabbitMQ (BEAM JIT): crash at start on Windows.**
+  - Modes: all three Windows modes. Native and rewrite-fxsave exit 1 (`function_clause` in `erl_init:start`, a crash dump); rewrite exits 139.
+  - The Linux engine and stock pass.
+  - `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true` (JIT code single-mapped) passes in all three modes, with the publish/get round trip. Same cause as .NET's native failure: double-mapped executable memory.
+  - Round 1's stock failure was a script race (a root `rabbitmq-diagnostics` call wrote `.erlang.cookie` before the server did), fixed.
+- **ptrace on Windows: strace and gdb fail.**
+  - Modes: all three Windows modes. The Linux engine and stock pass, so this is a port gap.
+  - Exact error: `strace -f true` exits 1 after one trace line; gdb says `ptrace: Input/output error` and its program exits 127. The container has `--cap-add SYS_PTRACE --security-opt seccomp=unconfined`.
+- **dpkg replacing an in-use library.**
+  - Trigger: `apt-get install xz-utils` in `golang:1.23.12-bookworm` upgrades liblzma5, which apt and dpkg have mapped.
+  - Linux engine: dpkg fails with "unable to make backup link of './lib/x86_64-linux-gnu/liblzma.so.5.4.1' before installing new version: No such device", that is ENODEV from link().
+  - Windows, all modes, both pins: the Sentry panics (nil `lisafs.ClientFD` in `gofer.handleReadWriter.Read`, under a page fault of a file mapping: `HandleUserFault` → `gofer.dentry.Translate`). The API connection drops and the build fails. The launcher starts a new engine on the next call.
+  - Stock Docker passes.
+  - The goupx build now unpacks UPX without apt. Its `goupx-repro-*` checks reproduce the hard link and the upgrade on their own (run 47964809096).
+- **ClickHouse server start is very slow on Windows.**
+  - `SELECT 1` answers after 128 to 296 s, against 3 s on the Linux engine and 2 s on stock; the old pin is similar (187 to 262 s).
+  - `clickhouse local` (no server) takes 8 to 16 s, against 1 to 5 s.
+  - Round 1's rewrite-mode failures were this slowness against a 180 s deadline (now 300 s).
+  - Cause open. The server starts many thread pools and maps large regions, both of which cost more on Windows.
+- **OpenSearch pull on the Linux engine.** Unpacking a layer fails with "operation not permitted" (round 2 only; the Linux engine did not run in round 1). Windows and stock pull it. Run 47964809096 checks whether it repeats.
+- **Launcher: `install` as the first command fails on Linux.**
+  - Error: "open ~/.local/share/podman-portable/installed.json: no such file or directory".
+  - Cause: `cmdInstall` writes into the home folder that only `start` creates. `ci/linux-test.sh` starts first, so CI missed it.
+  - Workaround in `run.ps1`: it creates the folder.
+
+## Readings
+
+- JITs that work in every mode: LuaJIT (`jit=true`), PHP opcache JIT, Ruby YJIT, V8 (deno), JavaScriptCore (bun), the JVM (Kafka, OpenSearch), Go, Firefox's SpiderMonkey, and the BEAM JIT with `+JMsingle`.
+- CPU loops on Windows are within 0.9x to 1.4x of stock (bun 332 to 475 ms against 336; deno 399 to 420 against 316).
+- MongoDB 8.0 needs AVX and starts in all modes, rewrite-fxsave included. That mode hides AVX in `/proc/cpuinfo` only, and MongoDB checks CPUID. The 4.4 fallback was not needed.
+- OpenSearch single node:
+  - `/proc/sys/vm/max_map_count` reads 2147483647 in the sandbox (1048576 on stock).
+  - The log has no bootstrap-check or max_map_count line, since single-node discovery does not enforce the checks.
+- etcd:
+  - WAL fsync mean: 3.6 to 5.6 ms on Windows, 1.0 ms on the Linux engine, 2.3 ms on stock.
+  - `etcdctl check perf` (s load) fails on Windows on its 0.5 s slowest-request bound (0.8 to 1.5 s); throughput is 150 writes/s everywhere. This is the host's flush cost, recorded as a reading.
+- Signals: bun as PID 1 without a SIGTERM handler ignored `podman stop` on stock, which is normal Linux, but stopped at once on gVisor (both engines). The app now handles SIGTERM.
+- Out of scope:
+  - Docker-in-docker: dockerd starts in the sandbox, but its containers fail on `BPF_PROG_ATTACH` (cgroup device eBPF).
+  - systemd as PID 1 reaches `running` in every gVisor mode.
