@@ -22,7 +22,7 @@ Verdict: no podman-portable gate argues against the flip. Every gate passes with
 | soak native, 90 min, `--memory 256m --cpus 0.5` | control 47943792967: all pass | 47943781562: all WL checks pass | see below |
 | soak rewrite and rewrite-fxsave, 20 min, limits | control 47943797763: all pass | 47943787167: all WL checks pass | see below |
 | gvisor-windows merge speed gate, candidate AppContainer, base lockdown, same runner, 3 modes | | 47956511373 PASS, 0 FAIL, runner 1.01x | no measurable cost |
-| dev VM app check (Java, postgres with restart and port, nginx) | PASS | PASS | this PC was too noisy to time |
+| dev VM app check (Java, postgres with restart and port, nginx) | PASS | PASS | this PC was too noisy to time; tainted: the store's image layers had been damaged by a Windows Temp cleanup on 2026-12-05 (see below) |
 
 The AppContainer soak runs are red only because of their "Stub sandbox variant ran" step. That step had a bug, fixed in f0318970: a wildcard path skipped the hidden AppData folder. Their uploaded engine logs show `winstub: sandbox appcontainer mitigations=1 job=1`.
 
@@ -68,6 +68,8 @@ In every mode, the AppContainer runs show no growth in the containers' charge, n
 - Verdict under the rule: not a blocker. Both arms fail the gated row at the same low rate (1 of 18 against 1 of 15 jobs, counting the earlier runs). AppContainer has fewer failed inserts on the host-backed WAL rows (9 against 15), and the rollback-journal rows are alike. The row is a flake of the host-flush contention under either variant, so it is not a podman-portable gate that can hold the default back. It is reported here instead of being changed.
 
 ## Dev VM
+
+> **Caveat (2026-12-09):** the dev VM runs below used a store under `%TEMP%` (`ppgv4`). A Windows Temp cleanup on 2026-12-05 23:47 deleted most unread regular files from its image layers (nginx:alpine and python:3.12-slim among them), because the engine wrote the image tar's old atime as the files' LastAccessTime. These dev VM results are therefore not valid evidence; they are to be rerun on a clean store outside `%TEMP%` before the next release verdict. CI evidence is unaffected.
 - Exe `dev-566791ca` (the same runtime as f0318970). Its engine logs name the variant of each arm (2026-12-08): appcontainer for the app check (00:36 to 00:50) and fsync (00:50 to 00:59), lockdown for the app check (00:59 to 01:09) and fsync (01:09 to 01:17).
 - App check PASS with both variants (`vm-appcheck.ps1`).
 - Container fsync against a plain Windows flush (`vm-fsync.ps1`, 5 rounds): fdatasync median 1.65x (AppContainer) against 2.79x (lockdown), fsync 2.67x against 3.5x. Both are within the noise on this busy PC (per-round 0.2x to 35x). Not a timing result.
