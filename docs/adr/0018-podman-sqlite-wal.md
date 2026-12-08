@@ -15,3 +15,9 @@ Each `podman run` makes 33 disk flushes, all from libpod's SQLite state database
 - Checkpoints still sync, so the flush count per run is lower, not zero; `walflush` prints it for this build and for v0.7.0.
 - `db.sql-wal` and `db.sql-shm` sit beside `db.sql` while the engine runs. The state database needs working shared-memory mapping on the store's file system (the engine's own storage, not a share).
 - We ship a Podman binary built by us, not the package's. Its inputs are the pinned image's own checks above, so it differs from the package only in this patch.
+
+## Measured (2026-12-08)
+- Workloads run 48074286824, job `walflush`, one runner: data-sync flushes per `podman run` 0 with this build against 33 with v0.7.0 (one `FlushFileBuffers` per run in both); wall time per run 680 against 974 ms. No checkpoint synced within the 10 runs: `db.sql-wal` grew to 1.5 MB (SQLite checkpoints at about 4 MB, with a sync).
+- Crash test: the engine killed after 371 successful create/run commands left `db.sql-wal` of 4.2 MB and `db.sql-shm`; after the next start all 371 containers were listed (372 with the one in flight) and a new `podman run` worked.
+- SQLite's WAL on the engine's host folder (gvisor-windows results 3zf, runs 48049079635 and 48068050075): concurrent writer processes and a reader, a writer killed in a running 50M-row transaction (rolled back, integrity ok) and a writer running while runsc.exe was killed hard (integrity ok, no committed row missing), with a rollback-journal control.
+- Gates on the branch: ci 48074278316 and isolation-probes 48074296252 green; in workloads 48074286824 `walflush` and the rest passed except two rows unrelated to the database: cpu `vector-state`/`binary-v512` in rewrite-fxsave (upper vector registers, runner CPU) and oom `cpu-cap-4-0.5` (0.551 cores against 0.5 +-10%).
