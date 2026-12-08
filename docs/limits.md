@@ -25,6 +25,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - There is no engine-wide memory cap and no default per-container limit; a container without `--memory` can take host memory until it runs out. Workaround: always pass `--memory`. `pp:launcher-engine-memory-cap`.
 - `podman events` can drop container start events. `pp:engine-events-dropped`.
 - Linux engine: `--cpus` undershoots (`--cpus 0.5` gives 0.30 to 0.41 cores). `pp:engine-linux-cpu-cap-undershoot`.
+- In the forced fxsave mode (`WINSTUB_FPMODE=fxsave`, the CI legs named rewrite-fxsave) on a host CPU with AVX, upper vector register state is not saved, so a program that finds AVX-512 (possibly AVX/AVX2 too, being measured) through CPUID can compute wrong results; seen on an AVX-512 runner. Without the variable the engine picks fxsave only when Windows has not enabled XSAVE, where no program can use AVX (read from code); whether the dev VM is such a machine is pending. `gw:platform-fxsave-avx-state-lost`.
 - Linux engine: `podman info` says `Rootless: false` although it runs rootless, which can mislead tools that pick a uid strategy from it. `pp:engine-rootless-report`.
 - No systemd: no Quadlet, `podman generate systemd` or `auto-update`; healthchecks run from the engine's own loop. By design. `pp:engine-systemd-decision`.
 - No GPU or host devices (`--gpus`, `/dev/dri`), no block devices (unverified for `--gpus`). `pp:engine-gpu-decision`.

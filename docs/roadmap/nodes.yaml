@@ -1618,3 +1618,22 @@
   overview: false
   plain: The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release.
   notes: Release-blocking. On gvisor-windows branch start-hotspot the default of the text cache is 256 MB and adds about 330 MB to the engine. Before that branch merges and the pin moves, run the podman-portable oom and soak workloads (and read the engine memory numbers the README quotes) against that exe; update the README memory figures if they change.
+- id: engine-cpu-cap-4-overshoot
+  title: cpu-cap-4-0.5 overshoots to 0.55
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/48074286824
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  plain: With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check.
+  notes: 'oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed.'
