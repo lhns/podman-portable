@@ -7,6 +7,7 @@ on:
       workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
+      gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       soak_limits: {description: 'soak: run its containers with --memory 256m --cpus 0.5 and record their cgroup charge', default: 'false'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
@@ -15,8 +16,6 @@ on:
       sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
-  DOCKER_VERSION: "27.3.1"
-  COMPOSE_VERSION: "2.29.7"
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
 permissions:
   contents: read
@@ -57,79 +56,14 @@ jobs:
           print('soak_minutes=' + str(sel.get('soak_minutes') or '90'))
           PY
           cat "$GITHUB_OUTPUT"
-  # The build, as in ci.yml (runsc, image, pack, launcher; the single exe only). Skipped when exe_run names an earlier run.
-  runsc:
-    needs: plan
-    if: needs.plan.outputs.exe_run == ''
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - id: ref
-        shell: bash
-        run: echo "ref=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
-      - uses: actions/setup-go@v5
-        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
-      - name: Build runsc.exe
-        shell: pwsh
-        working-directory: gvisor-windows
-        env: {CGO_ENABLED: "0", GOOS: windows}
-        run: |
-          New-Item -ItemType Directory -Force ..\out | Out-Null
-          go build -o ..\out\runsc.exe ./runsc
-      - uses: actions/upload-artifact@v4
-        with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
-  image:
-    needs: plan
-    if: needs.plan.outputs.exe_run == ''
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            podman.erofs
-            rootfs.tar
-          key: podman-image-v3-${{ hashFiles('engine/**') }}
-      - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
-  pack:
-    needs: [runsc, image]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            podman.erofs
-            rootfs.tar
-          key: podman-image-v3-${{ hashFiles('engine/**') }}
-          fail-on-cache-miss: true
-      - uses: actions/download-artifact@v4
-        with: {name: tmp-runsc, path: runsc}
-      - run: |
-          bash ci/fetch-clients.sh windows clients
-          bash ci/pack.sh runsc/runsc.exe podman.erofs pack clients
-      - uses: actions/upload-artifact@v4
-        with: {name: tmp-payload, path: pack/payload, compression-level: 0, retention-days: 1}
+  # The Windows exe (build.yml). Skipped when exe_run names an earlier run.
   launcher:
-    needs: pack
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
-      - uses: actions/download-artifact@v4
-        with: {name: tmp-payload, path: cmd/podman-portable/assets}
-      - name: Build with the payload embedded (single exe)
-        shell: pwsh
-        working-directory: cmd/podman-portable
-        run: |
-          $v = "dev-$("$env:GITHUB_SHA".Substring(0, 8))"
-          New-Item -ItemType Directory -Force ..\..\out | Out-Null
-          go build -ldflags "-X main.version=$v" -o "..\..\out\podman-portable-$v-windows-amd64.exe" .
-      - uses: actions/upload-artifact@v4
-        with: {name: "podman-portable-windows-amd64.exe", path: out, compression-level: 0, retention-days: 7}
+    needs: plan
+    if: needs.plan.outputs.exe_run == ''
+    uses: ./.github/workflows/build.yml
+    with:
+      gvisor_ref: ${{ inputs.gvisor_ref }}
+      linux: false
   workload:
     name: ${{ matrix.workload }} (${{ matrix.mode }}, ${{ matrix.handles }})
     needs: [plan, launcher]

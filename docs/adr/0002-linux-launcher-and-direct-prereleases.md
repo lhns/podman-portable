@@ -1,6 +1,6 @@
 # 0002. Linux launcher on a rootless runsc; releases are published as pre-releases
 
-- Status: Accepted (owner decision on the release form; the Linux design follows the spike of gvisor-windows, docs/results/0e)
+- Status: Accepted (owner decision on the release form; the Linux design follows the spike of gvisor-windows, docs/results/0e); partly superseded by ADR 0006 (the asset list)
 - Date: 2026-11-28
 - Supersedes: the "Release" bullet of ADR 0001 (a draft the owner publishes). The rest of ADR 0001 stands; Linux is no longer later work.
 

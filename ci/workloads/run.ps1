@@ -12,13 +12,9 @@ $ErrorActionPreference = 'Continue'
 $shareHandles = @(if ($ShareHandles -and $ShareHandles -ne 'none') { '--share-handles', $ShareHandles })
 $results = "$Out\results.txt"
 # The engine settings of each mode, as in ci/acceptance.ps1; the launcher passes its environment on to runsc.exe.
-switch ($Mode) {
-  'native' { $env:WINSTUB_FSMODE = 'native' }
-  'rewrite' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_KEEP_AVX512 = '1' }
-  'rewrite-fxsave' { $env:WINSTUB_FSMODE = 'rewrite'; $env:WINSTUB_FPMODE = 'fxsave' }
-  default { throw "unknown mode $Mode" }
-}
-"WL mode=$Mode WINSTUB_FSMODE=$env:WINSTUB_FSMODE WINSTUB_KEEP_AVX512=$env:WINSTUB_KEEP_AVX512 WINSTUB_FPMODE=$env:WINSTUB_FPMODE"
+# common.ps1 is Windows only: the Linux jobs get the workloads folder copied alone.
+if ($IsWindows) { . "$PSScriptRoot\..\common.ps1"; Set-StubMode $Mode }
+"WL mode=$Mode WINSTUB_FSMODE=$env:WINSTUB_FSMODE WINSTUB_FPMODE=$env:WINSTUB_FPMODE"
 
 # --- helpers for the workload scripts
 # Check <name> <ok> [detail]: records PASS or FAIL. Infra <name> <detail>: a failure that is not the engine's.

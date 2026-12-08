@@ -1,6 +1,6 @@
 # 0011. The engine runs container healthchecks itself
 
-- Status: Accepted
+- Status: Accepted; partly superseded by ADR 0017 (how containers are found)
 - Date: 2026-12-02
 
 ## Context

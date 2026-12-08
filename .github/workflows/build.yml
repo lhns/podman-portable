@@ -1,0 +1,204 @@
+# The build every workflow shares: runsc, the engine image, the payload and the launcher, for Windows and/or Linux.
+# Artifacts: tmp-runsc, tmp-payload, tmp-launcher-lite (lite), podman-portable-<version>-windows-amd64.exe, tmp-runsc-linux,
+# tmp-payload-linux, podman-portable-<version>-linux-amd64. Callers: ci, workloads, workloads-agent-workspace, isolation-probes.
+name: build
+on:
+  workflow_call:
+    inputs:
+      version: {type: string, default: '', description: 'version baked into the build; empty: dev-<sha>'}
+      gvisor_ref: {type: string, default: '', description: 'gvisor-windows ref to build runsc from; empty: GVISOR_WINDOWS_REF'}
+      windows: {type: boolean, default: true}
+      linux: {type: boolean, default: true}
+      lite: {type: boolean, default: false, description: 'Windows: also build the launcher without payload (the zip launcher)'}
+      debug_seccomp: {type: boolean, default: false, description: 'Linux: runsc with a trapping seccomp filter'}
+    outputs:
+      version: {value: "${{ jobs.version.outputs.version }}"}
+      image_key: {value: "${{ jobs.image.outputs.key }}"}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          v='${{ inputs.version }}'; v=${v:-dev-${GITHUB_SHA::8}}
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+  # podman.erofs (Windows) and rootfs.tar (Linux): the root of the engine, built from the digest in engine/IMAGE.
+  image:
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.k.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: k
+        run: echo "key=podman-image-v3-${{ hashFiles('engine/**') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: ${{ steps.k.outputs.key }}
+      - run: '[ -f rootfs.tar ] || bash engine/build-image.sh podman.erofs rootfs.tar'
+  # ---- Windows
+  # runsc.exe and ttydrive.exe, built from the pinned gvisor-windows commit (one-way dependency: that repo never refers back).
+  runsc:
+    if: inputs.windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        shell: bash
+        env: {GVISOR_REF: "${{ inputs.gvisor_ref }}"}
+        run: echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc.exe and ttydrive.exe
+        shell: pwsh
+        working-directory: gvisor-windows
+        env: {CGO_ENABLED: "0", GOOS: windows}
+        run: |
+          New-Item -ItemType Directory -Force ..\out | Out-Null
+          # A pwsh step fails on the exit code of its last native command only, so the builds are chained.
+          go build -o ..\out\runsc.exe ./runsc && go build -o ..\out\ttydrive.exe ./tools/windows/podman/ttydrive
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc, path: out, compression-level: 1, retention-days: 1}
+  # zstd of both files plus payload.json (for go:embed).
+  pack:
+    if: inputs.windows
+    needs: [runsc, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: ${{ needs.image.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc, path: runsc}
+      - name: Pack
+        run: |
+          bash ci/fetch-clients.sh windows clients
+          bash ci/pack.sh runsc/runsc.exe podman.erofs pack clients
+          echo "raw: $(stat -c %s runsc/runsc.exe) runsc.exe, $(stat -c %s podman.erofs) podman.erofs" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "compressed: $(stat -c %s pack/payload/runsc.exe.zst) runsc.exe.zst, $(stat -c %s pack/payload/podman.erofs.zst) podman.erofs.zst" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-payload, path: pack/payload, compression-level: 0, retention-days: 1}
+  # The launcher twice from one source: with the payload embedded (the single exe) and, with lite, without (the zip's, payload beside it).
+  launcher-windows:
+    if: inputs.windows
+    needs: [version, pack]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - name: Vet and test
+        shell: pwsh
+        working-directory: cmd/podman-portable
+        run: go vet ./... && go test ./...
+      - name: Build without payload (zip launcher)
+        if: inputs.lite
+        shell: pwsh
+        working-directory: cmd/podman-portable
+        run: |
+          New-Item -ItemType Directory -Force ..\..\out\lite | Out-Null
+          go build -ldflags "-X main.version=${{ needs.version.outputs.version }}" -o ..\..\out\lite\podman-portable.exe .
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-payload, path: cmd/podman-portable/assets}
+      - name: Build with the payload embedded (single exe)
+        shell: pwsh
+        working-directory: cmd/podman-portable
+        run: |
+          New-Item -ItemType Directory -Force ..\..\out\full | Out-Null
+          go build -ldflags "-X main.version=${{ needs.version.outputs.version }}" -o ..\..\out\full\podman-portable-${{ needs.version.outputs.version }}-windows-amd64.exe .
+          Get-ChildItem ..\..\out -Recurse -File | ForEach-Object { $m = "{0}: {1:N1} MB" -f $_.FullName, ($_.Length / 1MB); $m; $m | Add-Content $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@v4
+        with: {name: "podman-portable-${{ needs.version.outputs.version }}-windows-amd64.exe", path: out/full, compression-level: 0, retention-days: 7}
+      - uses: actions/upload-artifact@v4
+        if: inputs.lite
+        with: {name: tmp-launcher-lite, path: out/lite, retention-days: 1}
+  # ---- Linux
+  runsc-linux:
+    if: inputs.linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        env: {GVISOR_REF: "${{ inputs.gvisor_ref }}"}
+        run: |
+          echo "ref=${GVISOR_REF:-$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)}" >> "$GITHUB_OUTPUT"
+          echo "sidecars=$(tr -d '[:space:]' < GVISOR_SIDECARS_RELEASE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ steps.ref.outputs.ref }}", path: gvisor-windows}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: gvisor-windows/go.mod, cache-dependency-path: gvisor-windows/go.sum}
+      - name: Build runsc and gvisor_sentry, fetch the sidecars
+        env: {SIDECARS: "${{ steps.ref.outputs.sidecars }}"}
+        run: |
+          set -euo pipefail
+          mkdir -p out/gvisor-bin x
+          [ "${{ inputs.debug_seccomp }}" != true ] || sed -i 's/const debugFilter = false/const debugFilter = true/' gvisor-windows/runsc/boot/filter/filter.go
+          (cd gvisor-windows && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/runsc ./runsc && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../out/gvisor-bin/gvisor_sentry ./runsc/cmd/sentry)
+          url=https://storage.googleapis.com/gvisor/releases/release/$SIDECARS/x86_64
+          (cd x && curl -fsSLO "$url/gvisor.tar.bz2" -O "$url/gvisor.tar.bz2.sha512" && sha512sum -c gvisor.tar.bz2.sha512 && tar -xjf gvisor.tar.bz2)
+          find x -type f | sort
+          for f in gvisor-sentry-prewarmer gvisor-proc-umounter runsc-fd-parking; do
+            p=$(find x -type f -name "$f" | head -1)
+            if [ -n "$p" ]; then cp "$p" out/gvisor-bin/; else echo "sidecar $f is not in the release"; [ "$f" = runsc-fd-parking ] || exit 1; fi
+          done
+          chmod +x out/runsc out/gvisor-bin/*
+          ls -l out out/gvisor-bin
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-runsc-linux, path: out, compression-level: 1, retention-days: 1}
+  pack-linux:
+    if: inputs.linux
+    needs: [runsc-linux, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: ${{ needs.image.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-runsc-linux, path: runsc}
+      - name: Pack
+        run: |
+          bash ci/fetch-clients.sh linux clients
+          bash ci/pack-linux.sh runsc rootfs.tar pack clients
+          echo "linux raw: $(stat -c %s runsc/runsc) runsc, $(du -sb runsc/gvisor-bin | cut -f1) gvisor-bin, $(stat -c %s rootfs.tar) rootfs.tar" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: tmp-payload-linux, path: pack/payload, compression-level: 0, retention-days: 1}
+  launcher-linux:
+    if: inputs.linux
+    needs: [version, pack-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: cmd/podman-portable/go.mod, cache-dependency-path: cmd/podman-portable/go.sum}
+      - name: Vet and test
+        working-directory: cmd/podman-portable
+        run: |
+          go vet ./...
+          go test ./...
+      - uses: actions/download-artifact@v4
+        with: {name: tmp-payload-linux, path: cmd/podman-portable/assets}
+      - name: Build with the payload embedded
+        working-directory: cmd/podman-portable
+        env: {CGO_ENABLED: "0", GOOS: linux, GOARCH: amd64}
+        run: |
+          mkdir -p ../../out
+          go build -p 1 -ldflags "-X main.version=${{ needs.version.outputs.version }}" -o ../../out/podman-portable-${{ needs.version.outputs.version }}-linux-amd64 .
+          m="podman-portable-${{ needs.version.outputs.version }}-linux-amd64: $(stat -c %s ../../out/podman-portable-${{ needs.version.outputs.version }}-linux-amd64) bytes"; echo "$m"; echo "$m" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: {name: "podman-portable-${{ needs.version.outputs.version }}-linux-amd64", path: out, compression-level: 0, retention-days: 7}

@@ -40,10 +40,7 @@ func (f payloadFile) asset() string {
 }
 
 type payloadInfo struct {
-	Files            []payloadFile `json:"files"`
-	Image            string        `json:"image"`
-	PodmanVersion    string        `json:"podmanVersion"`
-	GvisorWindowsRef string        `json:"gvisorWindowsRef"`
+	Files []payloadFile `json:"files"`
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
@@ -110,12 +107,15 @@ func ensurePayload(home string) (string, error) {
 		}
 	}
 	if err := os.WriteFile(filepath.Join(tmp, "payload.json"), raw, 0o644); err != nil {
+		os.RemoveAll(tmp)
 		return "", err
 	}
 	if err := os.RemoveAll(dir); err != nil {
+		os.RemoveAll(tmp)
 		return "", fmt.Errorf("replace old payload (is an engine of this version still running? run stop): %w", err)
 	}
 	if err := os.Rename(tmp, dir); err != nil {
+		os.RemoveAll(tmp)
 		return "", err
 	}
 	fmt.Fprintf(os.Stderr, "podman-portable: unpacked in %.1f s\n", time.Since(began).Seconds())

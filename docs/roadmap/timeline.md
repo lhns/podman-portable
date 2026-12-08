@@ -19,6 +19,9 @@ gantt
     Smaller first-run unpack :launcher_first_run_unpack, 2026-11-28, 2026-11-29
     Easy upgrades :launcher_easy_upgrades, 2026-11-29, 2026-11-29
     Auto-start keeps the share :launcher_autostart_keeps_share, 2026-12-01, 2026-12-02
+    Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-08
+    Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-08
+    Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-08
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
@@ -50,11 +53,20 @@ gantt
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
     Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-08
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
+    Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-08
+    Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-08
+    Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-08
+    Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-08
+    Make --userns=auto work :engine_userns_auto, 2026-12-08, 2026-12-08
+    GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-08
+    Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-08
+    Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-08
     AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
     Release v0.7.0 :release_v070, 2026-12-03, 2026-12-05
+    Refresh the isolation and workload docs :release_docs_refresh, 2026-12-08, 2026-12-08
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -77,5 +89,7 @@ gantt
     Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-08
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-08
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
+    Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-08
+    Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-08
 ```
 <!-- END GENERATED: timeline -->

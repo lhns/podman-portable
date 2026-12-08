@@ -1,6 +1,6 @@
 # 0012. The engine serves the Podman API on /run/podman/podman.sock, linked as /var/run/docker.sock
 
-- Status: Accepted
+- Status: Accepted; partly superseded by ADR 0013 (the TCP service)
 - Date: 2026-12-02
 
 ## Context

@@ -29,6 +29,33 @@ func extractTar(src, dst string) error {
 		}
 		return p, nil
 	}
+	// An earlier entry may have created a symlink; writing through it would leave dst. Absolute targets stay allowed (the rootfs
+	// has /bin -> /usr/bin), so the check is on the path: no component below dst may be a link.
+	noLinks := func(p string, includeLast bool) error {
+		rel, err := filepath.Rel(dst, p)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(rel, string(filepath.Separator))
+		if !includeLast {
+			parts = parts[:len(parts)-1]
+		}
+		cur := dst
+		for _, part := range parts {
+			if part == "." {
+				continue
+			}
+			cur = filepath.Join(cur, part)
+			fi, err := os.Lstat(cur)
+			if err != nil {
+				return nil // missing: nothing below it exists either
+			}
+			if fi.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("tar entry %q goes through the link %s", rel, cur)
+			}
+		}
+		return nil
+	}
 	tr := tar.NewReader(f)
 	for {
 		h, err := tr.Next()
@@ -40,6 +67,9 @@ func extractTar(src, dst string) error {
 		}
 		p, err := inside(h.Name)
 		if err != nil {
+			return err
+		}
+		if err := noLinks(p, h.Typeflag == tar.TypeDir); err != nil {
 			return err
 		}
 		mode := h.FileInfo().Mode()
@@ -81,6 +111,9 @@ func extractTar(src, dst string) error {
 		case tar.TypeLink:
 			target, err := inside(h.Linkname)
 			if err != nil {
+				return err
+			}
+			if err := noLinks(target, false); err != nil {
 				return err
 			}
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
