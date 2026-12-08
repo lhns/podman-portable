@@ -53,7 +53,7 @@ try {
 
   Step 'a file of an image layer deleted from outside, marker present: the next start removes the image'
   $o = Pp $Exe @('stop')
-  $hit = @(Get-ChildItem -Path "$storage\overlay\*\diff\etclpine-release" -ErrorAction SilentlyContinue)
+  $hit = @(Get-ChildItem -Path "$storage\overlay\*\diff\etc\alpine-release" -ErrorAction SilentlyContinue)
   if ($hit.Count -lt 1) { Fail 'alpine-release not found in a layer diff' }
   else {
     Start-Sleep -Seconds 2
