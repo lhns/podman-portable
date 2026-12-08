@@ -43,11 +43,11 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle', 'walflush']]
+          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle', 'walflush', 'walrace']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
-          # walflush is a job of its own (below), not a matrix entry.
-          w = [x for x in w if x != 'walflush']
-          if not w: raise SystemExit('walflush runs beside at least one matrix workload (or with all)')
+          # walflush and walrace are jobs of their own (below), not matrix entries.
+          w = [x for x in w if x not in ('walflush', 'walrace')]
+          if not w: raise SystemExit('walflush and walrace run beside at least one matrix workload (or with all)')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
@@ -166,6 +166,13 @@ jobs:
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\wal-flush-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Old','C:\wal\old\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out' `
             -GrantPath C:\wal\bin,C:\wal\old,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 2700
+      - name: Fresh-store engine starts as a standard user
+        if: always()
+        shell: pwsh
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\wal-start-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out' `
+            -GrantPath C:\wal\bin,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 2700
       - name: Summary
         if: always()
         shell: pwsh
@@ -177,6 +184,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: wal-flush, path: 'C:\wal\out', retention-days: 14}
+  # ADR 0018: first opens of the state DB racing each other, natively in the engine's root (ci/wal-race.sh).
+  walrace:
+    needs: [plan, launcher]
+    if: always() && needs.launcher.result == 'success' && (inputs.workloads == 'all' || inputs.workloads == '' || contains(format(',{0},', inputs.workloads), ',walrace,'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: ${{ needs.launcher.outputs.image_key }}
+          fail-on-cache-miss: true
+      - run: bash ci/wal-race.sh rootfs.tar engine/IMAGE 30
   # The Linux control of sqlitediag (node engine-sqlite-rollback-lock): the sqlite cases with stock rootless Podman on the
   # runner, and with podman-portable's Linux engine when linux_exe_run names a ci run; plus an strace of SQLite's commit.
   sqlite-linux:
