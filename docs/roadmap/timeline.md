@@ -68,7 +68,7 @@ gantt
     Replacing an in-use library panics :engine_dpkg_inuse_lib, 2026-12-08, 2026-12-08
     ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-08
     Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-08
-    Lazy patching misses a build syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-08
+    Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-08
     Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28

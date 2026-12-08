@@ -175,7 +175,7 @@ flowchart TB
 | Replacing an in-use library panics | ⚠ open | apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV). |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
-| Lazy patching misses a build syscall | ⚠ open | On Windows a program run in a podman build step (go build, then UPX) was killed because the kernel returned from a syscall instruction that the lazy patching of file text had not patched. |
+| Lazy patching misses UPX syscall | ⚠ open | On Windows the UPX tool from the UPX release (itself a UPX-packed static binary) is killed when it starts in a podman build step: the lazy patching of its unpacked text leaves one syscall instruction unpatched; the old pin segfaults at the same step instead. |
 | Failed dpkg run wedges the store | ⚠ open | After dpkg failed to replace an in-use library on Windows, removing that container left a temp dir Podman cannot delete, and from then on every API call failed, so the engine was unusable. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ○ next | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
@@ -201,7 +201,7 @@ flowchart TB
 - `engine-win-ptrace`: ptrace does not work on Windows
 - `engine-dpkg-inuse-lib`: Replacing an in-use library panics
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
-- `engine-win-lazy-text-missed-syscall`: Lazy patching misses a build syscall
+- `engine-win-lazy-text-missed-syscall`: Lazy patching misses UPX syscall
 - `engine-win-store-stale-tempdir`: Failed dpkg run wedges the store
 
 **linux-ci**

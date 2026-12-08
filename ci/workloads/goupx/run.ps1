@@ -15,7 +15,7 @@ if ($p1 -and $p2) {
     if (-not $built) { $b.Out | Set-Content "$Out/goupx-build.log" }
     $last = ($b.Out -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / '
     # BuildKit (stock docker) may hide the RUN output, so the marker is only noted; a failing RUN fails the build anyway.
-    $steps = (@('GO-BUILD-OK', 'UPX-PACK-OK', 'UPX-TEST-OK', 'UPX-RUN-IN-BUILD') | Where-Object { $b.Out -match $_ }) -join ','
+    $steps = (@('GO-BUILD-OK', 'UPX-PACK-OK', 'UPX-TEST-OK', 'UPX-RUN-IN-BUILD') | Where-Object { $b.Out -match "(?m)^$_" }) -join ','  # at line start: the step headers echo the markers too
     Result 'goupx-build' $built "exit $($b.Rc) in $($b.Secs) s; steps done (markers): [$steps]; RUN marker in the build output: $marker; last lines: [$last]"
     if ($built) {
       & $podman rm -f $ctr *> $null

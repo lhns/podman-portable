@@ -4,7 +4,7 @@ Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Win
 - .NET and RabbitMQ crash at start. Both run once their JIT code is not double-mapped (.NET only natively).
 - ptrace does not work.
 - dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).
-- A `podman build` step running go build and UPX was killed by the lazy-patching tripwire: a syscall instruction was left unpatched. Round 4 (48017948827, and 48017954696 on the old pin) splits the step per program.
+- The `upx` tool from the UPX release, itself a UPX-packed binary, is killed at start in a `podman build` step: the lazy patching left one of its syscall instructions unpatched (tripwire). The old pin segfaults at the same step.
 - ClickHouse's server takes 2 to 5 minutes to start, against 3 s on the Linux engine.
 
 The Linux engine passes everything except two: the OpenSearch pull (a layer fails to unpack, every time) and dpkg's backup hard link inside a `podman build` step (ENODEV; the same upgrade passes in `podman run`).
@@ -27,7 +27,7 @@ Runs:
 - 47952441481 (round 2).
 - 47952446925 (old-pin control).
 - 47964809096 (round 3: goupx without apt plus its repro checks, search, openresty with gating on).
-- 48017948827 and 48017954696 (round 4: goupx with one build step per program, new pin and old pin).
+- 48017948827 and 48017954696 (round 4: goupx with one build step per program, on the new pin and on the old pin).
 
 ## Results (round 2)
 
@@ -48,7 +48,7 @@ Runs:
 | ruby (Sinatra, YJIT) | pass | pass | pass | pass | pass |
 | debuggers (strace, gdb) | **ptrace fails** (apt pass) | same | same | pass | pass |
 | firefox (Playwright image, JS-painted pixel) | pass | pass | pass | pass | pass |
-| goupx (Go + UPX built with `podman build`) | round 2 **Sentry panic** in apt; round 3 (no apt) **tripwire: unpatched syscall**, and the apt repro wedges the store | same | same | round 2 **dpkg ENODEV** in the build; round 3 pass | pass |
+| goupx (Go + UPX built with `podman build`) | round 2 **Sentry panic** in apt; rounds 3 and 4 (no apt) **upx (UPX-packed) killed: tripwire on an unpatched syscall** (old pin: SIGSEGV), and the apt repro wedges the store | same | same | round 2 **dpkg ENODEV** in the build; round 3 pass | pass |
 | outofscope: dind | dockerd up; a container fails (BPF_PROG_ATTACH) | same | same | same | ok |
 | outofscope: systemd as PID 1 | running (with and without --privileged) | same | same | same | exits 255 (runner cgroups) |
 
@@ -89,7 +89,14 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
   - In round 3 the step `go build && upx --best --lzma && upx -t && ./hello` exited 137.
   - The engine log says "5 candidates for an unreached syscall in lazy file text", then "TRIPWIRE: the kernel returned to 0x5feae6 in guest text, after a syscall instruction that was not patched".
   - This is the ADR 0051 mechanism of gvisor-windows a2a7864692. The Linux engine and stock pass.
-  - Round 4 splits the step to name the program and reruns it on the old pin.
+  - Round 4 ran one build step per program:
+    - go build passes, and so does running the unpacked Go program.
+    - The step that dies is `upx --best --lzma hello`, that is `/usr/local/bin/upx` from `upx-4.2.4-amd64_linux.tar.xz`. UPX's release binaries are UPX-packed themselves, so the packed program at fault is upx, not the packed hello (which never ran).
+  - The engine log lists 5 candidates but only 4 breakpoint addresses: `[0x88dccb 0x88dcd3 0x88d293 0x88deae]`. x86 has 4 debug registers, which would leave the fifth candidate without one.
+  - The tripwire fires at 0x5feae6. The bytes before it end in `0f 05 | 5a c3`, so the unpatched instruction is the `syscall` at 0x5feae4, followed by `pop rdx; ret`. That address is not among the four listed.
+  - Exit 137 in all three modes.
+  - The old pin (f9723f2bc4) fails the same step with exit 139 (SIGSEGV) and no tripwire, which is the UPX failure from before ADR 0051. So the new pin turns a segfault into a tripwire kill; it is not a regression.
+  - Round 4 also reproduced the wedged store after the apt repro on both pins.
 - **ClickHouse server start is very slow on Windows.**
   - `SELECT 1` answers after 128 to 296 s, against 3 s on the Linux engine and 2 s on stock; the old pin is similar (187 to 262 s).
   - `clickhouse local` (no server) takes 8 to 16 s, against 1 to 5 s.
