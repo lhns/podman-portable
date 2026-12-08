@@ -168,9 +168,10 @@ flowchart TB
 | GPU and devices in scope? | ○ next | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. |
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
+| Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
 | Podman state DB in WAL mode | ▶ in progress | Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
-| Refresh the isolation and workload docs | ○ next | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
+| Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
@@ -188,6 +189,7 @@ flowchart TB
 - `ci-cli-surface-sweep`: Sweep untested Podman features
 - `ci-proxy-repro`: Reproduce pulls behind a proxy
 - `launcher-engine-memory-cap`: Cap the engine memory
+- `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 
 **linux-ci**
 
@@ -200,10 +202,6 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
-
-**none**
-
-- `release-docs-refresh`: Refresh the isolation and workload docs
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -212,6 +210,10 @@ flowchart TB
 **windows-ci**
 
 - `engine-podman-sqlite-wal`: Podman state DB in WAL mode
+
+**none**
+
+- `release-docs-refresh`: Refresh the isolation and workload docs
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -333,7 +335,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 40 nodes (30 done, 1 in progress, 7 next, 2 blocked)
-- [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 next)
+- [engine - engine](roadmap/tracks/engine.md): 41 nodes (30 done, 1 in progress, 8 next, 2 blocked)
+- [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->

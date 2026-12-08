@@ -6,7 +6,7 @@ Podman runs inside `runsc`, [gVisor](https://github.com/lhns/gvisor-windows) (`r
 
 **Unofficial.** This project is not affiliated with, endorsed by or sponsored by the Podman project, Red Hat or Google.
 
-**Not a security sandbox on Windows.** The port runs Linux code natively and catches its system calls by rewriting them; code that jumps into the middle of an instruction can still reach the Windows kernel, and host folders are opened with the user's own rights. Treat it as a compatibility layer, not an isolation boundary.
+**Not a security sandbox on Windows.** The port runs Linux code natively and catches its system calls by rewriting them; code that jumps into the middle of an instruction can still reach the Windows kernel, and host folders are opened with the user's own rights. Treat it as a compatibility layer, not an isolation boundary. Known limits and apps that do not run yet: [docs/limits.md](docs/limits.md).
 
 ## Requirements
 
@@ -122,7 +122,7 @@ Things to know:
 - Networking is gVisor's user-space NAT, as on Windows: the default bridge network, `-p` and service names in compose work; throughput is not that of a kernel network stack. The engine's API is on no host port: Podman listens on a unix socket inside the sandbox, and the launcher relays each connection of your socket (mode 0600, in a folder only you can enter) into it with `runsc exec`, so other users of the machine cannot reach it. Ports you publish with `-p` are opened on `127.0.0.1` as usual.
 - DNS uses the host's nameserver; for the systemd-resolved stub (`127.0.0.53`) the upstream servers from `/run/systemd/resolve/resolv.conf`.
 - Memory: the sandbox's root file system overlay is in memory, and the engine is one Sentry process. See the numbers CI prints in the summary of the `linux` job (`MEMORY` lines: right after start and after the first container); CI measured about 0.35 GB over all the engine's processes right after start and 0.5 GB after the first container (the binary is 145 MB; the first start unpacks 394 MB in about 1 s); plan for more with large images or many containers. A first image pull can take a while, and interrupting and retrying it makes it slower.
-- Code a program writes into memory that is writable and executable at once runs unpatched; raw system calls in such code are not supported (gvisor-windows ADR 0030). Java, Node, .NET and Python are not affected.
+- Code a program writes into memory that is writable and executable at once runs unpatched; raw system calls in such code are not supported (gvisor-windows ADR 0030). Java, Node, .NET and Python are not affected here (on Windows .NET has its own start crash, see [docs/limits.md](docs/limits.md)).
 - The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.
 
 ## Conditions
