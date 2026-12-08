@@ -22,7 +22,7 @@ if (Pull 'docker.io/library/gcc:14') {
   }
   if ($o -match 'VEC WRONG') { Check 'vector-state' $false 'wrong sums: upper vector register state lost across context switches' }
   # Which register class survives which transition (vecstate.sh): one row per ISA and transition.
-  $o = Run-Sh 'docker.io/library/gcc:14' "$WorkloadDirecstate.sh"
+  $o = Run-Sh 'docker.io/library/gcc:14' "$WorkloadDir\vecstate.sh"
   $o
   $cpuidLines = ($o -split "`n" | Where-Object { $_ -match '^(CPUID|XCR0) ' } | ForEach-Object { $_.Trim() }) -join ', '
   Log "vecstate: $cpuidLines; host avx2=$($hostHas.v2) avx512f=$($hostHas.v512)"
