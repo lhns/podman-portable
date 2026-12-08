@@ -175,6 +175,8 @@ flowchart TB
 | Replacing an in-use library panics | ⚠ open | apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV). |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
+| Lazy patching misses a build syscall | ⚠ open | On Windows a program run in a podman build step (go build, then UPX) was killed because the kernel returned from a syscall instruction that the lazy patching of file text had not patched. |
+| Failed dpkg run wedges the store | ⚠ open | After dpkg failed to replace an in-use library on Windows, removing that container left a temp dir Podman cannot delete, and from then on every API call failed, so the engine was unusable. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ○ next | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -199,6 +201,8 @@ flowchart TB
 - `engine-win-ptrace`: ptrace does not work on Windows
 - `engine-dpkg-inuse-lib`: Replacing an in-use library panics
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
+- `engine-win-lazy-text-missed-syscall`: Lazy patching misses a build syscall
+- `engine-win-store-stale-tempdir`: Failed dpkg run wedges the store
 
 **linux-ci**
 
@@ -344,7 +348,7 @@ Generated on 2026-12-08.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (7 done, 2 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 44 nodes (29 done, 13 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 46 nodes (29 done, 15 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 next)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (20 done, 4 next)
 <!-- END GENERATED: tracks -->

@@ -1,14 +1,13 @@
 # Harder apps
 
-Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes. Their checks that passed in two runs now gate. Five real failures remain:
-- .NET and RabbitMQ crash at start on Windows. Both run once their JIT code is not double-mapped (.NET only natively).
-- ptrace does not work on Windows.
-- dpkg replacing an in-use library crashes the Sentry on Windows and fails on the Linux engine.
-- ClickHouse's server takes 2 to 5 minutes to start on Windows, against 3 s on the Linux engine.
+Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes. Their checks that passed in two runs now gate. The real failures on Windows:
+- .NET and RabbitMQ crash at start. Both run once their JIT code is not double-mapped (.NET only natively).
+- ptrace does not work.
+- dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).
+- A `podman build` step running go build and UPX was killed by the lazy-patching tripwire: a syscall instruction was left unpatched. Round 4 (48017948827, and 48017954696 on the old pin) splits the step per program.
+- ClickHouse's server takes 2 to 5 minutes to start, against 3 s on the Linux engine.
 
-The Linux engine passes everything except two items, which run 47964809096 rechecks:
-- the OpenSearch pull (a layer fails to unpack);
-- the dpkg case.
+The Linux engine passes everything except two: the OpenSearch pull (a layer fails to unpack, every time) and dpkg's backup hard link inside a `podman build` step (ENODEV; the same upgrade passes in `podman run`).
 
 Docker-in-docker and systemd were probed as out of scope.
 
@@ -27,6 +26,8 @@ Runs:
 - 47944546673 (round 1): Linux engine jobs void (launcher defect below), several script bugs.
 - 47952441481 (round 2).
 - 47952446925 (old-pin control).
+- 47964809096 (round 3: goupx without apt plus its repro checks, search, openresty with gating on).
+- 48017948827 and 48017954696 (round 4: goupx with one build step per program, new pin and old pin).
 
 ## Results (round 2)
 
@@ -47,7 +48,7 @@ Runs:
 | ruby (Sinatra, YJIT) | pass | pass | pass | pass | pass |
 | debuggers (strace, gdb) | **ptrace fails** (apt pass) | same | same | pass | pass |
 | firefox (Playwright image, JS-painted pixel) | pass | pass | pass | pass | pass |
-| goupx (Go + UPX built with `podman build`) | **build: Sentry panic** in apt | same | same | **build: dpkg ENODEV** | pass |
+| goupx (Go + UPX built with `podman build`) | round 2 **Sentry panic** in apt; round 3 (no apt) **tripwire: unpatched syscall**, and the apt repro wedges the store | same | same | round 2 **dpkg ENODEV** in the build; round 3 pass | pass |
 | outofscope: dind | dockerd up; a container fails (BPF_PROG_ATTACH) | same | same | same | ok |
 | outofscope: systemd as PID 1 | running (with and without --privileged) | same | same | same | exits 255 (runner cgroups) |
 
@@ -80,13 +81,21 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
   - Linux engine: dpkg fails with "unable to make backup link of './lib/x86_64-linux-gnu/liblzma.so.5.4.1' before installing new version: No such device", that is ENODEV from link().
   - Windows, all modes, both pins: the Sentry panics (nil `lisafs.ClientFD` in `gofer.handleReadWriter.Read`, under a page fault of a file mapping: `HandleUserFault` → `gofer.dentry.Translate`). The API connection drops and the build fails. The launcher starts a new engine on the next call.
   - Stock Docker passes.
-  - The goupx build now unpacks UPX without apt. Its `goupx-repro-*` checks reproduce the hard link and the upgrade on their own (run 47964809096).
+  - The goupx build now unpacks UPX without apt. Its `goupx-repro-*` checks run the hard link and the upgrade in `podman run` (round 3, run 47964809096):
+    - On the Linux engine both pass, so the ENODEV is specific to the build container.
+    - On Windows (all modes), hard links to lower-layer files work, and the upgrade fails in dpkg (exit 100) without a panic this time.
+    - After that, every API call fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat .../diff/usr/lib/x86_64-linux-gnu: directory not empty", and `podman info` exits 125. The engine is unusable; Podman retries this recovery at each store open.
+- **Lazy patching missed a syscall in a build step (Windows, all modes).**
+  - In round 3 the step `go build && upx --best --lzma && upx -t && ./hello` exited 137.
+  - The engine log says "5 candidates for an unreached syscall in lazy file text", then "TRIPWIRE: the kernel returned to 0x5feae6 in guest text, after a syscall instruction that was not patched".
+  - This is the ADR 0051 mechanism of gvisor-windows a2a7864692. The Linux engine and stock pass.
+  - Round 4 splits the step to name the program and reruns it on the old pin.
 - **ClickHouse server start is very slow on Windows.**
   - `SELECT 1` answers after 128 to 296 s, against 3 s on the Linux engine and 2 s on stock; the old pin is similar (187 to 262 s).
   - `clickhouse local` (no server) takes 8 to 16 s, against 1 to 5 s.
   - Round 1's rewrite-mode failures were this slowness against a 180 s deadline (now 300 s).
   - Cause open. The server starts many thread pools and maps large regions, both of which cost more on Windows.
-- **OpenSearch pull on the Linux engine.** Unpacking a layer fails with "operation not permitted" (round 2 only; the Linux engine did not run in round 1). Windows and stock pull it. Run 47964809096 checks whether it repeats.
+- **OpenSearch pull on the Linux engine.** Unpacking a layer fails with "operation not permitted", in rounds 2 and 3, so it is deterministic. Windows and stock pull it.
 - **Launcher: `install` as the first command fails on Linux.**
   - Error: "open ~/.local/share/podman-portable/installed.json: no such file or directory".
   - Cause: `cmdInstall` writes into the home folder that only `start` creates. `ci/linux-test.sh` starts first, so CI missed it.

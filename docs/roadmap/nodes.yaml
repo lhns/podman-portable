@@ -1695,8 +1695,9 @@
   - https://github.com/lhns/podman-portable/actions/runs/47952441481
   - https://github.com/lhns/podman-portable/actions/runs/47952446925
   - https://github.com/lhns/podman-portable/actions/runs/47964809096
+  - https://github.com/lhns/podman-portable/actions/runs/47964809096
   plain: apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV).
-  notes: 'Trigger: apt-get install xz-utils in golang:1.23.12-bookworm upgrades liblzma5 (podman build RUN step). Windows, all modes, both pins: panic nil lisafs.ClientFD in gofer.handleReadWriter.Read from FileRangeSet.Fill under mm.HandleUserFault (gofer dentry.Translate via overlay); the API connection drops, the launcher starts a new engine. Linux engine: dpkg "unable to make backup link of ./lib/x86_64-linux-gnu/liblzma.so.5.4.1 before installing new version: No such device". Stock passes. Repro checks goupx-repro-hardlink and goupx-repro-apt-upgrade (round 3).'
+  notes: 'Trigger: apt-get install xz-utils in golang:1.23.12-bookworm upgrades liblzma5 (podman build RUN step). Windows, all modes, both pins: panic nil lisafs.ClientFD in gofer.handleReadWriter.Read from FileRangeSet.Fill under mm.HandleUserFault (gofer dentry.Translate via overlay); the API connection drops, the launcher starts a new engine. Linux engine: dpkg "unable to make backup link of ./lib/x86_64-linux-gnu/liblzma.so.5.4.1 before installing new version: No such device". Stock passes. Repro checks goupx-repro-hardlink and goupx-repro-apt-upgrade (round 3). Round 3 (47964809096), the upgrade as podman run instead of a build step: the Linux engine passes (hard links to lower-layer files and the upgrade), so the Linux ENODEV is specific to the build container; Windows (all modes): dpkg fails (exit 100) without a panic, and then the store is wedged (engine-win-store-stale-tempdir).'
 - id: engine-win-clickhouse-slow-start
   title: ClickHouse server starts slowly
   track: engine
@@ -1740,4 +1741,49 @@
   - https://github.com/lhns/podman-portable/actions/runs/47952441481
   - https://github.com/lhns/podman-portable/actions/runs/47964809096
   plain: Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it.
-  notes: 'writing blob: adding layer sha256:88cafb2c95...: unpacking failed (exit status 1; operation not permitted), round 2 (the Linux engine did not run in round 1; exe of ci 47810667627, gvisor-windows f9723f2bc4). Round 3 checks whether it repeats.'
+  notes: 'writing blob: adding layer sha256:88cafb2c95...: unpacking failed (exit status 1; operation not permitted), round 2 (the Linux engine did not run in round 1; exe of ci 47810667627, gvisor-windows f9723f2bc4). Round 3 checks whether it repeats. Round 3 (47964809096): the same layer fails again, so it is deterministic.'
+- id: engine-win-lazy-text-missed-syscall
+  title: Lazy patching misses a build syscall
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-wl-hard-apps
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads-hard-apps.md
+  - https://github.com/lhns/podman-portable/actions/runs/47964809096
+  - https://github.com/lhns/podman-portable/actions/runs/48017948827
+  - https://github.com/lhns/podman-portable/actions/runs/48017954696
+  plain: On Windows a program run in a podman build step (go build, then UPX) was killed because the kernel returned from a syscall instruction that the lazy patching of file text had not patched.
+  notes: 'Round 3 (47964809096), all three modes, gvisor-windows a2a7864692 (ADR 0051): "5 candidates for an unreached syscall in lazy file text, execute breakpoints on [0x88dccb 0x88dcd3 0x88d293 ...]", then "TRIPWIRE: the kernel returned to 0x5feae6 in guest text, after a syscall instruction that was not patched (thread 1)"; bytes before it end in b8 26 20 00 0f 05 5a c3. The RUN step (go build, upx --best --lzma, upx -t, ./hello) exits 137. The Linux engine and stock pass. Rounds 4 (48017948827 new pin, 48017954696 old pin f9723f2bc4) split the step per program and tell whether this is new with ADR 0051.'
+- id: engine-win-store-stale-tempdir
+  title: Failed dpkg run wedges the store
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ci-wl-hard-apps
+  - engine-dpkg-inuse-lib
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: ''
+  folded: []
+  overview: false
+  evidence:
+  - docs/workloads-hard-apps.md
+  - https://github.com/lhns/podman-portable/actions/runs/47964809096
+  plain: After dpkg failed to replace an in-use library on Windows, removing that container left a temp dir Podman cannot delete, and from then on every API call failed, so the engine was unusable.
+  notes: 'Round 3 (47964809096), all three modes: after the apt-upgrade repro (dpkg exit 100), each request fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat /var/lib/containers/storage/overlay/tempdirs/temp-dir-.../diff/usr/lib/x86_64-linux-gnu: directory not empty"; podman info exits 125 (engine-alive-at-end FAIL). Podman retries this recovery at each store open, so a restart likely does not clear it (not tested). Likely cause: an entry under the dir (dpkg backup link or .dpkg-new) that the host store does not list but still holds.'
