@@ -50,7 +50,7 @@ gantt
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
     Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-08
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
-    AppContainer stubs through podman-porta… :active, engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
+    AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
