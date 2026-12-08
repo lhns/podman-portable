@@ -1,5 +1,6 @@
 # etcd (Go, distroless: no shell, so the binary runs with explicit args): put/get, `etcdctl check perf`, WAL fsync latency from /metrics.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('etcd-put-get', 'etcd-wal-fsync', 'etcd-clean-stop')
 $img = 'gcr.io/etcd-development/etcd:v3.5.36@sha256:134632eca07999d6e642a3ef115ccc253c34d9d93be04f85be074f72aa8ac406'
 $ctr = 'wl-etcd'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

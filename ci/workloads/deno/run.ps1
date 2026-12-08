@@ -1,5 +1,6 @@
 # Deno: a server answering with a value computed in JS (JIT), a timed CPU loop, and a clean stop.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('deno-serve', 'deno-cpu-loop', 'deno-clean-stop')
 $img = 'docker.io/denoland/deno:2.9.8@sha256:a0d88a7fcbd44f062cba2748e19df67d30290ad12aa203c7c1e0b12462c483f0'
 $ctr = 'wl-deno'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

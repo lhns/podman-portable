@@ -1,6 +1,7 @@
 # OpenResty (nginx + LuaJIT): a Lua handler with a hot loop (traced and compiled by LuaJIT) answering on a published port.
 # The exemplar of the hard apps (docs/workloads-hard-apps.md): every check is info (Result) until it is listed in $Gated.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('openresty-lua-handler', 'openresty-clean-stop')
 $img = 'docker.io/openresty/openresty:1.31.9.1-2-alpine@sha256:604c8c67ac5531f564c4ad282a8c3bb137c5a5ecb6caefb6e4354fae9d96b637'
 $ctr = 'wl-openresty'
 if (Pull $img) {

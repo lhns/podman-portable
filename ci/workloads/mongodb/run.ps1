@@ -1,5 +1,6 @@
 # MongoDB: 8.0 first (needs a CPU with AVX); only when it does not come up, 4.4 (the last release without AVX) with the legacy shell.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('mongodb-8-roundtrip', 'mongodb-8-clean-stop')
 $img8 = 'docker.io/library/mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4'
 $img44 = 'docker.io/library/mongo:4.4.29@sha256:52c42cbab240b3c5b1748582cc13ef46d521ddacae002bbbda645cebed270ec0'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

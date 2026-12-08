@@ -1,5 +1,6 @@
 # Prometheus (Go, TSDB with mmap) scraping itself, and Grafana (Go + SQLite): the scrape shows up, the health endpoint says database ok.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('monitoring-prometheus-up', 'monitoring-grafana-health', 'monitoring-prometheus-clean-stop', 'monitoring-grafana-clean-stop')
 $promImg = 'docker.io/prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06'
 $grafImg = 'docker.io/grafana/grafana:11.6.16@sha256:d67af92050b8d93b393dc741864752a69c9da1ffa39c1bb9af49ad5d9e47d2c3'
 $prom = 'wl-prometheus'; $graf = 'wl-grafana'

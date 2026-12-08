@@ -1,5 +1,6 @@
 # PHP: php-fpm + nginx over a user network (opcache JIT), then WordPress + MariaDB with compose.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('php-fpm-nginx-page', 'php-jit-on', 'php-clean-stop-nginx', 'php-clean-stop-fpm', 'php-wordpress-install-page')
 $fpmImg = 'docker.io/library/php:8.3.37-fpm-alpine@sha256:1180fcd9c96923142c08b3bb6b7fac865dbf3c802fc9f42982e5323aedee97a8'
 $ngxImg = 'docker.io/library/nginx:1.27.5-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10'
 $wpImg = 'docker.io/library/wordpress:6.9.4-php8.3-apache@sha256:5d2c212561c4b5442ebc4d98933a9cbadcf3dee8888ed3fd9ed44667c27cc905'

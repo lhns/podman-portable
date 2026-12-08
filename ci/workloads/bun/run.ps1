@@ -1,5 +1,6 @@
 # Bun: a server answering with a value computed in JS (JIT), a timed CPU loop, and a clean stop.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('bun-serve', 'bun-cpu-loop')
 $img = 'docker.io/oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18'
 $ctr = 'wl-bun'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

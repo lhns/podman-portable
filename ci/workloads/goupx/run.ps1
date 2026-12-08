@@ -21,8 +21,17 @@ if ($p1 -and $p2) {
       $r = Invoke-Timed 120 @('run', '--rm', '--name', $ctr, $tag)
       Result 'goupx-run' ($r.Rc -eq 0 -and $r.Out -match 'GOUPX sum=12390 go=go1\.23') "exit $($r.Rc) in $($r.Secs) s: [$($r.Out)]; expected sum 12390"
     }
+    # Repro of round 2's failure (dpkg replacing an in-use library): hard links first, then the apt upgrade, last because
+    # on Windows it crashed the Sentry (the launcher starts a new engine on the next call).
+    foreach ($u in '0', '1') {
+      $x = Run-ShTimed 300 $goImg "$WorkloadDir/repro.sh" @('--name', 'wl-goupx-repro', '-e', "UPGRADE=$u")
+      & $podman rm -f wl-goupx-repro *> $null
+      $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(LINK|APT)|rror|nable|such' } | Select-Object -First 8) -join ' / '
+      if ($u -eq '0') { Result 'goupx-repro-hardlink' ($x.Out -match 'LINK-LOWER rc=0' -and $x.Out -match 'LINK-UPPER rc=0') "exit $($x.Rc): [$m]" }
+      else { Result 'goupx-repro-apt-upgrade' ($x.Out -match 'APT-UPGRADE rc=0') "exit $($x.Rc) in $($x.Secs) s: [$m]" }
+    }
   } finally {
-    & $podman rm -f $ctr *> $null
+    & $podman rm -f $ctr wl-goupx-repro *> $null
     Remove-Images @($tag, $goImg, $debImg)
     & $podman image prune -f *> $null
   }

@@ -1,5 +1,6 @@
 # Kafka (JVM, KRaft single node): wait for the broker, create a topic, produce one message and consume it back.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('kafka-broker-up', 'kafka-roundtrip', 'kafka-clean-stop')
 $img = 'docker.io/apache/kafka:3.9.2@sha256:05b4616e0702ef2729327705d54ad6b50ea70b271c4b730fabd2320789fb7b02'
 $ctr = 'wl-kafka'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

@@ -1,6 +1,7 @@
 # Firefox (SpiderMonkey JIT): headless Firefox from the Playwright image screenshots a data: URL whose JS sets the page colour;
 # the PNG's first pixel must equal the colour node computes with the same loop (so the JS really ran).
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('firefox-screenshot', 'firefox-js-pixel')
 $img = 'mcr.microsoft.com/playwright:v1.49.1-noble@sha256:70e367e0cbf60340a5b5fd562f6247a34eb3196efab9f88a3dd56482d9fe09d2'
 $ctr = 'wl-firefox'
 function Field($o, [string]$re) { if ($o -match $re) { $Matches[1].Trim() } else { '' } }

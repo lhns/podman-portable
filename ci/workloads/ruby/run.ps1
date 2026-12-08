@@ -1,5 +1,6 @@
 # Ruby (YJIT, a JIT): Sinatra installed with gem install at start, answering a computed value and whether YJIT is on.
-$Gated = @()
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
+$Gated = @('ruby-sinatra', 'ruby-yjit-on', 'ruby-clean-stop')
 $img = 'docker.io/library/ruby:3.3.14-alpine@sha256:218e5df19efda62fdee39a6f9b016d277a5f0c6e3e89345047ac83c88b97b203'
 $ctr = 'wl-ruby'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }
