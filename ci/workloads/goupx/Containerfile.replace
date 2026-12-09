@@ -1,0 +1,4 @@
+# mapped-replace.sh as a build step (round 2 failed in a podman build RUN step; buildah's container, not podman run's).
+FROM docker.io/library/golang:1.23.12-bookworm@sha256:167053a2bb901972bf2c1611f8f52c44d5fe7e762e5cab213708d82c421614db
+COPY mapped-replace.sh /tmp/mapped-replace.sh
+RUN sh /tmp/mapped-replace.sh
