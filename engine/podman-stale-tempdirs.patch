@@ -1,0 +1,79 @@
+diff --git a/vendor/go.podman.io/storage/internal/tempdir/tempdir.go b/vendor/go.podman.io/storage/internal/tempdir/tempdir.go
+index bd85268..0c87c43 100644
+--- a/vendor/go.podman.io/storage/internal/tempdir/tempdir.go
++++ b/vendor/go.podman.io/storage/internal/tempdir/tempdir.go
+@@ -73,6 +73,9 @@ const (
+ 	tempDirPrefix = "temp-dir-"
+ 	// tempdirLockPrefix is the prefix used for creating lock files for temporary directories.
+ 	tempdirLockPrefix = "lock-"
++	// staleAsidePrefix names a stale temporary directory that could not be removed
++	// (podman-portable: docs/adr/0020-stale-temp-dirs-never-fail-the-store.md).
++	staleAsidePrefix = "stale-"
+ )
+ 
+ // TempDir represents a temporary directory that is created in a specified root directory.
+@@ -148,18 +151,23 @@ func listPotentialStaleDirs(rootDir string) (map[string]struct{}, error) {
+ // A directory is considered stale if its lock file can be acquired (indicating no active use).
+ // The function attempts to remove both the directory and its lock file.
+ // If a directory's lock cannot be acquired, it is considered in use and is skipped.
++//
++// podman-portable: a stale directory that cannot be removed (a file the host
++// keeps open or delete-pending) does not fail the call, which made every later
++// store open fail: it is moved aside to "stale-<id>", or left in place if even
++// that is refused, with a warning. Directories moved aside earlier are removed
++// here when that has become possible.
+ func RecoverStaleDirs(rootDir string) error {
+ 	potentialStaleDirs, err := listPotentialStaleDirs(rootDir)
+ 	if err != nil {
+ 		return fmt.Errorf("error listing potential stale temp dirs: %w", err)
+ 	}
++	removeAsideDirs(rootDir)
+ 
+ 	if len(potentialStaleDirs) == 0 {
+ 		return nil
+ 	}
+ 
+-	var recoveryErrors []error
+-
+ 	for id := range potentialStaleDirs {
+ 		lockPath := filepath.Join(rootDir, tempdirLockPrefix+id)
+ 		tempDirPath := filepath.Join(rootDir, tempDirPrefix+id)
+@@ -171,14 +179,35 @@ func RecoverStaleDirs(rootDir string) error {
+ 		}
+ 
+ 		if rmErr := system.EnsureRemoveAll(tempDirPath); rmErr != nil {
+-			recoveryErrors = append(recoveryErrors, fmt.Errorf("error removing stale temp dir: %w", rmErr))
++			aside := filepath.Join(rootDir, staleAsidePrefix+id)
++			if mvErr := os.Rename(tempDirPath, aside); mvErr != nil {
++				logrus.Warnf("Stale temp dir %s could not be removed (%v) nor moved aside (%v); trying again at the next start", tempDirPath, rmErr, mvErr)
++			} else {
++				logrus.Warnf("Stale temp dir %s could not be removed (%v); moved aside to %s", tempDirPath, rmErr, aside)
++			}
+ 		}
+ 		if unlockErr := instanceLock.UnlockAndDelete(); unlockErr != nil {
+-			recoveryErrors = append(recoveryErrors, fmt.Errorf("error unlocking and deleting stale lock file: %w", unlockErr))
++			logrus.Warnf("Unlocking and deleting stale lock file %s: %v", lockPath, unlockErr)
+ 		}
+ 	}
+ 
+-	return errors.Join(recoveryErrors...)
++	return nil
++}
++
++// removeAsideDirs removes the stale directories RecoverStaleDirs moved aside,
++// those it can (podman-portable).
++func removeAsideDirs(rootDir string) {
++	entries, err := os.ReadDir(rootDir)
++	if err != nil {
++		return
++	}
++	for _, e := range entries {
++		if strings.HasPrefix(e.Name(), staleAsidePrefix) {
++			if err := os.RemoveAll(filepath.Join(rootDir, e.Name())); err != nil {
++				logrus.Debugf("Stale temp dir %s moved aside earlier is still not removable: %v", e.Name(), err)
++			}
++		}
++	}
+ }
+ 
+ // NewTempDir creates a TempDir and immediately creates both the temporary directory

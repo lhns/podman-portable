@@ -20,7 +20,7 @@ podman run --rm -v "$dump:/dump:Z" "$img" sh -c '
     rpm -q --qf "[%{PROVIDENAME}\n]" "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/provides.tsv
     rpm -ql "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/files.tsv
   done'
-# Podman is built again inside the pinned image with engine/podman-sqlite-wal.patch (ADR 0018) and the build settings of the
+# Podman is built again inside the pinned image with engine/podman-*.patch (ADRs 0018, 0020) and the build settings of the
 # packaged binary; build-podman.sh fails when the patch does not apply or the result differs in tags, libraries or version.
 walbin=$(mktemp -d)
 podman run --rm -v "$here:/engine:ro,Z" -v "$walbin:/out:Z" "$img" bash /engine/build-podman.sh

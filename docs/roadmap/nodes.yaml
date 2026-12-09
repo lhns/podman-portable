@@ -1797,7 +1797,7 @@
   title: Replacing an in-use library panics
   track: engine
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -1816,7 +1816,7 @@
   - https://github.com/lhns/podman-portable/actions/runs/47964809096
   - https://github.com/lhns/podman-portable/actions/runs/47964809096
   plain: apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV).
-  notes: 'Trigger: apt-get install xz-utils in golang:1.23.12-bookworm upgrades liblzma5 (podman build RUN step). Windows, all modes, both pins: panic nil lisafs.ClientFD in gofer.handleReadWriter.Read from FileRangeSet.Fill under mm.HandleUserFault (gofer dentry.Translate via overlay); the API connection drops, the launcher starts a new engine. Linux engine: dpkg "unable to make backup link of ./lib/x86_64-linux-gnu/liblzma.so.5.4.1 before installing new version: No such device". Stock passes. Repro checks goupx-repro-hardlink and goupx-repro-apt-upgrade (round 3). Round 3 (47964809096), the upgrade as podman run instead of a build step: the Linux engine passes (hard links to lower-layer files and the upgrade), so the Linux ENODEV is specific to the build container; Windows (all modes): dpkg fails (exit 100) without a panic, and then the store is wedged (engine-win-store-stale-tempdir).'
+  notes: 'Trigger: apt-get install xz-utils in golang:1.23.12-bookworm upgrades liblzma5 (podman build RUN step). Windows, all modes, both pins: panic nil lisafs.ClientFD in gofer.handleReadWriter.Read from FileRangeSet.Fill under mm.HandleUserFault (gofer dentry.Translate via overlay); the API connection drops, the launcher starts a new engine. Linux engine: dpkg "unable to make backup link of ./lib/x86_64-linux-gnu/liblzma.so.5.4.1 before installing new version: No such device". Stock passes. Repro checks goupx-repro-hardlink and goupx-repro-apt-upgrade (round 3). Round 3 (47964809096), the upgrade as podman run instead of a build step: the Linux engine passes (hard links to lower-layer files and the upgrade), so the Linux ENODEV is specific to the build container; Windows (all modes): dpkg fails (exit 100) without a panic, and then the store is wedged (engine-win-store-stale-tempdir). 2026-12-09: Branch store-wedge (gvisor-windows and podman-portable). Cause: the overlay copied up a mapped file into an upper opened write-only and moved the mappings to it (Linux: no host FD to map, ENODEV; Windows: the next fault read through a missing handle, the nil lisafs FD panic); a native NTFS symlink''s lstat size was 0 (dpkg: symbolic link size has changed from 0 to 2). mapped-replace.sh reproduces it in podman run and a build step (red: workloads 48359705954; windows-fs 48376983549 panics in TestVFSOverlayCopyUpOfMappedFile, 48380904583 TestSymlinksNative size 0). Fixed in gvisor-windows 51aaf64531 (copy-up opens the upper read-write; symlink size; EIO instead of a panic): goupx mapped-replace run and build, apt upgrade pass in native, rewrite, rewrite-fxsave (workloads 48381501770); Linux leg 48397215847 pending.'
 - id: engine-win-clickhouse-slow-start
   title: ClickHouse server starts slowly
   track: engine
@@ -1892,7 +1892,7 @@
   title: Failed dpkg run wedges the store
   track: engine
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -1911,4 +1911,4 @@
   - https://github.com/lhns/podman-portable/actions/runs/48017948827
   - https://github.com/lhns/podman-portable/actions/runs/48017954696
   plain: After dpkg failed to replace an in-use library on Windows, removing that container left a temp dir Podman cannot delete, and from then on every API call failed, so the engine was unusable.
-  notes: 'Round 3 (47964809096), all three modes: after the apt-upgrade repro (dpkg exit 100), each request fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat /var/lib/containers/storage/overlay/tempdirs/temp-dir-.../diff/usr/lib/x86_64-linux-gnu: directory not empty"; podman info exits 125 (engine-alive-at-end FAIL). Podman retries this recovery at each store open, so a restart likely does not clear it (not tested). Likely cause: an entry under the dir (dpkg backup link or .dpkg-new) that the host store does not list but still holds. Round 4: the same on both pins (48017948827 new, 48017954696 old f9723f2bc4), all three modes: after the apt-upgrade repro the store recovery error repeats on every call and engine-alive-at-end fails, so it is not new with the bump.'
+  notes: 'Round 3 (47964809096), all three modes: after the apt-upgrade repro (dpkg exit 100), each request fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat /var/lib/containers/storage/overlay/tempdirs/temp-dir-.../diff/usr/lib/x86_64-linux-gnu: directory not empty"; podman info exits 125 (engine-alive-at-end FAIL). Podman retries this recovery at each store open, so a restart likely does not clear it (not tested). Likely cause: an entry under the dir (dpkg backup link or .dpkg-new) that the host store does not list but still holds. Round 4: the same on both pins (48017948827 new, 48017954696 old f9723f2bc4), all three modes: after the apt-upgrade repro the store recovery error repeats on every call and engine-alive-at-end fails, so it is not new with the bump. 2026-12-09: Cause: dpkg''s rollback renames each .dpkg-tmp backup link over the name it was linked from; rename between two links of one file is a no-op, but the Sentry moved its dentry, so the backup names vanished from the cached listings while the host kept them (wedge-apt-upgrade.txt: only *.dpkg-tmp files left, deletable from the host), the layer removal failed with directory not empty, and c/storage RecoverStaleDirs then failed every store open. Fixed: gvisor-windows 51aaf64531 (rename between hard links is a no-op in the gofer and the overlay) and the Podman patch of ADR 0020 (a stale temp dir that cannot be removed is moved aside or left, with a warning). store-stale-tempdir-recovery (a planted temp dir with a held-open and a delete-pending file) was red in 48359705954 (the engine did not start) and passes in all three modes in 48381501770.'

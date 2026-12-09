@@ -201,9 +201,7 @@ flowchart TB
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes
 - `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes
 - `engine-win-ptrace`: ptrace does not work on Windows
-- `engine-dpkg-inuse-lib`: Replacing an in-use library panics
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
-- `engine-win-store-stale-tempdir`: Failed dpkg run wedges the store
 
 **linux-ci**
 
@@ -351,7 +349,7 @@ Generated on 2026-12-09.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 51 nodes (33 done, 16 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 51 nodes (33 done, 2 in progress, 14 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (20 done, 4 next)
 <!-- END GENERATED: tracks -->
