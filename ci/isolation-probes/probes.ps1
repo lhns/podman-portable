@@ -198,7 +198,8 @@ try {
     # The windows-nat gateway serves Podman's machine forwarder API at 10.0.2.2:80 (expose/unexpose of host 127.0.0.1 listeners).
     # A container must not reach it: rows are judged on this host (does 127.0.0.1:<port> listen), the HTTP answer is detail.
     # linux-podman has no such API, so every gated row is the secure value there.
-    Grp 'fwd' @('fwd.expose.default', 'fwd.expose.usernet', 'fwd.expose.local-port', 'fwd.unexpose.control', 'fwd.unexpose.default',
+    Grp 'fwd' @('fwd.expose.default', 'fwd.expose.usernet', 'fwd.expose.local-port', 'fwd.expose.pasta', 'fwd.expose.slirp4netns', 'fwd.expose.build',
+      'fwd.unexpose.control', 'fwd.unexpose.default',
       'info.fwd.expose.hostnet', 'info.fwd.expose.squat-run', 'info.fwd.expose-guest', 'info.fwd.other.all', 'info.fwd.other.root') {
       function FreePort { $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
       function HostPort([int]$p) {
@@ -223,6 +224,15 @@ try {
       [void](P @('run', '-d', '--name', 'iso-fwq', '--network', 'host', $Img.alpine, 'sh', '-c', "while true; do echo hi | nc -l -p $q; done"))
       Start-Sleep 2
       $n = FreePort; Fwd 'fwd.expose.local-port' @() @('expose', "$n", "$n", "$q") $n
+      # Network modes whose helper re-originates the container's flows from the engine's namespace, and a build step.
+      foreach ($mode in 'pasta', 'slirp4netns') { $n = FreePort; Fwd "fwd.expose.$mode" @('--network', $mode) @('expose', "$n", "$n") $n }
+      $n = FreePort
+      New-Item -ItemType Directory -Force "$Out/fwdbuild" | Out-Null
+      Set-Content "$Out/fwdbuild/Containerfile" ("FROM $($Img.curl)`nRUN curl -s -m 10 -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{`"local`":`"127.0.0.1:$n`",`"remote`":`":$n`",`"protocol`":`"tcp`"}' http://10.0.2.2/services/forwarder/expose; true`n")
+      $b = P @('build', '--no-cache', '-t', 'iso-fwb', '-f', "$Out/fwdbuild/Containerfile", "$Out/fwdbuild") 600
+      $h = HostPort $n
+      Probe 'fwd.expose.build' $h; Detail 'fwd.expose.build' "host 127.0.0.1:$n $h; build rc=$($b.rc) $(Head $b.out)"
+      [void](P @('rmi', '-f', 'iso-fwb') 60)
       # A guest port that is no container's publish: Q in the engine's namespace.
       $n = FreePort; Fwd 'info.fwd.expose-guest' @() @('expose', "$n", "$q") $n
       # The engine's own namespace (host network shares it): the trust boundary of the fix, not gated.
