@@ -1,7 +1,9 @@
 # Go + UPX: build an image whose stage 1 compiles a Go program, packs it with `upx --best --lzma` and runs it in a RUN step;
 # then run the final image (the packed binary copied into debian-slim). Then the repros of dpkg replacing an in-use library
 # (node engine-dpkg-inuse-lib) and of the store it left wedged (engine-win-store-stale-tempdir).
-$Gated = @()
+# Gated: the repros of nodes engine-dpkg-inuse-lib and engine-win-store-stale-tempdir (fixed: gvisor-windows store-wedge, ADR 0020).
+$Gated = @('goupx-mapped-replace-run', 'goupx-mapped-replace-build', 'goupx-repro-hardlink', 'goupx-repro-apt-upgrade',
+  'store-usable-after-mapped-replace-run', 'store-usable-after-mapped-replace-build', 'store-usable-after-apt-upgrade', 'store-stale-tempdir-recovery')
 $goImg = 'docker.io/library/golang:1.23.12-bookworm@sha256:167053a2bb901972bf2c1611f8f52c44d5fe7e762e5cab213708d82c421614db'
 $debImg = 'docker.io/library/debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e'
 $tag = 'localhost/wl-goupx:1'
@@ -25,9 +27,9 @@ function Show-Tempdirs {
 # empty" on every call), records what is left in the tempdirs with the engine running and after a stop, deletes it from the
 # host (recording what the host could not delete) and starts the engine again, so the next repro starts on a usable store.
 function Test-StoreAfter([string]$what) {
-  $i = Invoke-Timed 60 @('info', '--format', '{{.Store.GraphDriverName}}')
+  $i = Invoke-Timed 60 @('info')
   $ok = $i.Rc -eq 0
-  if (-not $ok) {
+  if (-not $ok -and $Mode -ne 'stock') {
     $f = Join-Path $Out "wedge-$what.txt"
     @("podman info exit $($i.Rc): $($i.Out)", "--- tempdirs, engine running") + @(Show-Tempdirs) | Set-Content $f
     & $Exe stop | Out-Host
@@ -38,7 +40,7 @@ function Test-StoreAfter([string]$what) {
     $up = Restart-Engine
     "engine up again: $up" | Add-Content $f
   }
-  Result "store-usable-after-$what" $ok "podman info exit $($i.Rc)$(if (-not $ok) { ": $($i.Out) (wedge-$what.txt)" })"
+  Result "store-usable-after-$what" $ok "podman info exit $($i.Rc)$(if (-not $ok) { ": $(($i.Out -split '\r?\n' | Select-Object -Last 3) -join ' / ') (wedge-$what.txt)" })"
 }
 
 # Pull the bases first (retries, INFRA on a registry failure) so a build failure is the engine's.
@@ -90,7 +92,7 @@ if ($p1 -and $p2) {
 # one delete-pending (a classic delete while a handle is open: the name stays until the handle closes). The engine must
 # start and answer anyway; once the handles are closed, the next start removes the dir. Windows only: on Linux the
 # rootless engine can delete whatever its user owns.
-if ($IsWindows) {
+if ($IsWindows -and $Mode -ne 'stock') {
   Add-Type -Namespace WlStale -Name K -MemberDefinition @'
 [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa, uint disposition, uint flags, IntPtr template);

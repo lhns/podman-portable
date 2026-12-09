@@ -86,6 +86,20 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
     - On the Linux engine both pass, so the ENODEV is specific to the build container.
     - On Windows (all modes), hard links to lower-layer files work, and the upgrade fails in dpkg (exit 100) without a panic this time.
     - After that, every API call fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat .../diff/usr/lib/x86_64-linux-gnu: directory not empty", and `podman info` exits 125. The engine is unusable; Podman retries this recovery at each store open.
+  - Round 5 (branch store-wedge; workloads 48359705954, before the fixes) found the causes. Three are in gvisor-windows and one is in Podman:
+    - The overlay copied up a mapped file into an upper file it had opened write-only, then moved the mappings to it.
+      - Linux: a gofer file opened write-only has no host FD to map, which gives ENODEV.
+      - Windows: the next page fault read through a missing handle and panicked the Sentry.
+      - `mapped-replace.sh` maps the lower-layer liblzma, then does dpkg's link, rename-over and unlink. It fails this way in `podman run` and in a build step alike.
+      - The old repro passed in `podman run` because its first `ln` copied the file up before apt mapped it.
+    - On Windows a native symlink's lstat size was 0, so dpkg stopped with "symbolic link '/lib/x86_64-linux-gnu/liblzma.so.5' size has changed from 0 to 2" and rolled back.
+    - The rollback renames each `*.dpkg-tmp` backup link over the name it was linked from. rename(2) between two links of one file does nothing, but the Sentry still moved its dentry, so the backup names disappeared from the engine's listings while the host kept them.
+      - The host listing in `wedge-apt-upgrade.txt` shows only `*.dpkg-tmp` files left. They open and delete fine from the host.
+      - Removing the layer therefore failed with "directory not empty".
+    - c/storage's `RecoverStaleDirs` then failed every later store open with that error. With the engine stopped, the test plants a stale temp dir with one file held open and one delete-pending; the engine then did not start at all.
+  - Fixes:
+    - gvisor-windows branch store-wedge: copy-up opens the upper file read-write when the file has mappings; rename between hard links of one file is a no-op in the gofer and the overlay; a native symlink's size is its target's length; a read without a handle returns EIO instead of panicking.
+    - Podman patch `engine/podman-stale-tempdirs.patch` (ADR 0020): a stale temp dir that cannot be removed is moved aside or left in place, with a warning, and the store opens anyway.
 - **Lazy patching missed a syscall in a build step (Windows, all modes). Fixed: gvisor-windows ADR 0053 (UPX support, pinned); goupx build, pack and run pass in all three modes in run 48096271154.**
   - In round 3 the step `go build && upx --best --lzma && upx -t && ./hello` exited 137.
   - The engine log says "5 candidates for an unreached syscall in lazy file text", then "TRIPWIRE: the kernel returned to 0x5feae6 in guest text, after a syscall instruction that was not patched".
