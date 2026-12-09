@@ -32,9 +32,9 @@ function Test-StoreAfter([string]$what) {
     @("podman info exit $($i.Rc): $($i.Out)", "--- tempdirs, engine running") + @(Show-Tempdirs) | Set-Content $f
     & $Exe stop | Out-Host
     @('--- tempdirs, engine stopped') + @(Show-Tempdirs) | Add-Content $f
-    foreach ($x in @(Get-ChildItem -LiteralPath $storeTmp -Force -ErrorAction SilentlyContinue)) {
+    $(foreach ($x in @(Get-ChildItem -LiteralPath $storeTmp -Force -ErrorAction SilentlyContinue)) {
       try { Remove-Item -LiteralPath $x.FullName -Recurse -Force -ErrorAction Stop; "deleted $($x.Name)" } catch { "delete $($x.Name): $_" }
-    } | Add-Content $f
+    }) | Add-Content $f
     $up = Restart-Engine
     "engine up again: $up" | Add-Content $f
   }
