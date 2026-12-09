@@ -102,6 +102,12 @@ podman rmi localhost/smoke:1 >/dev/null
 podman load -i "$tar" || bad "smoke: podman load"
 out=$(podman run --rm localhost/smoke:1 echo loaded-ok 2>&1); echo "$out" | grep -q loaded-ok || bad "smoke: run the loaded image"
 podman rmi localhost/smoke:1 >/dev/null; rm -f "$tar"
+# A layer with device nodes, as base images such as Amazon Linux (OpenSearch) ship: the store on a host folder cannot hold
+# them in the rootless sandbox, and the unpack failed with "operation not permitted" (ADR 0021).
+d=$(mktemp -d); echo dev-ok > "$d/hello"
+tar -cf "$d/dev.tar" -C "$d" hello -C / dev/null dev/zero
+out=$(podman import "$d/dev.tar" localhost/devnodes:1 2>&1) || bad "import of a layer with device nodes: $out"
+podman rmi localhost/devnodes:1 >/dev/null 2>&1; rm -rf "$d"
 # A foreign architecture needs binfmt_misc in the kernel, which the Sentry does not have: expected to fail; printed, never fatal.
 out=$(timeout 300 podman run --platform linux/arm64 --rm "$img" uname -m 2>&1); rc=$?
 echo "linux-test: ARM64 podman run --platform linux/arm64 alpine uname -m: exit $rc: $(echo "$out" | tr '\n' ' ' | cut -c1-400)"
