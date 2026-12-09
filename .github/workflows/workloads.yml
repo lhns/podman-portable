@@ -4,7 +4,7 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
@@ -14,6 +14,7 @@ on:
       linux_exe_run: {description: 'sqlite-linux, hcidle-linux: the Linux engine exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
       sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
+      walfirst_before_run: {description: 'walfirst: the run whose Windows exe is the before arm', default: '48140920014'}
 env:
   PODMAN_VERSION: "6.2.0"
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
@@ -43,8 +44,11 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle']]
+          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle', 'walflush', 'walrace', 'walfirst']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
+          # walflush and walrace are jobs of their own (below), not matrix entries.
+          w = [x for x in w if x not in ('walflush', 'walrace', 'walfirst')]
+          if not w: raise SystemExit('walflush and walrace run beside at least one matrix workload (or with all)')
           modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
@@ -126,6 +130,127 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
+  # ADR 0018: disk flushes per `podman run` of this build against a release, and an engine kill in the middle of a create loop.
+  walflush:
+    name: walflush
+    needs: [plan, launcher]
+    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != '')) && (inputs.workloads == 'all' || inputs.workloads == '' || contains(format(',{0},', inputs.workloads), ',walflush,'))
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: The exe of release ${{ inputs.exe_release }}
+        if: needs.plan.outputs.exe_run == 'release'
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release download '${{ inputs.exe_release }}' -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wal\dl
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.exe_run != 'release'
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wal\dl'
+          merge-multiple: true
+          run-id: ${{ needs.plan.outputs.exe_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Exes (this build, and release v0.7.0 without the patch)
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          New-Item -ItemType Directory -Force C:\wal\bin, C:\wal\old, C:\wal\work, C:\wal\out | Out-Null
+          Copy-Item (Get-ChildItem C:\wal\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wal\bin\podman-portable.exe
+          gh release download v0.7.0 -R '${{ github.repository }}' -p '*windows-amd64.exe' -D C:\wal\old
+          Rename-Item (Get-ChildItem C:\wal\old -Filter '*.exe').FullName podman-portable.exe
+          Get-ChildItem C:\wal\bin, C:\wal\old | Select-Object FullName, Length
+      - name: Flushes and crash test as a standard user
+        shell: pwsh
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\wal-flush-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Old','C:\wal\old\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out' `
+            -GrantPath C:\wal\bin,C:\wal\old,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 2700
+      - name: Fresh-store engine starts as a standard user
+        if: always()
+        shell: pwsh
+        run: |
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\wal-start-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out' `
+            -GrantPath C:\wal\bin,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 2700
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: if (Test-Path C:\wal\out\wal-flush.md) { Get-Content C:\wal\out\wal-flush.md | Add-Content $env:GITHUB_STEP_SUMMARY }
+      - name: Engine logs
+        if: always()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\wal\out\engine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: wal-flush, path: 'C:\wal\out', retention-days: 14}
+  # ADR 0018: the first engine start on a fresh runner, where "database is locked" was seen (workloads 48096654441,
+  # 48140920014): 10 legs per arm, each one start on a new runner. before = the exe of walfirst_before_run (the per-connection
+  # journal_mode patch), after = this build.
+  walfirst:
+    name: walfirst (${{ matrix.arm }} ${{ matrix.n }})
+    needs: [plan, launcher]
+    if: always() && needs.launcher.result == 'success' && contains(format(',{0},', inputs.workloads), ',walfirst,')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: {arm: [before, after], n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'podman-portable-*windows-amd64.exe'
+          path: 'C:\wal\dl'
+          merge-multiple: true
+          run-id: ${{ matrix.arm == 'before' && inputs.walfirst_before_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: First engine start as a standard user
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\wal\bin, C:\wal\work, C:\wal\out | Out-Null
+          Copy-Item (Get-ChildItem C:\wal\dl -Recurse -Filter 'podman-portable-*.exe' | Select-Object -First 1).FullName C:\wal\bin\podman-portable.exe
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\wal-start-test.ps1",'-Exe','C:\wal\bin\podman-portable.exe','-Work','C:\wal\work','-Out','C:\wal\out','-Rounds','1' `
+            -GrantPath C:\wal\bin,$PWD -WritablePath C:\wal\work,C:\wal\out -TimeoutSeconds 900
+          $rc = $LASTEXITCODE
+          "WALFIRST ${{ matrix.arm }} ${{ matrix.n }} exit $rc" | Tee-Object -Append C:\wal\out\walfirst.txt
+          Get-ChildItem C:\wal\work -Recurse -Filter 'engine-*.err' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName C:\wal\out\ }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'walfirst-${{ matrix.arm }}-${{ matrix.n }}', path: 'C:\wal\out', retention-days: 14}
+  walfirst-table:
+    needs: walfirst
+    if: always() && contains(format(',{0},', inputs.workloads), ',walfirst,')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'walfirst-*', path: wf}
+      - run: |
+          for arm in before after; do
+            legs=$(ls -d wf/walfirst-$arm-* 2>/dev/null | wc -l)
+            failed=$(cat wf/walfirst-$arm-*/walfirst.txt 2>/dev/null | tr -d '\r' | grep -vc ' exit 0$' || true)
+            locked=$( (grep -l 'database is locked' wf/walfirst-$arm-*/engine-*.err 2>/dev/null || true) | wc -l)
+            echo "| $arm | $legs legs | $failed starts failed | $locked engine logs with database is locked |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+  # ADR 0018: first opens of the state DB racing each other, natively in the engine's root (ci/wal-race.sh).
+  walrace:
+    needs: [plan, launcher]
+    if: always() && needs.launcher.result == 'success' && (inputs.workloads == 'all' || inputs.workloads == '' || contains(format(',{0},', inputs.workloads), ',walrace,'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            podman.erofs
+            rootfs.tar
+          key: ${{ needs.launcher.outputs.image_key }}
+          fail-on-cache-miss: true
+      - run: bash ci/wal-race.sh rootfs.tar engine/IMAGE 30
   # The Linux control of sqlitediag (node engine-sqlite-rollback-lock): the sqlite cases with stock rootless Podman on the
   # runner, and with podman-portable's Linux engine when linux_exe_run names a ci run; plus an strace of SQLite's commit.
   sqlite-linux:

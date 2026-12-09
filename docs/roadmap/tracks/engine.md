@@ -48,6 +48,7 @@ flowchart TB
     engine_textcache_256_memory_check[/"○ Check text cache 256<br/>MB against soak"/]
     engine_store_recheck>"✔ Re-check image store<br/>after outside changes"]
     engine_cpu_cap_4_overshoot>"⚠ cpu-cap-4-0.5<br/>overshoots to 0.55"]
+    engine_podman_sqlite_wal["✔ Podman state DB in<br/>WAL mode"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -84,6 +85,9 @@ flowchart TB
     engine_events_dropped ~~~ engine_textcache_256_memory_check
     engine_rootless_report ~~~ engine_store_recheck
     engine_userns_auto ~~~ engine_cpu_cap_4_overshoot
+    engine_textcache_256_memory_check ~~~ engine_podman_sqlite_wal
+    engine_store_recheck ~~~ engine_podman_sqlite_wal
+    engine_cpu_cap_4_overshoot ~~~ engine_podman_sqlite_wal
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -103,7 +107,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_healthcheck_missed,engine_store_recheck succ
-    class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence unrated
+    class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence,engine_podman_sqlite_wal unrated
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot,engine_events_dropped,engine_rootless_report,engine_userns_auto,engine_cpu_cap_4_overshoot finding
     class engine_proxy_ca_registry_config,engine_restart_policy_on_start blocked
@@ -158,6 +162,7 @@ flowchart TB
 | `engine-textcache-256-memory-check` | Check text cache 256 MB against soak | experiment | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | gvisor-windows branch start-hotspot (not merged) |
 | `engine-store-recheck` | Re-check image store after outside changes | defect | windows-ci | done | unrated | 2026-12-08 | 2026-12-08 |  |  |  |  | docs/adr/0019-store-recheck-after-outside-changes.md; https://github.com/lhns/podman-portable/actions/runs/48142419010 |
 | `engine-cpu-cap-4-overshoot` | cpu-cap-4-0.5 overshoots to 0.55 | defect | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/48074286824 |
+| `engine-podman-sqlite-wal` | Podman state DB in WAL mode | feature | windows-ci | done | unrated | 2026-12-08 | 2026-12-09 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/48074286824; https://github.com/lhns/podman-portable/actions/runs/48074278316; docs/adr/0018-podman-sqlite-wal.md; https://github.com/lhns/podman-portable/actions/runs/48183265011; https://github.com/lhns/podman-portable/actions/runs/48140940184 |
 
 ### Details per node
 
@@ -205,6 +210,7 @@ flowchart TB
 | `engine-textcache-256-memory-check` | Check text cache 256 MB against soak |  |  | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. | Release-blocking. On gvisor-windows branch start-hotspot the default of the text cache is 256 MB and adds about 330 MB to the engine. Before that branch merges and the pin moves, run the podman-portable oom and soak workloads (and read the engine memory numbers the README quotes) against that exe; update the README memory figures if they change. |  |  |  |  |
 | `engine-store-recheck` | Re-check image store after outside changes |  |  | A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp. | Branch store-damage. A Temp cleaner that deletes by last-access age removed image files of a store under %TEMP% while the engine was stopped; the once-per-store marker of ADR 0016 hid it. The scan looks at directory write times of image layers (container layers skipped). The store bind also gets host-atime (gvisor-windows node fs-host-atime, ADR 0055), which only delays such loss. Fail-first CI: ci/store-check-test.ps1. 2026-12-08: Merged into pin-post070 2026-12-08; ci 48142419010 green on the branch. |  |  |  |  |
 | `engine-cpu-cap-4-overshoot` | cpu-cap-4-0.5 overshoots to 0.55 |  |  | With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check. | oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed. |  |  |  |  |
+| `engine-podman-sqlite-wal` | Podman state DB in WAL mode |  |  | Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost. | Owner decision 2026-12-08 (ADR 0018). Patch engine/podman-sqlite-wal.patch, build engine/build-podman.sh, check workloads job walflush. Measured in workloads 48074286824: 0 data-sync flushes per podman run against 33 (v0.7.0), 680 against 974 ms per run; crash test: 371 of 371 containers kept. ci 48074278316 and isolation-probes 48074296252 green; workloads failed only in cpu vector-state (rewrite-fxsave) and oom cpu-cap-4-0.5, unrelated. Waiting on merge; power loss untested. 2026-12-09: Merged into pin-post070 2026-12-09. WAL set once in libpod's open (the per-connection switch raced: 'database is locked' on first starts, 48096654441, 48183265011). First-start evidence weak: before 1/40, after 0/40 locked (walfirst 48183265011, 48223209218, 48223219942, 48223231151); merged on the code argument (ADR 0018). |  |  |  |  |
 
 ### Folded items per node
 

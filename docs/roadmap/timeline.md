@@ -65,6 +65,7 @@ gantt
     Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-09
     Re-check image store after outside chan… :engine_store_recheck, 2026-12-08, 2026-12-08
     cpu-cap-4-0.5 overshoots to 0.55 :engine_cpu_cap_4_overshoot, 2026-12-08, 2026-12-09
+    Podman state DB in WAL mode :engine_podman_sqlite_wal, 2026-12-08, 2026-12-09
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03

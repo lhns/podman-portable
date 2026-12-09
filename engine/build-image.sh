@@ -20,6 +20,11 @@ podman run --rm -v "$dump:/dump:Z" "$img" sh -c '
     rpm -q --qf "[%{PROVIDENAME}\n]" "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/provides.tsv
     rpm -ql "$p" | awk -v p="$p" "{print p \"\t\" \$0}" >> /dump/files.tsv
   done'
+# Podman is built again inside the pinned image with engine/podman-sqlite-wal.patch (ADR 0018) and the build settings of the
+# packaged binary; build-podman.sh fails when the patch does not apply or the result differs in tags, libraries or version.
+walbin=$(mktemp -d)
+podman run --rm -v "$here:/engine:ro,Z" -v "$walbin:/out:Z" "$img" bash /engine/build-podman.sh
+test -x "$walbin/podman"
 c=$(podman create "$img" sh)
 sudo rm -rf /tmp/stock /tmp/root && mkdir /tmp/stock /tmp/root
 podman export "$c" | sudo tar -x -C /tmp/stock --numeric-owner --same-owner -p --xattrs --xattrs-include="*"
@@ -30,6 +35,9 @@ sudo tar -c -C /tmp/stock --no-recursion --numeric-owner --xattrs --xattrs-inclu
 sudo rm -rf /tmp/stock
 # Top-level folders the engine and its mounts expect.
 sudo mkdir -p /tmp/root/dev /tmp/root/proc /tmp/root/sys /tmp/root/root /tmp/root/mnt /tmp/root/home /tmp/root/opt /tmp/root/srv
+# The patched Podman replaces the package's binary (same path, same libraries: checked by build-podman.sh).
+sudo install -m755 -o root -g root "$walbin/podman" /tmp/root/usr/bin/podman
+rm -rf "$walbin"
 # Engine settings baked into the read-only image (the files of gvisor-windows' Linux harness).
 sudo mkdir -p /tmp/root/etc/containers /tmp/root/run /tmp/root/tmp /tmp/root/var/lib/containers
 sudo cp "$here/containers.conf" /tmp/root/etc/containers/containers.conf

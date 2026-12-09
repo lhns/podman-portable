@@ -238,7 +238,7 @@ Generated on 2026-12-09.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 47 done</summary>
+<details><summary><b>Dec 2026</b>: 48 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -288,6 +288,7 @@ Generated on 2026-12-09.
 - `release-v070`: Release v0.7.0 (✔ done · successful). The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check.
 - `engine-appcontainer-default-evidence`: AppContainer stubs through podman-portable's gates (✔ done · unrated). Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.
 - `engine-store-recheck`: Re-check image store after outside changes (✔ fixed). A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
+- `engine-podman-sqlite-wal`: Podman state DB in WAL mode (✔ done · unrated). Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost.
 
 </details>
 
@@ -333,7 +334,7 @@ Generated on 2026-12-09.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 10 nodes (7 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 42 nodes (31 done, 9 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 43 nodes (32 done, 9 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 23 nodes (19 done, 4 next)
 <!-- END GENERATED: tracks -->

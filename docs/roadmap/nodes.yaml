@@ -1657,3 +1657,26 @@
   overview: false
   plain: With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check.
   notes: 'oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed.'
+- id: engine-podman-sqlite-wal
+  title: Podman state DB in WAL mode
+  track: engine
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/48074286824
+  - https://github.com/lhns/podman-portable/actions/runs/48074278316
+  - docs/adr/0018-podman-sqlite-wal.md
+  - https://github.com/lhns/podman-portable/actions/runs/48183265011
+  - https://github.com/lhns/podman-portable/actions/runs/48140940184
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: '2026-12-08'
+  end: 2026-12-09
+  folded: []
+  overview: false
+  plain: Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost.
+  notes: 'Owner decision 2026-12-08 (ADR 0018). Patch engine/podman-sqlite-wal.patch, build engine/build-podman.sh, check workloads job walflush. Measured in workloads 48074286824: 0 data-sync flushes per podman run against 33 (v0.7.0), 680 against 974 ms per run; crash test: 371 of 371 containers kept. ci 48074278316 and isolation-probes 48074296252 green; workloads failed only in cpu vector-state (rewrite-fxsave) and oom cpu-cap-4-0.5, unrelated. Waiting on merge; power loss untested. 2026-12-09: Merged into pin-post070 2026-12-09. WAL set once in libpod''s open (the per-connection switch raced: ''database is locked'' on first starts, 48096654441, 48183265011). First-start evidence weak: before 1/40, after 0/40 locked (walfirst 48183265011, 48223209218, 48223219942, 48223231151); merged on the code argument (ADR 0018).'
