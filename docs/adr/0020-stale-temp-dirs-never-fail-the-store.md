@@ -1,6 +1,6 @@
 # 0020. A stale temp dir that cannot be removed never fails the store
 
-- Status: Proposed
+- Status: Accepted (owner did not object, 2026-12-09)
 - Date: 2026-12-09
 
 ## Context

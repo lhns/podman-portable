@@ -173,10 +173,8 @@ flowchart TB
 | Double-mapped JIT code crashes | ⚠ open | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. |
 | .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
 | ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
-| Replacing an in-use library panics | ⚠ open | apt upgrading a library that apt itself has mapped crashes the Windows engine (Sentry panic in a file read under a page fault) and fails on the Linux engine (a hard link to the old file gets ENODEV). |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
-| Failed dpkg run wedges the store | ⚠ open | After dpkg failed to replace an in-use library on Windows, removing that container left a temp dir Podman cannot delete, and from then on every API call failed, so the engine was unusable. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -250,7 +248,7 @@ Generated on 2026-12-09.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 51 done</summary>
+<details><summary><b>Dec 2026</b>: 53 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -301,8 +299,10 @@ Generated on 2026-12-09.
 - `ci-wl-hard-apps`: Harder apps as workloads (✔ done · unrated). Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate.
 - `engine-appcontainer-default-evidence`: AppContainer stubs through podman-portable's gates (✔ done · unrated). Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.
 - `engine-store-recheck`: Re-check image store after outside changes (✔ fixed). A start re-checks the image store when image-layer folders changed from outside since the last check, and warns when the data folder is under Temp.
+- `engine-dpkg-inuse-lib`: Replacing an in-use library panics (✔ fixed). apt upgrading a library that apt itself has mapped crashed the Windows engine and failed on the Linux engine; fixed (overlay copy-up of a mapped file, symlink size).
 - `engine-podman-sqlite-wal`: Podman state DB in WAL mode (✔ done · unrated). Podman is rebuilt in the engine image with its state database in WAL mode and synchronous=NORMAL, so a podman run makes fewer disk flushes (33 before); CI measures the count and kills the engine mid-loop to check no created container is lost.
 - `engine-win-lazy-text-missed-syscall`: Lazy patching misses UPX syscall (✔ fixed). On Windows the UPX tool from the UPX release (itself a UPX-packed static binary) was killed in a podman build step because lazy patching left one syscall unpatched; UPX support in the engine (gvisor-windows ADR 0053) fixed it.
+- `engine-win-store-stale-tempdir`: Failed dpkg run wedges the store (✔ fixed). A failed dpkg run left a temp dir the engine could not remove, and every later Podman call failed; fixed (rename between hard links, ADR 0020).
 - `launcher-linux-install-fresh-home`: Linux install before first start (✔ fixed). On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates.
 
 </details>
@@ -349,7 +349,7 @@ Generated on 2026-12-09.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 51 nodes (33 done, 2 in progress, 14 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 51 nodes (35 done, 14 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (20 done, 4 next)
 <!-- END GENERATED: tracks -->

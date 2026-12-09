@@ -70,11 +70,11 @@ gantt
     Double-mapped JIT code crashes :engine_win_jit_double_map, 2026-12-08, 2026-12-09
     .NET crashes in rewrite modes :engine_win_dotnet_rewrite_segv, 2026-12-08, 2026-12-09
     ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-09
-    Replacing an in-use library panics :active, engine_dpkg_inuse_lib, 2026-12-08, 2026-12-09
+    Replacing an in-use library panics :engine_dpkg_inuse_lib, 2026-12-08, 2026-12-09
     ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-09
     Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-09
     Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-09
-    Failed dpkg run wedges the store :active, engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
+    Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03

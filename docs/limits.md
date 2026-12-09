@@ -42,8 +42,7 @@ Windows engine unless a line says otherwise; measured in the `hard` workloads (`
 - RabbitMQ crashes at start. Workaround: `-e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+JMsingle true"`. `pp:engine-win-jit-double-map`.
 - `gdb` and `strace` fail because ptrace does not work. `pp:engine-win-ptrace`.
 - UPX-packed programs (including the `upx` tool itself) run in native mode once the `upx-tool` fix merges; in the rewrite modes they abort with an unhandled C++ exception (in progress). `gw:platform-upx-rewrite-unwind-abort`, `pp:engine-win-lazy-text-missed-syscall`.
-- `apt` or `dpkg` replacing a library it has mapped during `podman build` (for example `apt-get install xz-utils` upgrading liblzma5) panics the engine and can leave the store stale, so every later call fails until the store is repaired. Workaround: avoid upgrading in-use libraries in a build step. `pp:engine-dpkg-inuse-lib`, `pp:engine-win-store-stale-tempdir`.
 - ClickHouse's server takes 2 to 5 minutes to start (3 s on the Linux engine). Slow, not broken. `pp:engine-win-clickhouse-slow-start`.
 - Linux engine: pulling OpenSearch fails (a layer cannot be unpacked, "operation not permitted"); it pulls on Windows. `pp:engine-linux-pull-unpack-eperm`.
 
-Passing in all Windows modes: OpenResty, PHP, bun, deno, MongoDB, Kafka, etcd, Prometheus and Grafana, Ruby, Firefox, OpenSearch (Windows). Docker-in-docker and systemd as PID 1 were probed as out of scope.
+Passing in all Windows modes: `apt` upgrading a library it has mapped (liblzma5, in `podman run` and in a build step; a stale temp dir the engine cannot remove no longer blocks the store, ADR 0020), OpenResty, PHP, bun, deno, MongoDB, Kafka, etcd, Prometheus and Grafana, Ruby, Firefox, OpenSearch (Windows). Docker-in-docker and systemd as PID 1 were probed as out of scope.
