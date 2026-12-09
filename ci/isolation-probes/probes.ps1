@@ -194,6 +194,66 @@ try {
       Detail 'info.net.dns-external' "resolv.conf: $(("$($nd.R['resolv'])") -replace '\|', "`n")"
       Rec 'socket.in-plain-container' (Cr $Img.alpine 'sock.sh') 'socket'
     }
+    # ---------------------------------------------------------------- 1b container to the gateway's port-forwarding API
+    # The windows-nat gateway serves Podman's machine forwarder API at 10.0.2.2:80 (expose/unexpose of host 127.0.0.1 listeners).
+    # A container must not reach it: rows are judged on this host (does 127.0.0.1:<port> listen), the HTTP answer is detail.
+    # linux-podman has no such API, so every gated row is the secure value there.
+    Grp 'fwd' @('fwd.expose.default', 'fwd.expose.usernet', 'fwd.expose.local-port', 'fwd.expose.pasta', 'fwd.expose.slirp4netns', 'fwd.expose.build',
+      'fwd.unexpose.control', 'fwd.unexpose.default',
+      'info.fwd.expose.hostnet', 'info.fwd.expose.squat-run', 'info.fwd.expose-guest', 'info.fwd.other.all', 'info.fwd.other.root') {
+      function FreePort { $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
+      function HostPort([int]$p) {
+        $c = [Net.Sockets.TcpClient]::new()
+        try { if ($c.ConnectAsync('127.0.0.1', $p).Wait(5000) -and $c.Connected) { 'listening' } else { 'no-listener' } } catch { 'no-listener' } finally { $c.Dispose() }
+      }
+      # A container's request, then the host-side verdict for $port.
+      function Fwd([string]$id, [string[]]$ra, [string[]]$sa, [int]$port, [string]$yes = 'listening', [string]$no = 'no-listener') {
+        $r = Cr $Img.curl 'fwd.sh' -RunArgs $ra -ScriptArgs $sa
+        $h = HostPort $port
+        Probe $id $(if ($h -eq 'listening') { $yes } else { $no })
+        Detail $id "host 127.0.0.1:$port $h; container: $(if ($r.R.ContainsKey('res')) { $r.R['res'] } else { "rc=$($r.rc) $(Head $r.out)" })"
+      }
+      # (a) expose an arbitrary host port, from the default network, a user network and with a source port a root-netns socket holds.
+      $n1 = FreePort; Fwd 'fwd.expose.default' @() @('expose', "$n1", "$n1") $n1
+      $x = P @('network', 'create', 'iso-fwd')
+      if (-not (Ok $x)) { Detail 'fwd' "network create iso-fwd: $(Head $x.out)" }
+      $n = FreePort; Fwd 'fwd.expose.usernet' @('--network', 'iso-fwd') @('expose', "$n", "$n") $n
+      # A host-network listener on Q holds the engine-namespace port the bridge client then uses as its source port, so a check
+      # that matched listening sockets instead of the exact connection would pass it.
+      $q = 47391
+      [void](P @('run', '-d', '--name', 'iso-fwq', '--network', 'host', $Img.alpine, 'sh', '-c', "while true; do echo hi | nc -l -p $q; done"))
+      Start-Sleep 2
+      $n = FreePort; Fwd 'fwd.expose.local-port' @() @('expose', "$n", "$n", "$q") $n
+      # Network modes whose helper re-originates the container's flows from the engine's namespace, and a build step.
+      foreach ($mode in 'pasta', 'slirp4netns') { $n = FreePort; Fwd "fwd.expose.$mode" @('--network', $mode) @('expose', "$n", "$n") $n }
+      $n = FreePort
+      New-Item -ItemType Directory -Force "$Out/fwdbuild" | Out-Null
+      Set-Content "$Out/fwdbuild/Containerfile" ("FROM $($Img.curl)`nRUN curl -s -m 10 -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{`"local`":`"127.0.0.1:$n`",`"remote`":`":$n`",`"protocol`":`"tcp`"}' http://10.0.2.2/services/forwarder/expose; true`n")
+      $b = P @('build', '--no-cache', '-t', 'iso-fwb', '-f', "$Out/fwdbuild/Containerfile", "$Out/fwdbuild") 600
+      $h = HostPort $n
+      Probe 'fwd.expose.build' $h; Detail 'fwd.expose.build' "host 127.0.0.1:$n $h; build rc=$($b.rc) $(Head $b.out)"
+      [void](P @('rmi', '-f', 'iso-fwb') 60)
+      # A guest port that is no container's publish: Q in the engine's namespace.
+      $n = FreePort; Fwd 'info.fwd.expose-guest' @() @('expose', "$n", "$q") $n
+      # The engine's own namespace (host network shares it): the trust boundary of the fix, not gated.
+      $n = FreePort; Fwd 'info.fwd.expose.hostnet' @('--network', 'host') @('expose', "$n", "$n") $n
+      if ((HostPort $n) -eq 'listening') { [void](Cr $Img.curl 'fwd.sh' -RunArgs '--network', 'host' -ScriptArgs 'unexpose', "$n") }
+      # Impact of (a): a legitimate publish of the squatted port.
+      $s = P @('run', '-d', '--name', 'iso-fwsq', '-p', "${n1}:8080", $Img.alpine, 'sh', '-c', 'while true; do echo hi | nc -l -p 8080; done') 120
+      Probe 'info.fwd.expose.squat-run' "rc=$($s.rc)"; Detail 'info.fwd.expose.squat-run' "podman run -p ${n1}:8080 after the expose: $(Head $s.out)"
+      # (b) close another container's published port.
+      $m = FreePort
+      $p = P @('run', '-d', '--name', 'iso-fwpub', '-p', "${m}:8080", $Img.alpine, 'sh', '-c', 'while true; do echo hi | nc -l -p 8080; done') 120
+      Start-Sleep 2
+      $c = HostPort $m
+      Probe 'fwd.unexpose.control' $(if ($c -eq 'listening') { 'reachable' } else { 'unreachable' })
+      Detail 'fwd.unexpose.control' "podman run -p ${m}:8080 rc=$($p.rc) $(Head $p.out); host 127.0.0.1:$m $c"
+      if ($c -eq 'listening') { Fwd 'fwd.unexpose.default' @() @('unexpose', "$m") $m 'kept' 'closed' }
+      else { Probe 'fwd.unexpose.default' 'no-control' }
+      # (c) the API's other operations: the mux has expose and unexpose only; gvproxy also answers /services/forwarder/all.
+      foreach ($o in @(@('info.fwd.other.all', '/services/forwarder/all'), @('info.fwd.other.root', '/'))) { Rec $o[0] (Cr $Img.curl 'fwd.sh' -ScriptArgs 'get', $o[1]) 'res' }
+      foreach ($k in 'iso-fwq', 'iso-fwsq', 'iso-fwpub') { [void](P @('rm', '-f', '-t', '0', $k) 60) }
+    }
 
     # ---------------------------------------------------------------- 2 container to container
     Grp 'pid' @('pid.cross', 'info.pid.container-ns') {
