@@ -174,7 +174,7 @@ flowchart TB
 | .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
 | ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
-| Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
+| Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine failed while unpacking its base layer, which holds device nodes the store cannot keep; a Podman patch skips them as rootless Podman does, and the pull now works. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Refresh the isolation and workload docs | ▶ in progress | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -207,7 +207,6 @@ flowchart TB
 - `engine-events-dropped`: Events dropped by podman events
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
-- `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM
 
 **owner**
 
@@ -242,7 +241,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-09.
+Generated on 2026-12-10.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -349,7 +348,7 @@ Generated on 2026-12-09.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 51 nodes (35 done, 14 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 51 nodes (35 done, 1 in progress, 13 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (20 done, 4 next)
 <!-- END GENERATED: tracks -->

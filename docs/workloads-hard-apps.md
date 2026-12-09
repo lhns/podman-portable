@@ -7,7 +7,7 @@ Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Win
 - The `upx` tool from the UPX release, itself a UPX-packed binary, was killed at start in a `podman build` step on the pins of rounds 3 and 4 (lazy patching left a syscall unpatched: tripwire; the old pin segfaulted). With UPX support in gvisor-windows (ADR 0053, pinned) the goupx build, pack and run pass in all three modes (run 48096271154).
 - ClickHouse's server takes 2 to 5 minutes to start, against 3 s on the Linux engine.
 
-The Linux engine passes everything except two: the OpenSearch pull (a layer fails to unpack, every time) and dpkg's backup hard link inside a `podman build` step (ENODEV; the same upgrade passes in `podman run`).
+The Linux engine passes everything except dpkg's backup hard link inside a `podman build` step (ENODEV; the same upgrade passes in `podman run`). The OpenSearch pull, which failed on a layer with device nodes, passes with the Podman patch of branch `linux-pull-eperm` (ADR 0021, Proposed).
 
 Docker-in-docker and systemd were probed as out of scope.
 
@@ -40,7 +40,7 @@ Runs:
 | rabbitmq (3.13 management, publish/get) | **crash at start**; runs with `+JMsingle true` | same | same | pass | pass |
 | bun (server, CPU loop) | pass | pass | pass | pass | pass |
 | deno (server, CPU loop) | pass | pass | pass | pass | pass |
-| search (OpenSearch 2.19 single node) | pass | pass | pass | **pull fails** (layer unpack EPERM) | pass |
+| search (OpenSearch 2.19 single node) | pass | pass | pass | **pull fails** (layer unpack EPERM); passes with ADR 0021's patch | pass |
 | mongodb 8.0 | pass | pass | pass | pass | pass |
 | clickhouse 24.8 | pass, server start 128 s | pass, 197 s | pass, 296 s | pass, 3 s | pass, 2 s |
 | kafka 3.9 (KRaft) | pass | pass | pass | pass | pass |
@@ -118,6 +118,8 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
   - Round 1's rewrite-mode failures were this slowness against a 180 s deadline (now 300 s).
   - Cause open. The server starts many thread pools and maps large regions, both of which cost more on Windows.
 - **OpenSearch pull on the Linux engine.** Unpacking a layer fails with "operation not permitted", in rounds 2 and 3, so it is deterministic. Windows and stock pull it.
+  - Cause: the Amazon Linux base layer holds char devices (`dev/null`, `dev/zero`, `dev/console`, ...). gVisor's directfs `mknod` on the store's gofer mount creates only regular files and whiteouts and returns EPERM for them, and Podman in the sandbox sees no user namespace, so c/storage does not skip them as stock rootless Podman does.
+  - Fix (branch `linux-pull-eperm`, ADR 0021 Proposed): `engine/podman-device-nodes.patch` skips a device node whose creation fails with EPERM. `ci/linux-test.sh` imports a tar with `/dev/null`: red ci 48425915337, green ci 48426057549; workloads search linux and native pass, 48429610863.
 - **Launcher: `install` as the first command fails on Linux.**
   - Error: "open ~/.local/share/podman-portable/installed.json: no such file or directory".
   - Cause: `cmdInstall` writes into the home folder that only `start` creates. `ci/linux-test.sh` starts first, so CI missed it.
