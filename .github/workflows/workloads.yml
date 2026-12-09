@@ -231,7 +231,7 @@ jobs:
       - run: |
           for arm in before after; do
             legs=$(ls -d wf/walfirst-$arm-* 2>/dev/null | wc -l)
-            failed=$(cat wf/walfirst-$arm-*/walfirst.txt 2>/dev/null | grep -vc ' exit 0$')
+            failed=$(cat wf/walfirst-$arm-*/walfirst.txt 2>/dev/null | tr -d '\r' | grep -vc ' exit 0$')
             locked=$(grep -l 'database is locked' wf/walfirst-$arm-*/engine-*.err 2>/dev/null | wc -l)
             echo "| $arm | $legs legs | $failed starts failed | $locked engine logs with database is locked |" | tee -a "$GITHUB_STEP_SUMMARY"
           done
