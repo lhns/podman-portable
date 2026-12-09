@@ -1,0 +1,351 @@
+# CLI surface sweep (node ci-cli-surface-sweep): Podman features no other workload runs, one small check each, to measure how
+# podman-portable's engine differs from stock Podman on Linux. Not a gate: every check is info (Result, $Gated stays empty);
+# the detail of each line says what was seen. Modes native/rewrite/rewrite-fxsave (Windows engine), linux (Linux engine),
+# stock (the runner's own Podman, run.ps1 uses `podman` for this workload). Results are read into docs/feature-sweep.md.
+$img = 'docker.io/library/alpine:3.20'
+$regImg = 'docker.io/library/registry:2'
+$htpImg = 'docker.io/library/httpd:2-alpine'
+$script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hst', 'sw-udp', 'sw-web',
+  'sw-podweb', 'sw-x', 'sw-log', 'sw-c1', 'sw-reg', 'sw-vol', 'sw-kube-web'
+
+function P([int]$sec, [string[]]$a) { Invoke-Timed $sec $a }
+function Brief([string]$s, [int]$n = 150) { $s = ($s -replace '\s+', ' ').Trim(); if ($s.Length -gt $n) { $s.Substring(0, $n) + '...' } else { $s } }
+function Out-Of($ok, [string]$detail) { [pscustomobject]@{ Ok = [bool]$ok; Detail = $detail } }
+# Sweep <name> { ... }: the block returns Out-Of (ok, detail); an exception is recorded as a failed check. Always info.
+function Sweep([string]$name, [scriptblock]$body) {
+  Log "check $name"
+  try { $r = (& $body) | Select-Object -Last 1; Result $name ([bool]$r.Ok) "$($r.Detail)" }
+  catch { Result $name $false "exception: $(Brief "$_")" }
+}
+function Clean {
+  foreach ($n in $script:Names) { & $podman rm -f -t 0 $n *> $null }
+  foreach ($p in 'sw-pod', 'sw-kube') { & $podman pod rm -f $p *> $null }
+  foreach ($v in 'sw-v', 'sw-v2') { & $podman volume rm -f $v *> $null }
+  & $podman secret rm sw-sec *> $null
+}
+function State([string]$name) { (& $podman inspect --format '{{.State.Status}} exit={{.State.ExitCode}}' $name 2>&1 | Out-String).Trim() }
+function Health([string]$name) { (& $podman inspect --format '{{.State.Health.Status}}' $name 2>&1 | Out-String).Trim() }
+# Up <url> -> $true when something answers (any status), for the registry that answers 401.
+function Answers([string]$url, [int]$sec) { Wait-Until $sec { try { [void](Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -SkipHttpErrorCheck $url); $true } catch { $false } } }
+
+$kind = if ($Mode -eq 'stock') { 'stock Podman' } elseif ($IsLinux) { 'linux engine' } else { 'windows engine' }
+$ver = (& $podman version --format '{{.Client.Version}} / server {{.Server.Version}}' 2>&1 | Out-String).Trim()
+Log "sweep on $kind, podman $ver"
+Skip 'versions' "$kind, podman client/server: $ver"
+
+Pull $img | Out-Null
+Clean
+$tmp = Join-Path $Out 'sweep'
+New-Item -ItemType Directory -Force $tmp | Out-Null
+
+# ---------------------------------------------------------------- restart policies, within one engine life
+Sweep 'restart-on-failure' {
+  $r = P 60 @('run', '-d', '--name', 'sw-rf', '--restart', 'on-failure:3', $img, 'sh', '-c', 'echo run >> /tmp/n; exit 3')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  $box = @{ n = '?' }
+  Wait-Until 60 { $box.n = (& $podman inspect --format '{{.RestartCount}}' sw-rf 2>&1 | Out-String).Trim(); $box.n -eq '3' } | Out-Null
+  Out-Of ($box.n -match '^\d+$' -and [int]$box.n -ge 1) "RestartCount $($box.n) (3 expected), state $(State 'sw-rf')"
+}
+Sweep 'restart-always' {
+  $r = P 60 @('run', '-d', '--name', 'sw-ra', '--restart', 'always', $img, 'sh', '-c', 'exit 0')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  $box = @{ n = '?' }
+  Wait-Until 40 { $box.n = (& $podman inspect --format '{{.RestartCount}}' sw-ra 2>&1 | Out-String).Trim(); $box.n -match '^\d+$' -and [int]$box.n -ge 2 } | Out-Null
+  Out-Of ($box.n -match '^\d+$' -and [int]$box.n -ge 1) "exit-0 container with --restart always: RestartCount $($box.n), state $(State 'sw-ra')"
+}
+
+# ---------------------------------------------------------------- secrets
+Sweep 'secret-create' {
+  $f = Join-Path $tmp 'secret.txt'
+  [IO.File]::WriteAllText($f, 'sweep-s3cret')
+  $r = P 30 @('secret', 'create', 'sw-sec', $f)
+  Remove-Item $f -Force -ErrorAction SilentlyContinue
+  $ls = P 30 @('secret', 'ls', '--format', '{{.Name}}')
+  Out-Of ($r.Rc -eq 0 -and $ls.Out -match 'sw-sec') "create exit $($r.Rc) $(Brief $r.Out 80); ls: $(Brief $ls.Out 60)"
+}
+Sweep 'secret-file' {
+  $r = P 60 @('run', '--rm', '--secret', 'sw-sec', $img, 'cat', '/run/secrets/sw-sec')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -eq 'sweep-s3cret') "exit $($r.Rc), /run/secrets/sw-sec = [$(Brief $r.Out 100)]"
+}
+Sweep 'secret-env' {
+  $r = P 60 @('run', '--rm', '--secret', 'sw-sec,type=env,target=SWENV', $img, 'printenv', 'SWENV')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -eq 'sweep-s3cret') "exit $($r.Rc), SWENV = [$(Brief $r.Out 100)]"
+}
+
+# ---------------------------------------------------------------- kube play
+Sweep 'kube-play' {
+  $y = Join-Path $WorkloadDir 'kube.yaml'
+  $r = P 120 @('kube', 'play', $y)
+  $pod = P 30 @('pod', 'ps', '--format', '{{.Name}}={{.Status}}')
+  $c = Wait-Until 30 { (State 'sw-kube-web') -match '^running' }
+  Out-Of ($r.Rc -eq 0 -and $c) "play exit $($r.Rc) $(Brief $r.Out 80); pods: $(Brief $pod.Out 60); container: $(State 'sw-kube-web')"
+}
+Sweep 'kube-play-hostport' {
+  $g = Get-Http 'http://127.0.0.1:18091/' 20 'kube'
+  Out-Of $g.Ok "hostPort 18091 -> $($g.Code) [$(Brief $g.Body 60)]"
+}
+Sweep 'kube-down' {
+  $r = P 60 @('kube', 'down', (Join-Path $WorkloadDir 'kube.yaml'))
+  $left = P 30 @('pod', 'ps', '--format', '{{.Name}}')
+  Out-Of ($r.Rc -eq 0 -and $left.Out -notmatch 'sw-kube') "down exit $($r.Rc) $(Brief $r.Out 80); pods left: [$(Brief $left.Out 60)]"
+}
+
+# ---------------------------------------------------------------- private registry: htpasswd, login, push
+if ((Pull $regImg) -and (Pull $htpImg)) {
+  $af = Join-Path $tmp 'auth.json'
+  $h = (& $podman run --rm $htpImg htpasswd -Bbn swuser swpass 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or $h -notmatch '^swuser:') { Infra 'htpasswd' (Brief $h) }
+  else {
+    $r = Start-Sh 'sw-reg' $regImg (Join-Path $WorkloadDir 'reg.sh') @('-p', '127.0.0.1:18500:5000', '-e', 'REGISTRY_AUTH=htpasswd', '-e', 'REGISTRY_AUTH_HTPASSWD_REALM=sweep', '-e', 'REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd', '-e', "HTPASSWD=$h")
+    $up = $LASTEXITCODE -eq 0 -and (Answers 'http://127.0.0.1:18500/v2/' 40)
+    Sweep 'registry-up' { Out-Of $up "registry:2 with htpasswd answers on 127.0.0.1:18500 (published port): $up; run: $(Brief $r 80)" }
+    if ($up) {
+      Sweep 'registry-login' {
+        $l = P 60 @('login', '--tls-verify=false', '--authfile', $af, '-u', 'swuser', '-p', 'swpass', '127.0.0.1:18500')
+        Out-Of ($l.Rc -eq 0) "exit $($l.Rc) $(Brief $l.Out 120)"
+      }
+      Sweep 'registry-login-bad-password' {
+        $l = P 60 @('login', '--tls-verify=false', '--authfile', (Join-Path $tmp 'auth-bad.json'), '-u', 'swuser', '-p', 'wrong', '127.0.0.1:18500')
+        Out-Of ($l.Rc -ne 0) "exit $($l.Rc) (nonzero expected) $(Brief $l.Out 120)"
+      }
+      & $podman tag $img 127.0.0.1:18500/sw/alpine:1 *> $null
+      Sweep 'registry-push-with-auth' {
+        $p = P 120 @('push', '--tls-verify=false', '--authfile', $af, '127.0.0.1:18500/sw/alpine:1')
+        $tags = ''
+        try { $tags = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Headers @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('swuser:swpass')) } 'http://127.0.0.1:18500/v2/sw/alpine/tags/list').Content } catch { $tags = "$_" }
+        Out-Of ($p.Rc -eq 0 -and $tags -match '"1"') "push exit $($p.Rc) $(Brief $p.Out 140); registry tags: $(Brief $tags 60)"
+      }
+      Sweep 'registry-push-wrong-creds-rejected' {
+        $p = P 120 @('push', '--tls-verify=false', '--creds', 'swuser:wrong', '127.0.0.1:18500/sw/alpine:1')
+        Out-Of ($p.Rc -ne 0) "exit $($p.Rc) (nonzero expected) $(Brief $p.Out 120)"
+      }
+      Sweep 'registry-pull-back' {
+        & $podman rmi -f 127.0.0.1:18500/sw/alpine:1 *> $null
+        $p = P 120 @('pull', '--tls-verify=false', '--authfile', $af, '127.0.0.1:18500/sw/alpine:1')
+        Out-Of ($p.Rc -eq 0) "pull exit $($p.Rc) $(Brief $p.Out 140)"
+      }
+    }
+    & $podman rm -f -t 0 sw-reg *> $null
+    & $podman rmi -f 127.0.0.1:18500/sw/alpine:1 *> $null
+  }
+}
+
+# ---------------------------------------------------------------- networking: none, dns, ports
+Sweep 'network-none' {
+  $r = P 60 @('run', '--rm', '--network', 'none', $img, 'sh', '-c', 'echo ifaces: $(ls /sys/class/net); wget -T 3 -qO- http://1.1.1.1/ >/dev/null 2>&1; echo wget=$?')
+  $t = $r.Out -replace '\s+', ' '
+  Out-Of ($r.Rc -eq 0 -and $t -match 'ifaces: lo wget=[1-9]') "exit $($r.Rc): $(Brief $t 100)"
+}
+$dns = P 60 @('run', '--rm', '--dns', '192.0.2.53', '--dns-search', 'sweep.test', $img, 'cat', '/etc/resolv.conf')
+Sweep 'dns' { Out-Of ($dns.Rc -eq 0 -and $dns.Out -match 'nameserver 192\.0\.2\.53') "exit $($dns.Rc), resolv.conf: $(Brief $dns.Out 120)" }
+Sweep 'dns-search' { Out-Of ($dns.Rc -eq 0 -and $dns.Out -match 'search\s+(\S+\s+)*sweep\.test') "exit $($dns.Rc), resolv.conf: $(Brief $dns.Out 120)" }
+
+Sweep 'port-udp' {
+  $r = Start-Sh 'sw-udp' $img (Join-Path $WorkloadDir 'udp.sh') @('-p', '18353:5353/udp')
+  $rc = $LASTEXITCODE
+  if ($rc -ne 0) { return Out-Of $false "run -p 18353:5353/udp exit ${rc}: $(Brief $r 140)" }
+  $bytes = [Text.Encoding]::ASCII.GetBytes('sweep-udp')
+  $u = [Net.Sockets.UdpClient]::new()
+  $box = @{ log = '' }
+  $got = Wait-Until 20 { [void]$u.Send($bytes, $bytes.Length, '127.0.0.1', 18353); Start-Sleep 1; $box.log = (& $podman logs sw-udp 2>&1 | Out-String); $box.log -match 'sweep-udp' }
+  $u.Close()
+  Out-Of $got "run ok, datagram to 127.0.0.1:18353 reached the container: $got; state $(State 'sw-udp'), log [$(Brief $box.log 60)]"
+}
+$web = Start-Sh 'sw-web' $img (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.2:18080:80')
+$webRc = $LASTEXITCODE
+Sweep 'port-hostip' {
+  if ($webRc -ne 0) { return Out-Of $false "run -p 127.0.0.2:18080:80 exit ${webRc}: $(Brief $web 140)" }
+  $g = Get-Http 'http://127.0.0.2:18080/' 20 'sweep'
+  Out-Of $g.Ok "127.0.0.2:18080 -> $($g.Code) [$(Brief $g.Body 60)]"
+}
+Sweep 'port-hostip-scope' {
+  if ($webRc -ne 0) { return Out-Of $false 'no container' }
+  $g = Get-Http 'http://127.0.0.1:18080/' 4 'sweep'
+  Out-Of (-not $g.Ok) "127.0.0.1:18080 answers: $($g.Ok) (false expected: the port was bound to 127.0.0.2 only) -> $($g.Code)"
+}
+& $podman rm -f -t 0 sw-web *> $null
+
+Sweep 'pod-published-port' {
+  $p = P 60 @('pod', 'create', '--name', 'sw-pod', '-p', '127.0.0.1:18082:80')
+  if ($p.Rc -ne 0) { return Out-Of $false "pod create exit $($p.Rc): $(Brief $p.Out 140)" }
+  $r = Start-Sh 'sw-podweb' $img (Join-Path $WorkloadDir 'web.sh') @('--pod', 'sw-pod')
+  if ($LASTEXITCODE -ne 0) { return Out-Of $false "run --pod exit ${LASTEXITCODE}: $(Brief $r 140)" }
+  $g = Get-Http 'http://127.0.0.1:18082/' 20 'sweep'
+  $lo = P 30 @('run', '--rm', '--pod', 'sw-pod', $img, 'wget', '-qO-', 'http://127.0.0.1:80/')
+  $ps = P 30 @('pod', 'ps', '--format', '{{.Name}}={{.Status}}/{{.NumberOfContainers}}')
+  Out-Of $g.Ok "host 127.0.0.1:18082 -> $($g.Code) [$(Brief $g.Body 40)]; second container reaches the first on localhost: [$(Brief $lo.Out 40)] rc $($lo.Rc); pod ps: $(Brief $ps.Out 60)"
+}
+& $podman pod rm -f sw-pod *> $null
+
+# ---------------------------------------------------------------- devices
+Sweep 'device-null-alias' {
+  $r = P 60 @('run', '--rm', '--device', '/dev/null:/dev/sw-null', $img, 'sh', '-c', 'test -c /dev/sw-null && echo x > /dev/sw-null && echo char-device-writable')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match 'char-device-writable') "exit $($r.Rc): $(Brief $r.Out 140)"
+}
+Sweep 'device-fuse' {
+  $r = P 60 @('run', '--rm', '--device', '/dev/fuse', $img, 'ls', '-l', '/dev/fuse')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match '^c') "exit $($r.Rc): $(Brief $r.Out 140)"
+}
+
+# ---------------------------------------------------------------- checkpoint / restore (expected unsupported)
+Sweep 'checkpoint-restore' {
+  $r = P 60 @('run', '-d', '--name', 'sw-cp', $img, 'sleep', '600')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  $c = P 120 @('container', 'checkpoint', 'sw-cp')
+  if ($c.Rc -ne 0) { return Out-Of $false "checkpoint exit $($c.Rc): $(Brief $c.Out 200)" }
+  $s = P 120 @('container', 'restore', 'sw-cp')
+  Out-Of ($s.Rc -eq 0 -and (State 'sw-cp') -match '^running') "checkpoint ok; restore exit $($s.Rc) $(Brief $s.Out 100), state $(State 'sw-cp')"
+}
+
+# ---------------------------------------------------------------- stop signal / timeout
+Sweep 'stop-signal' {
+  $r = Start-Sh 'sw-sig' $img (Join-Path $WorkloadDir 'sig.sh') @('--stop-signal', 'SIGUSR1')
+  if ($LASTEXITCODE -ne 0) { return Out-Of $false "run exit ${LASTEXITCODE}: $(Brief $r 140)" }
+  Wait-Until 15 { (& $podman logs sw-sig 2>&1 | Out-String) -match 'ready' } | Out-Null
+  $s = P 40 @('stop', 'sw-sig')
+  $log = (& $podman logs sw-sig 2>&1 | Out-String)
+  Out-Of ($log -match 'got-USR1') "stop exit $($s.Rc) in $($s.Secs) s; the process saw USR1: $($log -match 'got-USR1'); state $(State 'sw-sig')"
+}
+Sweep 'stop-timeout' {
+  $r = Start-Sh 'sw-stp' $img (Join-Path $WorkloadDir 'ignore-term.sh') @('--stop-timeout', '3')
+  if ($LASTEXITCODE -ne 0) { return Out-Of $false "run exit ${LASTEXITCODE}: $(Brief $r 140)" }
+  Wait-Until 15 { (& $podman logs sw-stp 2>&1 | Out-String) -match 'ready' } | Out-Null
+  $s = P 40 @('stop', 'sw-stp')
+  $st = State 'sw-stp'
+  Out-Of ($s.Secs -ge 2.5 -and $s.Secs -lt 8 -and $st -match 'exit=137') "stop took $($s.Secs) s (about 3 expected, default would be 10), state $st"
+}
+
+# ---------------------------------------------------------------- health: start period, startup healthcheck
+Sweep 'health-start-period' {
+  $r = P 60 @('run', '-d', '--name', 'sw-hsp', '--health-cmd', 'test -f /tmp/ok', '--health-interval', '2s', '--health-retries', '1', '--health-start-period', '40s', $img, 'sleep', '600')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  Start-Sleep 10
+  $early = Health 'sw-hsp'
+  P 30 @('exec', 'sw-hsp', 'touch', '/tmp/ok') | Out-Null
+  $box = @{ h = '' }
+  $ok = Wait-Until 30 { $box.h = Health 'sw-hsp'; $box.h -eq 'healthy' }
+  Out-Of ($early -eq 'starting' -and $ok) "failing check inside the start period: status $early (starting expected); after the check passes: $($box.h)"
+}
+Sweep 'health-startup-check' {
+  $r = P 60 @('run', '-d', '--name', 'sw-hst', '--health-startup-cmd', 'test -f /tmp/up', '--health-startup-interval', '2s', '--health-startup-retries', '30',
+    '--health-cmd', 'true', '--health-interval', '2s', $img, 'sleep', '600')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  Start-Sleep 10
+  $early = Health 'sw-hst'
+  P 30 @('exec', 'sw-hst', 'touch', '/tmp/up') | Out-Null
+  $box = @{ h = '' }
+  $ok = Wait-Until 40 { $box.h = Health 'sw-hst'; $box.h -eq 'healthy' }
+  Out-Of ($early -eq 'starting' -and $ok) "startup check failing: status $early (starting expected, the regular check must wait); after it passes: $($box.h)"
+}
+
+# ---------------------------------------------------------------- one running container for cp, exec, stats
+$x = P 60 @('run', '-d', '--name', 'sw-x', $img, 'sleep', '600')
+Sweep 'cp-file' {
+  if ($x.Rc -ne 0) { return Out-Of $false "no container: $(Brief $x.Out)" }
+  $in = Join-Path $tmp 'cp-in.txt'; $back = Join-Path $tmp 'cp-back.txt'
+  [IO.File]::WriteAllText($in, 'sweep-cp')
+  $a = P 60 @('cp', $in, 'sw-x:/tmp/in.txt')
+  $cat = P 30 @('exec', 'sw-x', 'cat', '/tmp/in.txt')
+  $b = P 60 @('cp', 'sw-x:/tmp/in.txt', $back)
+  $got = if (Test-Path $back) { (Get-Content -Raw $back).Trim() } else { '<missing>' }
+  Out-Of ($a.Rc -eq 0 -and $cat.Out -eq 'sweep-cp' -and $b.Rc -eq 0 -and $got -eq 'sweep-cp') "to container exit $($a.Rc) $(Brief $a.Out 60) content [$(Brief $cat.Out 30)]; back exit $($b.Rc) $(Brief $b.Out 60) content [$got]"
+}
+Sweep 'cp-dir' {
+  if ($x.Rc -ne 0) { return Out-Of $false 'no container' }
+  $d = Join-Path $tmp 'cpdir'; $d2 = Join-Path $tmp 'cpdir-back'
+  New-Item -ItemType Directory -Force "$d\sub" | Out-Null
+  [IO.File]::WriteAllText("$d\a.txt", 'a'); [IO.File]::WriteAllText("$d\sub\b.txt", 'b')
+  New-Item -ItemType Directory -Force $d2 | Out-Null
+  $a = P 60 @('cp', $d, 'sw-x:/tmp/')
+  $ls = P 30 @('exec', 'sw-x', 'sh', '-c', 'find /tmp/cpdir -type f | sort')
+  $b = P 60 @('cp', 'sw-x:/tmp/cpdir', $d2)
+  $n = @(Get-ChildItem $d2 -Recurse -File -ErrorAction SilentlyContinue).Count
+  Out-Of ($a.Rc -eq 0 -and $b.Rc -eq 0 -and $n -eq 2) "to container exit $($a.Rc) files [$(Brief $ls.Out 80)]; back exit $($b.Rc), $n files (2 expected) $(Brief $b.Out 60)"
+}
+Sweep 'exec-t-no-stdin-tty' {
+  if ($x.Rc -ne 0) { return Out-Of $false 'no container' }
+  $r = P 30 @('exec', '-t', 'sw-x', 'tty')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match '/dev/pts/') "exec -t (client stdin is not a terminal): exit $($r.Rc) [$(Brief $r.Out 100)]"
+}
+Sweep 'exec-it-pty' {
+  if ($x.Rc -ne 0) { return Out-Of $false 'no container' }
+  if (-not $IsLinux) { return Out-Of $true 'not run: the Windows runner has no pty for the client (exec -t above covers the engine side)' }
+  $r = Invoke-Timed 40 @('-qec', "$podman exec -it sw-x sh -c 'tty; stty size'", '/dev/null') 'script'
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match '/dev/pts/') "podman exec -it under script(1): exit $($r.Rc) [$(Brief $r.Out 100)]"
+}
+Sweep 'stats-no-stream' {
+  if ($x.Rc -ne 0) { return Out-Of $false 'no container' }
+  $r = P 60 @('stats', '--no-stream', '--format', '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}} pids={{.PIDs}}', 'sw-x')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match 'sw-x' -and $r.Out -notmatch 'mem=0B') "exit $($r.Rc): $(Brief $r.Out 120)"
+}
+
+# ---------------------------------------------------------------- logs --since / --tail
+$lg = Start-Sh 'sw-log' $img (Join-Path $WorkloadDir 'logs.sh')
+$lgRc = $LASTEXITCODE
+Wait-Until 30 { (& $podman logs sw-log 2>&1 | Out-String) -match 'L8' } | Out-Null
+Sweep 'logs-tail' {
+  if ($lgRc -ne 0) { return Out-Of $false "run exit ${lgRc}: $(Brief $lg)" }
+  $r = P 30 @('logs', '--tail', '2', 'sw-log')
+  $t = $r.Out -replace '\s+', ' '
+  Out-Of ($r.Rc -eq 0 -and $t -eq 'L7 L8') "exit $($r.Rc): [$(Brief $t 60)] (L7 L8 expected)"
+}
+Sweep 'logs-since' {
+  if ($lgRc -ne 0) { return Out-Of $false 'no container' }
+  Start-Sleep 1
+  $r = P 30 @('logs', '--since', '3s', 'sw-log')
+  $t = $r.Out -replace '\s+', ' '
+  Out-Of ($r.Rc -eq 0 -and $t -eq 'L6 L7 L8') "exit $($r.Rc): [$(Brief $t 60)] (L6 L7 L8 expected, L1-L5 are older than 3 s)"
+}
+
+# ---------------------------------------------------------------- system df, image prune, volume export/import
+Sweep 'system-df' {
+  $r = P 60 @('system', 'df')
+  $f = P 60 @('system', 'df', '--format', '{{.Type}}={{.Total}}/{{.Size}}')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match 'Images' -and $r.Out -match 'Containers' -and $f.Rc -eq 0) "exit $($r.Rc), formatted exit $($f.Rc): $(Brief $f.Out 120)"
+}
+Sweep 'image-prune' {
+  $c = P 60 @('run', '-d', '--name', 'sw-c1', $img, 'sleep', '600')
+  if ($c.Rc -ne 0) { return Out-Of $false "run exit $($c.Rc)" }
+  $a = P 60 @('commit', 'sw-c1', 'sw-dangle:v')
+  P 30 @('exec', 'sw-c1', 'touch', '/tmp/changed') | Out-Null
+  $b = P 60 @('commit', 'sw-c1', 'sw-dangle:v')
+  if ($a.Rc -ne 0 -or $b.Rc -ne 0) { return Out-Of $false "commit exits $($a.Rc)/$($b.Rc): $(Brief $a.Out 60) $(Brief $b.Out 60)" }
+  $idA = ($a.Out -split '\s+' | Select-Object -Last 1).Replace('sha256:', '')
+  $before = (& $podman images --filter dangling=true --format '{{.ID}}' 2>&1 | Out-String) -replace '\s+', ' '
+  $pr = P 120 @('image', 'prune', '-f')
+  $after = (& $podman images --filter dangling=true --format '{{.ID}}' 2>&1 | Out-String) -replace '\s+', ' '
+  $short = $idA.Substring(0, [math]::Min(12, $idA.Length))
+  & $podman rmi -f sw-dangle:v *> $null
+  Out-Of ($pr.Rc -eq 0 -and $before -match $short -and $after -notmatch $short) "dangling before: [$(Brief $before 60)], prune exit $($pr.Rc) $(Brief $pr.Out 60), dangling after: [$(Brief $after 60)]"
+}
+Sweep 'volume-export-import' {
+  $tar = Join-Path $tmp 'vol.tar'
+  $c = P 60 @('volume', 'create', 'sw-v')
+  $w = P 60 @('run', '--rm', '-v', 'sw-v:/d', $img, 'sh', '-c', 'echo sweep-vol > /d/f')
+  $e = P 60 @('volume', 'export', 'sw-v', '-o', $tar)
+  $size = if (Test-Path $tar) { (Get-Item $tar).Length } else { -1 }
+  $c2 = P 60 @('volume', 'create', 'sw-v2')
+  $i = P 60 @('volume', 'import', 'sw-v2', $tar)
+  $r = P 60 @('run', '--rm', '-v', 'sw-v2:/d', $img, 'cat', '/d/f')
+  Out-Of ($e.Rc -eq 0 -and $i.Rc -eq 0 -and $r.Out -eq 'sweep-vol') "export exit $($e.Rc) ($size bytes) $(Brief $e.Out 60); import exit $($i.Rc) $(Brief $i.Out 60); content [$(Brief $r.Out 40)]"
+}
+
+# ---------------------------------------------------------------- restart policies across an engine restart (last: it restarts the engine)
+if ($Mode -eq 'stock') {
+  Skip 'restart-always-after-engine-restart' 'stock Podman has no engine process to restart; on Linux the equivalent is a reboot with podman-restart.service enabled'
+  Skip 'restart-unless-stopped-after-engine-restart' 'as above'
+} else {
+  foreach ($p in @(@('sw-rb', 'always'), @('sw-ru', 'unless-stopped'), @('sw-rn', 'no'))) {
+    P 60 @('run', '-d', '--name', $p[0], '--restart', $p[1], $img, 'sleep', '600') | Out-Null
+  }
+  $up = Restart-Engine
+  Log "engine restarted: $up"
+  Start-Sleep 20
+  $st = @{}
+  foreach ($n in 'sw-rb', 'sw-ru', 'sw-rn') { $st[$n] = if ($up) { State $n } else { 'engine did not answer' } }
+  Sweep 'restart-always-after-engine-restart' { Out-Of ($st['sw-rb'] -match '^running') "--restart always, 20 s after the engine came back: $($st['sw-rb'])" }
+  Sweep 'restart-unless-stopped-after-engine-restart' { Out-Of ($st['sw-ru'] -match '^running') "--restart unless-stopped: $($st['sw-ru']); control without a policy: $($st['sw-rn'])" }
+}
+
+Clean
+Remove-Images $img, $regImg, $htpImg

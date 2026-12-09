@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); hard (the harder apps: docs/workloads-hard-apps.md) or any of them by name; walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
-      modes: {description: 'comma list: native, rewrite, rewrite-fxsave; Linux jobs of the hard apps: linux (the Linux engine of linux_exe_run), stock (the runner''s Docker)', default: 'native,rewrite,rewrite-fxsave'}
+      modes: {description: 'comma list: native, rewrite, rewrite-fxsave; Linux jobs of the hard apps and sweep: linux (the Linux engine of linux_exe_run), stock (the runner''s Docker)', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
@@ -55,7 +55,7 @@ jobs:
           hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
           w = [y for x in w for y in (hard if x == 'hard' else [x])]
-          bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'walflush', 'walrace', 'walfirst']]
+          bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'sweep', 'walflush', 'walrace', 'walfirst']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           # walflush and walrace are jobs of their own (below), not matrix entries.
           w = [x for x in w if x not in ('walflush', 'walrace', 'walfirst')]
@@ -65,7 +65,7 @@ jobs:
           modes = [x for x in allm if x not in ('linux', 'stock')]
           # Linux jobs (run.ps1 under pwsh) for the hard apps only; linux needs the Linux exe of a ci run.
           if 'linux' in allm and not os.environ.get('LINUX_EXE_RUN'): raise SystemExit('mode linux needs linux_exe_run')
-          print('linux=' + json.dumps([{'workload': x, 'mode': y} for x in w if x in hard for y in allm if y in ('linux', 'stock')]))
+          print('linux=' + json.dumps([{'workload': x, 'mode': y} for x in w if x in hard + ['sweep'] for y in allm if y in ('linux', 'stock')]))
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
           # A release exe before --share-handles (v0.5.0 and older) gets no flag.
@@ -290,7 +290,16 @@ jobs:
         run: |
           sudo install -d -m777 /opt/wl /opt/wl/out
           sudo cp -r ci/workloads /opt/wl/workloads; sudo chmod -R a+rX /opt/wl/workloads
-          if [ '${{ matrix.mode }}' = stock ]; then
+          if [ '${{ matrix.mode }}' = stock ] && [ '${{ matrix.workload }}' = sweep ]; then
+            # The sweep's control is stock rootless Podman (not Docker), as a fresh user with a systemd user manager (healthchecks, restart).
+            command -v podman >/dev/null || sudo apt-get install -y -qq podman uidmap passt >/dev/null
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+            sudo useradd -m -s /bin/bash ci; sudo loginctl enable-linger ci
+            uid=$(id -u ci); for i in $(seq 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+            sudo -u ci -H env -i HOME=/home/ci USER=ci "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" PATH=/usr/bin:/bin bash -c '
+              mkdir -p ~/share
+              timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload sweep -Mode stock -Exe none -Out /opt/wl/out -Share ~/share'
+          elif [ '${{ matrix.mode }}' = stock ]; then
             mkdir -p /opt/wl/share
             timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload '${{ matrix.workload }}' -Mode stock -Exe none -Out /opt/wl/out -Share /opt/wl/share
           else
