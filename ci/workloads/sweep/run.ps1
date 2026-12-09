@@ -3,6 +3,8 @@
 # the detail of each line says what was seen. Modes native/rewrite/rewrite-fxsave (Windows engine), linux (Linux engine),
 # stock (the runner's own Podman, run.ps1 uses `podman` for this workload). Results are read into docs/feature-sweep.md.
 $img = 'docker.io/library/alpine:3.20'
+$webImg = 'docker.io/library/busybox:1.36'   # alpine's busybox has no httpd applet
+$udpImg = 'docker.io/library/python:3.12-alpine'
 $regImg = 'docker.io/library/registry:2'
 $htpImg = 'docker.io/library/httpd:2-alpine'
 $script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hst', 'sw-udp', 'sw-web',
@@ -29,11 +31,13 @@ function Health([string]$name) { (& $podman inspect --format '{{.State.Health.St
 function Answers([string]$url, [int]$sec) { Wait-Until $sec { try { [void](Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -SkipHttpErrorCheck $url); $true } catch { $false } } }
 
 $kind = if ($Mode -eq 'stock') { 'stock Podman' } elseif ($IsLinux) { 'linux engine' } else { 'windows engine' }
-$ver = (& $podman version --format '{{.Client.Version}} / server {{.Server.Version}}' 2>&1 | Out-String).Trim()
+$ver = (& $podman --version 2>&1 | Out-String).Trim()
 Log "sweep on $kind, podman $ver"
 Skip 'versions' "$kind, podman client/server: $ver"
 
 Pull $img | Out-Null
+Pull $webImg | Out-Null
+Pull $udpImg | Out-Null
 Clean
 $tmp = Join-Path $Out 'sweep'
 New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -142,7 +146,7 @@ Sweep 'dns' { Out-Of ($dns.Rc -eq 0 -and $dns.Out -match 'nameserver 192\.0\.2\.
 Sweep 'dns-search' { Out-Of ($dns.Rc -eq 0 -and $dns.Out -match 'search\s+(\S+\s+)*sweep\.test') "exit $($dns.Rc), resolv.conf: $(Brief $dns.Out 120)" }
 
 Sweep 'port-udp' {
-  $r = Start-Sh 'sw-udp' $img (Join-Path $WorkloadDir 'udp.sh') @('-p', '18353:5353/udp')
+  $r = Start-Sh 'sw-udp' $udpImg (Join-Path $WorkloadDir 'udp.sh') @('-p', '18353:5353/udp')
   $rc = $LASTEXITCODE
   if ($rc -ne 0) { return Out-Of $false "run -p 18353:5353/udp exit ${rc}: $(Brief $r 140)" }
   $bytes = [Text.Encoding]::ASCII.GetBytes('sweep-udp')
@@ -152,7 +156,7 @@ Sweep 'port-udp' {
   $u.Close()
   Out-Of $got "run ok, datagram to 127.0.0.1:18353 reached the container: $got; state $(State 'sw-udp'), log [$(Brief $box.log 60)]"
 }
-$web = Start-Sh 'sw-web' $img (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.2:18080:80')
+$web = Start-Sh 'sw-web' $webImg (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.2:18080:80')
 $webRc = $LASTEXITCODE
 Sweep 'port-hostip' {
   $dbg = "state $(State 'sw-web'); ports: $((& $podman port sw-web 2>&1 | Out-String).Trim() -replace '\s+', ' ')"
@@ -168,7 +172,7 @@ Sweep 'port-hostip-scope' {
 & $podman rm -f -t 0 sw-web *> $null
 # control: the same server with a plain -p on 127.0.0.1, so a host-IP or pod failure can be told from a server failure
 Sweep 'port-plain-control' {
-  $r = Start-Sh 'sw-web' $img (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.1:18081:80')
+  $r = Start-Sh 'sw-web' $webImg (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.1:18081:80')
   if ($LASTEXITCODE -ne 0) { return Out-Of $false "run exit ${LASTEXITCODE}: $(Brief $r 140)" }
   $g = Get-Http 'http://127.0.0.1:18081/' 20 'sweep'
   Out-Of $g.Ok "127.0.0.1:18081 -> $($g.Code) [$(Brief $g.Body 60)]; state $(State 'sw-web')"
@@ -178,7 +182,7 @@ Sweep 'port-plain-control' {
 Sweep 'pod-published-port' {
   $p = P 60 @('pod', 'create', '--name', 'sw-pod', '-p', '127.0.0.1:18082:80')
   if ($p.Rc -ne 0) { return Out-Of $false "pod create exit $($p.Rc): $(Brief $p.Out 140)" }
-  $r = Start-Sh 'sw-podweb' $img (Join-Path $WorkloadDir 'web.sh') @('--pod', 'sw-pod')
+  $r = Start-Sh 'sw-podweb' $webImg (Join-Path $WorkloadDir 'web.sh') @('--pod', 'sw-pod')
   if ($LASTEXITCODE -ne 0) { return Out-Of $false "run --pod exit ${LASTEXITCODE}: $(Brief $r 140)" }
   $g = Get-Http 'http://127.0.0.1:18082/' 20 'sweep'
   $lo = P 30 @('run', '--rm', '--pod', 'sw-pod', $img, 'wget', '-qO-', 'http://127.0.0.1:80/')
@@ -235,7 +239,9 @@ Sweep 'health-start-period' {
   P 30 @('exec', 'sw-hsp', 'touch', '/tmp/ok') | Out-Null
   $box = @{ h = '' }
   $ok = Wait-Until 30 { $box.h = Health 'sw-hsp'; $box.h -eq 'healthy' }
-  Out-Of ($early -eq 'starting' -and $ok) "failing check inside the start period: status $early (starting expected); after the check passes: $($box.h)"
+  $man = ''
+  if (-not $ok) { $m = P 30 @('healthcheck', 'run', 'sw-hsp'); $man = "; no scheduled run: podman healthcheck run exit $($m.Rc), status then $(Health 'sw-hsp')" }
+  Out-Of ($early -eq 'starting' -and $ok) "failing check inside the start period: status $early (starting expected); after the check passes: $($box.h)$man"
 }
 Sweep 'health-startup-check' {
   $r = P 60 @('run', '-d', '--name', 'sw-hst', '--health-startup-cmd', 'test -f /tmp/up', '--health-startup-interval', '2s', '--health-startup-retries', '30',
@@ -246,7 +252,9 @@ Sweep 'health-startup-check' {
   P 30 @('exec', 'sw-hst', 'touch', '/tmp/up') | Out-Null
   $box = @{ h = '' }
   $ok = Wait-Until 40 { $box.h = Health 'sw-hst'; $box.h -eq 'healthy' }
-  Out-Of ($early -eq 'starting' -and $ok) "startup check failing: status $early (starting expected, the regular check must wait); after it passes: $($box.h)"
+  $man = ''
+  if (-not $ok) { $m = P 30 @('healthcheck', 'run', 'sw-hst'); $man = "; no scheduled run: podman healthcheck run exit $($m.Rc), status then $(Health 'sw-hst')" }
+  Out-Of ($early -eq 'starting' -and $ok) "startup check failing: status $early (starting expected, the regular check must wait); after it passes: $($box.h)$man"
 }
 
 # ---------------------------------------------------------------- one running container for cp, exec, stats
@@ -360,4 +368,4 @@ if ($Mode -eq 'stock') {
 
 Clean
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue   # auth.json is 0600 and owned by the CI user
-Remove-Images $img, $regImg, $htpImg
+Remove-Images $img, $webImg, $udpImg, $regImg, $htpImg
