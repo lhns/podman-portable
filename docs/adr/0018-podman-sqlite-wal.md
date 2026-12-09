@@ -1,6 +1,6 @@
 # 0018. Podman's state database in WAL mode with synchronous=NORMAL
 
-- Status: Accepted
+- Status: Accepted (owner decision 2026-12-08; merged 2026-12-09 on the code argument below)
 - Date: 2026-12-08
 
 ## Context
@@ -26,3 +26,7 @@ Each `podman run` makes 33 disk flushes, all from libpod's SQLite state database
 - Evidence: job `walfirst` (one first engine start per fresh runner), 40 starts per arm: before = the per-connection `journal_mode` build (run 48140920014's exe), after = this branch. Runs 48183265011 (before 1 locked of 10, after 0 of 10) and three more dispatches.
 - Merge if the after arm has 0 locked starts of 40 and the before arm at least 2.
 - If the before arm stays at 1 or fewer, the race is too rare to measure this way: merge on the code argument (the only path seen failing, a connection switching the journal mode, is gone) and record here that the evidence is weak.
+
+## First-start race: result (2026-12-09)
+- 40 first starts per arm (walfirst runs 48183265011, 48223209218, 48223219942, 48223231151; counted from each leg's job log): before 1 locked (48183265011, leg before-7), after 0. Every walfirst leg job succeeded.
+- By the rule above the before arm (1) is too low to measure the race this way. Merged on the code argument: the only path seen failing, a connection switching the journal mode, is gone. The evidence that the fix removes the race is weak; it rests on the code and on the two failures seen before it (workloads 48096654441, walfirst 48183265011), none after.
