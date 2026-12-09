@@ -310,6 +310,7 @@ jobs:
               mkdir -p ~/share
               timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload "${{ matrix.workload }}" -Mode linux -Exe /opt/wl/bin/podman-portable -Out /opt/wl/out -Share ~/share -RunscExtra "${{ inputs.runsc_extra }}"'
           fi
+          sudo chmod -R a+rX /opt/wl/out || true
       - name: Verdict
         run: python3 ci/workloads/verdict.py /opt/wl/out/results.txt '${{ matrix.workload }}' '${{ matrix.mode }}'
       - name: Engine logs

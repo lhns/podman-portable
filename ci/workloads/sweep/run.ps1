@@ -78,11 +78,12 @@ Sweep 'kube-play' {
   $r = P 120 @('kube', 'play', $y)
   $pod = P 30 @('pod', 'ps', '--format', '{{.Name}}={{.Status}}')
   $c = Wait-Until 30 { (State 'sw-kube-web') -match '^running' }
+  $script:kubeLog = (& $podman logs --tail 5 sw-kube-web 2>&1 | Out-String)
   Out-Of ($r.Rc -eq 0 -and $c) "play exit $($r.Rc) $(Brief $r.Out 80); pods: $(Brief $pod.Out 60); container: $(State 'sw-kube-web')"
 }
 Sweep 'kube-play-hostport' {
   $g = Get-Http 'http://127.0.0.1:18091/' 20 'kube'
-  Out-Of $g.Ok "hostPort 18091 -> $($g.Code) [$(Brief $g.Body 60)]"
+  Out-Of $g.Ok "hostPort 18091 -> $($g.Code) [$(Brief $g.Body 60)]; container $(State 'sw-kube-web'), log [$(Brief $kubeLog 60)]"
 }
 Sweep 'kube-down' {
   $r = P 60 @('kube', 'down', (Join-Path $WorkloadDir 'kube.yaml'))
@@ -132,7 +133,7 @@ if ((Pull $regImg) -and (Pull $htpImg)) {
 
 # ---------------------------------------------------------------- networking: none, dns, ports
 Sweep 'network-none' {
-  $r = P 60 @('run', '--rm', '--network', 'none', $img, 'sh', '-c', 'echo ifaces: $(ls /sys/class/net); wget -T 3 -qO- http://1.1.1.1/ >/dev/null 2>&1; echo wget=$?')
+  $r = P 60 @('run', '--rm', '--network', 'none', $img, 'sh', '-c', 'echo ifaces: $(sed -n 3,9p /proc/net/dev | cut -d: -f1); wget -T 3 -qO- http://1.1.1.1/ >/dev/null 2>&1; echo wget=$?')
   $t = $r.Out -replace '\s+', ' '
   Out-Of ($r.Rc -eq 0 -and $t -match 'ifaces: lo wget=[1-9]') "exit $($r.Rc): $(Brief $t 100)"
 }
@@ -154,14 +155,23 @@ Sweep 'port-udp' {
 $web = Start-Sh 'sw-web' $img (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.2:18080:80')
 $webRc = $LASTEXITCODE
 Sweep 'port-hostip' {
+  $dbg = "state $(State 'sw-web'); ports: $((& $podman port sw-web 2>&1 | Out-String).Trim() -replace '\s+', ' ')"
   if ($webRc -ne 0) { return Out-Of $false "run -p 127.0.0.2:18080:80 exit ${webRc}: $(Brief $web 140)" }
   $g = Get-Http 'http://127.0.0.2:18080/' 20 'sweep'
-  Out-Of $g.Ok "127.0.0.2:18080 -> $($g.Code) [$(Brief $g.Body 60)]"
+  Out-Of $g.Ok "127.0.0.2:18080 -> $($g.Code) [$(Brief $g.Body 60)]; $dbg"
 }
 Sweep 'port-hostip-scope' {
   if ($webRc -ne 0) { return Out-Of $false 'no container' }
   $g = Get-Http 'http://127.0.0.1:18080/' 4 'sweep'
   Out-Of (-not $g.Ok) "127.0.0.1:18080 answers: $($g.Ok) (false expected: the port was bound to 127.0.0.2 only) -> $($g.Code)"
+}
+& $podman rm -f -t 0 sw-web *> $null
+# control: the same server with a plain -p on 127.0.0.1, so a host-IP or pod failure can be told from a server failure
+Sweep 'port-plain-control' {
+  $r = Start-Sh 'sw-web' $img (Join-Path $WorkloadDir 'web.sh') @('-p', '127.0.0.1:18081:80')
+  if ($LASTEXITCODE -ne 0) { return Out-Of $false "run exit ${LASTEXITCODE}: $(Brief $r 140)" }
+  $g = Get-Http 'http://127.0.0.1:18081/' 20 'sweep'
+  Out-Of $g.Ok "127.0.0.1:18081 -> $($g.Code) [$(Brief $g.Body 60)]; state $(State 'sw-web')"
 }
 & $podman rm -f -t 0 sw-web *> $null
 
@@ -172,8 +182,9 @@ Sweep 'pod-published-port' {
   if ($LASTEXITCODE -ne 0) { return Out-Of $false "run --pod exit ${LASTEXITCODE}: $(Brief $r 140)" }
   $g = Get-Http 'http://127.0.0.1:18082/' 20 'sweep'
   $lo = P 30 @('run', '--rm', '--pod', 'sw-pod', $img, 'wget', '-qO-', 'http://127.0.0.1:80/')
-  $ps = P 30 @('pod', 'ps', '--format', '{{.Name}}={{.Status}}/{{.NumberOfContainers}}')
-  Out-Of $g.Ok "host 127.0.0.1:18082 -> $($g.Code) [$(Brief $g.Body 40)]; second container reaches the first on localhost: [$(Brief $lo.Out 40)] rc $($lo.Rc); pod ps: $(Brief $ps.Out 60)"
+  $ps = P 30 @('ps', '-a', '--filter', 'pod=sw-pod', '--format', '{{.Names}}={{.Status}}')
+  $wl = (& $podman logs --tail 5 sw-podweb 2>&1 | Out-String)
+  Out-Of $g.Ok "host 127.0.0.1:18082 -> $($g.Code) [$(Brief $g.Body 40)]; second container reaches the first on localhost: [$(Brief $lo.Out 40)] rc $($lo.Rc); containers: $(Brief $ps.Out 100); web log: [$(Brief $wl 60)]"
 }
 & $podman pod rm -f sw-pod *> $null
 
@@ -253,8 +264,8 @@ Sweep 'cp-file' {
 Sweep 'cp-dir' {
   if ($x.Rc -ne 0) { return Out-Of $false 'no container' }
   $d = Join-Path $tmp 'cpdir'; $d2 = Join-Path $tmp 'cpdir-back'
-  New-Item -ItemType Directory -Force "$d\sub" | Out-Null
-  [IO.File]::WriteAllText("$d\a.txt", 'a'); [IO.File]::WriteAllText("$d\sub\b.txt", 'b')
+  New-Item -ItemType Directory -Force (Join-Path $d 'sub') | Out-Null
+  [IO.File]::WriteAllText((Join-Path $d 'a.txt'), 'a'); [IO.File]::WriteAllText((Join-Path $d 'sub' | Join-Path -ChildPath 'b.txt'), 'b')
   New-Item -ItemType Directory -Force $d2 | Out-Null
   $a = P 60 @('cp', $d, 'sw-x:/tmp/')
   $ls = P 30 @('exec', 'sw-x', 'sh', '-c', 'find /tmp/cpdir -type f | sort')
@@ -348,4 +359,5 @@ if ($Mode -eq 'stock') {
 }
 
 Clean
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue   # auth.json is 0600 and owned by the CI user
 Remove-Images $img, $regImg, $htpImg
