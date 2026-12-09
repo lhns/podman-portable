@@ -68,10 +68,12 @@ if ($p1 -and $p2) {
     $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(FILE|STEP|MAP|REPLACE)|rror|panic' } | Select-Object -First 12) -join ' / '
     Result 'goupx-mapped-replace-run' (& $replaceOk $x.Out) "exit $($x.Rc) in $($x.Secs) s: [$m]"
     Test-StoreAfter 'mapped-replace-run'
-    $env:BUILDKIT_PROGRESS = 'plain'  # stock docker: BuildKit shows the RUN output only so (podman ignores it)
     $x = Invoke-Timed 300 @('build', '--no-cache', '-t', 'localhost/wl-goupx-replace:1', '-f', "$WorkloadDir/Containerfile.replace", $WorkloadDir)
     $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(FILE|STEP|MAP|REPLACE)|rror|panic' } | Select-Object -First 12) -join ' / '
-    Result 'goupx-mapped-replace-build' ($x.Rc -eq 0 -and (& $replaceOk $x.Out)) "exit $($x.Rc) in $($x.Secs) s: [$m]"
+    # Stock docker (BuildKit) prints no RUN output here (even with BUILDKIT_PROGRESS=plain, workloads 48397593295), so its
+    # column is info only: the check reads the steps from that output.
+    if ($Mode -eq 'stock') { Skip 'goupx-mapped-replace-build' "stock: BuildKit hides the RUN output the check reads; exit $($x.Rc) in $($x.Secs) s" }
+    else { Result 'goupx-mapped-replace-build' ($x.Rc -eq 0 -and (& $replaceOk $x.Out)) "exit $($x.Rc) in $($x.Secs) s: [$m]" }
     Test-StoreAfter 'mapped-replace-build'
     # Round 2's failure with apt itself: hard links first, then the apt upgrade.
     foreach ($u in '0', '1') {
