@@ -68,6 +68,7 @@ if ($p1 -and $p2) {
     $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(FILE|STEP|MAP|REPLACE)|rror|panic' } | Select-Object -First 12) -join ' / '
     Result 'goupx-mapped-replace-run' (& $replaceOk $x.Out) "exit $($x.Rc) in $($x.Secs) s: [$m]"
     Test-StoreAfter 'mapped-replace-run'
+    $env:BUILDKIT_PROGRESS = 'plain'  # stock docker: BuildKit shows the RUN output only so (podman ignores it)
     $x = Invoke-Timed 300 @('build', '--no-cache', '-t', 'localhost/wl-goupx-replace:1', '-f', "$WorkloadDir/Containerfile.replace", $WorkloadDir)
     $m = ($x.Out -split '\r?\n' | Where-Object { $_ -match '^(FILE|STEP|MAP|REPLACE)|rror|panic' } | Select-Object -First 12) -join ' / '
     Result 'goupx-mapped-replace-build' ($x.Rc -eq 0 -and (& $replaceOk $x.Out)) "exit $($x.Rc) in $($x.Secs) s: [$m]"
