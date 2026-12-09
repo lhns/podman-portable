@@ -85,6 +85,10 @@ func cmdInstall(home string, o *options) (int, error) {
 	if err != nil {
 		fmt.Printf("podman-portable: could not update the user PATH (%v); add %s to it yourself\n", err, bin)
 	}
+	// On a fresh Linux user home does not exist yet; only start creates it.
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return 1, err
+	}
 	sj, _ := json.Marshal(installRecord{Bin: bin, Files: files, PathAdded: added})
 	if err := os.WriteFile(filepath.Join(home, "installed.json"), sj, 0o644); err != nil {
 		return 1, err

@@ -4,17 +4,18 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
-      modes: {description: 'comma list: native, rewrite, rewrite-fxsave', default: 'native,rewrite,rewrite-fxsave'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); hard (the harder apps: docs/workloads-hard-apps.md) or any of them by name; walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
+      modes: {description: 'comma list: native, rewrite, rewrite-fxsave; Linux jobs of the hard apps: linux (the Linux engine of linux_exe_run), stock (the runner''s Docker)', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
       soak_minutes: {description: 'length of the soak workload', default: '90'}
       soak_limits: {description: 'soak: run its containers with --memory 256m --cpus 0.5 and record their cgroup charge', default: 'false'}
       share_handles: {description: 'comma list of --share-handles: short, parked (ADR 0014, gvisor-windows ADR 0036)', default: 'short'}
-      linux_exe_run: {description: 'sqlite-linux, hcidle-linux: the Linux engine exe from this ci run (run ID)', default: ''}
+      linux_exe_run: {description: 'sqlite-linux, hcidle-linux, mode linux: the Linux engine exe from this ci run (run ID)', default: ''}
       exe_release: {description: 'take the Windows exe of this release tag (e.g. v0.5.0) instead of building it', default: ''}
       sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
       walfirst_before_run: {description: 'walfirst: the run whose Windows exe is the before arm', default: '48140920014'}
+      runsc_extra: {description: 'RUNSC_EXTRA_FLAGS of the engine in each job, for a diagnosis rerun (e.g. --debug --debug-log=C:\wl\out\dbg\ --strace)', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
@@ -26,10 +27,16 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
+      linux: ${{ steps.p.outputs.linux }}
       exe_run: ${{ steps.p.outputs.exe_run }}
       soak_minutes: ${{ steps.p.outputs.soak_minutes }}
     steps:
       - uses: actions/checkout@v4
+      # A syntax error in a workload script fails here in seconds instead of in every job.
+      - name: Parse the workload scripts
+        run: |
+          pwsh -NoProfile -Command '$bad = 0; Get-ChildItem ci -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); foreach ($x in $e) { "$($_.FullName):$($x.Extent.StartLineNumber): $($x.Message)"; $bad = 1 } }; exit $bad'
+          for f in ci/workloads/*/*.sh; do bash -n "$f" || exit 1; done
       - id: p
         env:
           WORKLOADS: ${{ inputs.workloads }}
@@ -38,18 +45,27 @@ jobs:
           SOAK: ${{ inputs.soak_minutes }}
           SOAK_LIMITS: ${{ inputs.soak_limits }}
           HANDLES: ${{ inputs.share_handles }}
+          LINUX_EXE_RUN: ${{ inputs.linux_exe_run }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes']
+          # The harder apps (docs/workloads-hard-apps.md): not in all while their checks are info only.
+          hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
-          bad = [x for x in w if x not in allw + ['sqlitediag', 'layerkill', 'hcidle', 'walflush', 'walrace', 'walfirst']]
+          w = [y for x in w for y in (hard if x == 'hard' else [x])]
+          bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'walflush', 'walrace', 'walfirst']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           # walflush and walrace are jobs of their own (below), not matrix entries.
           w = [x for x in w if x not in ('walflush', 'walrace', 'walfirst')]
           if not w: raise SystemExit('walflush and walrace run beside at least one matrix workload (or with all)')
-          modes = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
+          allm = [x.strip() for x in (sel['modes'] or 'native,rewrite,rewrite-fxsave').split(',') if x.strip()]
+          if [x for x in allm if x not in ('native', 'rewrite', 'rewrite-fxsave', 'linux', 'stock')]: raise SystemExit(f'unknown modes {allm}')
+          modes = [x for x in allm if x not in ('linux', 'stock')]
+          # Linux jobs (run.ps1 under pwsh) for the hard apps only; linux needs the Linux exe of a ci run.
+          if 'linux' in allm and not os.environ.get('LINUX_EXE_RUN'): raise SystemExit('mode linux needs linux_exe_run')
+          print('linux=' + json.dumps([{'workload': x, 'mode': y} for x in w if x in hard for y in allm if y in ('linux', 'stock')]))
           hs = [x.strip() for x in (os.environ.get('HANDLES') or 'short').split(',') if x.strip()]
           if [x for x in hs if x not in ('parked', 'short')]: raise SystemExit(f'unknown share_handles {hs}')
           # A release exe before --share-handles (v0.5.0 and older) gets no flag.
@@ -71,7 +87,7 @@ jobs:
   workload:
     name: ${{ matrix.workload }} (${{ matrix.mode }}, ${{ matrix.handles }})
     needs: [plan, launcher]
-    if: always() && needs.plan.result == 'success' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
     timeout-minutes: 180
     strategy:
@@ -112,9 +128,10 @@ jobs:
       - name: Workload as a standard user
         shell: pwsh
         continue-on-error: true
+        env: {RUNSC_EXTRA: '${{ inputs.runsc_extra }}'}
         run: |
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}','-RunscExtra',$env:RUNSC_EXTRA `
             -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
       - name: Verdict
         shell: pwsh
@@ -251,6 +268,47 @@ jobs:
           key: ${{ needs.launcher.outputs.image_key }}
           fail-on-cache-miss: true
       - run: bash ci/wal-race.sh rootfs.tar engine/IMAGE 30
+  # The hard apps on Linux, the same run.ps1 under pwsh: mode linux runs podman-portable's Linux engine (exe of linux_exe_run)
+  # as a fresh user, mode stock the runner's own Docker. stock failing means the script is wrong; linux failing too means gVisor.
+  workload-linux:
+    name: ${{ matrix.workload }} (${{ matrix.mode }})
+    needs: plan
+    if: needs.plan.outputs.linux != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.linux) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: matrix.mode == 'linux'
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl, merge-multiple: true, run-id: '${{ inputs.linux_exe_run }}', github-token: '${{ github.token }}'}
+      - name: Workload
+        continue-on-error: true
+        run: |
+          sudo install -d -m777 /opt/wl /opt/wl/out
+          sudo cp -r ci/workloads /opt/wl/workloads; sudo chmod -R a+rX /opt/wl/workloads
+          if [ '${{ matrix.mode }}' = stock ]; then
+            mkdir -p /opt/wl/share
+            timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload '${{ matrix.workload }}' -Mode stock -Exe none -Out /opt/wl/out -Share /opt/wl/share
+          else
+            sudo install -d -m755 /opt/wl/bin; sudo install -m755 dl/podman-portable-* /opt/wl/bin/podman-portable
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+            sudo useradd -m -s /bin/bash ci; sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+            sudo -u ci -H env -i HOME=/home/ci USER=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/bin:/bin bash -c '
+              mkdir -p ~/share
+              timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload "${{ matrix.workload }}" -Mode linux -Exe /opt/wl/bin/podman-portable -Out /opt/wl/out -Share ~/share -RunscExtra "${{ inputs.runsc_extra }}"'
+          fi
+      - name: Verdict
+        run: python3 ci/workloads/verdict.py /opt/wl/out/results.txt '${{ matrix.workload }}' '${{ matrix.mode }}'
+      - name: Engine logs
+        if: always() && matrix.mode == 'linux'
+        run: sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs /opt/wl/out/engine 2>/dev/null; sudo chmod -R a+rX /opt/wl/out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "wl-${{ matrix.workload }}-${{ matrix.mode }}", path: /opt/wl/out, retention-days: 14}
   # The Linux control of sqlitediag (node engine-sqlite-rollback-lock): the sqlite cases with stock rootless Podman on the
   # runner, and with podman-portable's Linux engine when linux_exe_run names a ci run; plus an strace of SQLite's commit.
   sqlite-linux:
@@ -327,7 +385,7 @@ jobs:
         with: {name: hcidle-linux, path: out, retention-days: 14}
   # The workload x mode table of this run, from every job's results.txt.
   table:
-    needs: workload
+    needs: [workload, workload-linux]
     if: always()
     runs-on: ubuntu-latest
     steps:

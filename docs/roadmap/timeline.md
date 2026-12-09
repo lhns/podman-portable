@@ -22,6 +22,7 @@ gantt
     Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-09
     Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-09
     Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-09
+    Linux install before first start :launcher_linux_install_fresh_home, 2026-12-08, 2026-12-09
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
@@ -66,6 +67,14 @@ gantt
     Re-check image store after outside chan… :engine_store_recheck, 2026-12-08, 2026-12-08
     cpu-cap-4-0.5 overshoots to 0.55 :engine_cpu_cap_4_overshoot, 2026-12-08, 2026-12-09
     Podman state DB in WAL mode :engine_podman_sqlite_wal, 2026-12-08, 2026-12-09
+    Double-mapped JIT code crashes :engine_win_jit_double_map, 2026-12-08, 2026-12-09
+    .NET crashes in rewrite modes :engine_win_dotnet_rewrite_segv, 2026-12-08, 2026-12-09
+    ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-09
+    Replacing an in-use library panics :engine_dpkg_inuse_lib, 2026-12-08, 2026-12-09
+    ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-09
+    Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-09
+    Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-09
+    Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
@@ -95,5 +104,6 @@ gantt
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
     Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-09
     Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-09
+    Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 <!-- END GENERATED: timeline -->

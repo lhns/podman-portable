@@ -10,6 +10,8 @@ Two diagnoses run only by name and are not in `all`:
 
 Input `exe_release` takes the exe of a release tag instead of a build.
 
+The harder apps (`workloads=hard`, with Linux jobs `linux` and `stock`) are in [workloads-hard-apps.md](workloads-hard-apps.md).
+
 The rows come from different exes (column run): mariadb, chromium, soak, oom and cpu ran before the log-driver fix (exe of ci run 46775254481), the others with both fixes.
 
 | workload | native | rewrite | rewrite-fxsave | run |
@@ -25,6 +27,11 @@ The rows come from different exes (column run): mariadb, chromium, soak, oom and
 | oom (`--memory`, unlimited allocation; with gvisor-windows ADR 0038 also memory.current, stats, pids, cpu, cpuset, blkio, file cache) | main: engine survives, limit not enforced; branch `adr-memory-limit`: pass (memory, cpu caps, cpuset, pids, file cache; cpu-shares measured only) | same | same | main 46782600538, branch 46963857435 |
 | cpu (AVX2/AVX-512 binaries, numpy/OpenBLAS) | pass | pass | pass | 46782600538 |
 | probes (default-driver logs, loopback TCP) | pass | pass | pass | 46794922755 |
+| hard apps, details in [workloads-hard-apps.md](workloads-hard-apps.md): openresty, php + WordPress, bun, deno, OpenSearch, MongoDB 8, ClickHouse (server start 2 to 5 min), Kafka, etcd, Prometheus + Grafana, Ruby/Sinatra, Firefox | pass | pass | pass | 47952441481 |
+| hard apps: .NET (ASP.NET sample) | SIGSEGV at start; passes with W^X off | SIGSEGV, also with W^X off | same | 47952441481 |
+| hard apps: RabbitMQ | crash at start; passes with `+JMsingle true` | same | same | 47952441481 |
+| hard apps: strace, gdb | ptrace fails | same | same | 47952441481 |
+| hard apps: Go + UPX build | apt upgrading an in-use library panics the Sentry | same | same | 47952441481 |
 
 The two-writer rows that time out on Windows' own flush cost (`sqlite-delete-two-writers`, `sqlite-wal-two-writers`, `sqlite-delete-autocommit-share`, `sqlite-wal-autocommit-share`, `sqlite-delete-control-volume`, `sqlite-delete-one-container-volume`) are recorded but not gated (SKIP with the result they would have); a lost committed row or a damaged file still fails them. The gate for the flush cost is `sqlitediag` (an engine commit at most 1.5x a Windows commit).
 

@@ -19,6 +19,7 @@ flowchart TB
     launcher_engine_memory_cap["○ Cap the engine<br/>memory"]
     launcher_host_loopback_option["⛔ Opt-in host<br/>localhost access"]
     launcher_multiple_shares["⛔ Several shared<br/>folders"]
+    launcher_linux_install_fresh_home>"✔ Linux install before<br/>first start"]
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ launcher_embedded_clients
     launcher_single_exe ~~~ launcher_pipe_name_per_user
@@ -30,7 +31,7 @@ flowchart TB
     launcher_first_run_unpack ~~~ launcher_engine_memory_cap
     launcher_easy_upgrades ~~~ launcher_host_loopback_option
     launcher_autostart_keeps_share ~~~ launcher_multiple_shares
-    launcher_engine_memory_cap ~~~ launcher_multiple_shares
+    launcher_engine_memory_cap ~~~ launcher_linux_install_fresh_home
     launcher_single_exe --> launcher_linux
     launcher_single_exe --> launcher_embedded_clients
     launcher_first_run_unpack --> launcher_easy_upgrades
@@ -49,7 +50,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,launcher_embedded_clients,launcher_first_run_unpack,launcher_easy_upgrades unrated
-    class launcher_pipe_name_per_user,launcher_autostart_keeps_share succ
+    class launcher_pipe_name_per_user,launcher_autostart_keeps_share,launcher_linux_install_fresh_home succ
     class launcher_engine_memory_cap next
     class launcher_host_loopback_option,launcher_multiple_shares blocked
 ```
@@ -70,6 +71,7 @@ flowchart TB
 | `launcher-engine-memory-cap` | Cap the engine memory | feature | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `launcher-host-loopback-option` | Opt-in host localhost access | feature | owner | blocked | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `launcher-multiple-shares` | Several shared folders | feature | windows-ci | blocked | unrated | 2026-12-08 |  | ci-cli-surface-sweep |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `launcher-linux-install-fresh-home` | Linux install before first start | defect | linux-ci | done | unrated | 2026-12-08 | 2026-12-09 |  |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; cmd/podman-portable/install.go |
 
 ### Details per node
 
@@ -85,6 +87,7 @@ flowchart TB
 | `launcher-engine-memory-cap` | Cap the engine memory |  |  | An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop. | Audit row 13: a container without --memory took 11 GB in 16 s (workloads run 46782600538); ADR 0038 names an engine-wide cap as a follow-up. Approach: a launcher option that writes memory.max of /libpod_parent. Podman on Linux has no cap either, so this is a gap against Docker Desktop. The real OOM end of an unlimited container is not yet reached in CI. |  |  |  |  |
 | `launcher-host-loopback-option` | Opt-in host localhost access |  |  | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Blocked on the owner decision gw:net-host-loopback-decision (in gvisor-windows; cross-repo, so no edge here) which waits for gw:platform-appcontainer-stubs-default. Approach: opt-in `start --host-loopback` with a port allowlist, never open by default. Audit row 10. |  |  |  |  |
 | `launcher-multiple-shares` | Several shared folders |  |  | More than one folder can be shared with containers, or the share can change without ending every container. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 4, design first. Today one --share is the only bind root and changing it means stop/start (audit row 11; acceptance bind-outside-share, run 47810667627). Waits for the sweep because it may re-rank this item. |  |  |  |  |
+| `launcher-linux-install-fresh-home` | Linux install before first start |  |  | On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates. | open ~/.local/share/podman-portable/installed.json: no such file or directory (round 1, every linux job). cmdInstall (cmd/podman-portable/install.go) never creates home; ci/linux-test.sh starts first, so CI missed it. Fix: MkdirAll(home) before the write. ci/workloads/run.ps1 creates the folder meanwhile. 2026-12-09: Fixed: cmdInstall creates home (MkdirAll) before writing installed.json; the run.ps1 workaround is removed so the Linux workload legs of the merged head prove it. |  |  |  |  |
 
 ### Folded items per node
 

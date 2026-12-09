@@ -1,0 +1,20 @@
+# A Go binary packed with UPX (self-decompressing: patched code at start), run during the build and again in the final image.
+FROM docker.io/library/golang:1.23.12-bookworm@sha256:167053a2bb901972bf2c1611f8f52c44d5fe7e762e5cab213708d82c421614db AS build
+# UPX from its release (bookworm has no upx package), checksum pinned. No apt: installing xz-utils upgrades the in-use
+# liblzma5, which fails in the engine (round 2: dpkg's backup hard link gets ENODEV on Linux, the Sentry panics on Windows).
+# The image's python3 (mercurial's) unpacks the .tar.xz instead.
+RUN curl -fsSLo /tmp/upx.tar.xz https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-amd64_linux.tar.xz \
+ && echo '75cab4e57ab72fb4585ee45ff36388d280c7afd72aa03e8d4b9c3cbddb474193  /tmp/upx.tar.xz' | sha256sum -c \
+ && python3 -c "import tarfile; tarfile.open('/tmp/upx.tar.xz').extractall('/tmp')" \
+ && install -m755 /tmp/upx-4.2.4-amd64_linux/upx /usr/local/bin/upx
+WORKDIR /src
+COPY hello.go .
+# One step each, so a failure names its program (round 3: a syscall the lazy patching missed killed this step on Windows).
+RUN CGO_ENABLED=0 go build -ldflags='-s -w' -o hello hello.go && echo "GO-BUILD-OK $(./hello)"
+RUN upx --best --lzma hello && echo UPX-PACK-OK
+RUN upx -t hello && echo UPX-TEST-OK
+RUN echo "UPX-RUN-IN-BUILD $(./hello)"
+
+FROM docker.io/library/debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+COPY --from=build /src/hello /usr/local/bin/hello
+CMD ["/usr/local/bin/hello"]

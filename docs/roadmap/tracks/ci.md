@@ -32,6 +32,7 @@ flowchart TB
     ci_soak_with_limits[/"✔ Long run with limits<br/>set"/]
     ci_cli_surface_sweep[/"○ Sweep untested<br/>Podman features"/]
     ci_proxy_repro[/"○ Reproduce pulls<br/>behind a proxy"/]
+    ci_wl_hard_apps[/"✔ Harder apps as<br/>workloads"/]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
@@ -55,6 +56,9 @@ flowchart TB
     ci_isolation_probes ~~~ ci_soak_with_limits
     ci_owner_sleep_resume ~~~ ci_cli_surface_sweep
     ci_owner_agent_workspace_menus ~~~ ci_proxy_repro
+    ci_soak_with_limits ~~~ ci_wl_hard_apps
+    ci_cli_surface_sweep ~~~ ci_wl_hard_apps
+    ci_proxy_repro ~~~ ci_wl_hard_apps
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     ci_workloads --> ci_wl_node
@@ -66,6 +70,7 @@ flowchart TB
     ci_workloads --> ci_wl_oom
     ci_workloads --> ci_wl_cpu
     ci_workloads --> ci_wl_compose
+    ci_workloads --> ci_wl_hard_apps
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -80,7 +85,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes unrated
+    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes,ci_wl_hard_apps unrated
     class ci_own_tech_tree decided
     class ci_workload_agent_workspace mixed
     class ci_owner_sleep_resume,ci_owner_agent_workspace_menus,ci_cli_surface_sweep,ci_proxy_repro next
@@ -116,6 +121,7 @@ flowchart TB
 | `ci-soak-with-limits` | Long run with limits set | experiment | windows-ci | done | successful | 2026-12-03 | 2026-12-04 |  |  |  |  | docs/workloads.md; https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47218274797; https://github.com/lhns/podman-portable/actions/runs/47296322305 |
 | `ci-cli-surface-sweep` | Sweep untested Podman features | experiment | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `ci-proxy-repro` | Reproduce pulls behind a proxy | experiment | windows-ci | next | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `ci-wl-hard-apps` | Harder apps as workloads | experiment | windows-ci | done | unrated | 2026-12-08 | 2026-12-08 | ci-workloads |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
 
 ### Details per node
 
@@ -144,6 +150,7 @@ flowchart TB
 | `ci-soak-with-limits` | Long run with limits set | With --memory 256m --cpus 0.5 each soak container's memory.current stayed flat over 20 and 90 minutes and nothing stayed charged after removal; the run found that the engine ran out of session keyrings after about 200 container starts and execs. |  | The soak workload runs with memory and CPU limits set (90 minutes native, 20 minutes in the rewrite modes) to catch a slow charge leak. | Input soak_limits of workloads.yml. Charge: web 14 to 18 MB, worker 0.1 MB, flat; /libpod_parent 44 to 47 MB after rm (the reading container's own). runsc.exe working set 0.38 to 0.49 GB native, private 0.8 to 0.9 GB at the end of 20 min rewrite. Defect found: engine-keyring-quota. |  |  |  |  |
 | `ci-cli-surface-sweep` | Sweep untested Podman features |  |  | One CI run that tries every Podman feature we have never run (restart policies, secrets, kube play, private registries, no network, custom DNS, devices, checkpoint, stop signals, startup healthchecks) against stock Podman and records what differs. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1. Features with no CI hit today (audit row 25, "unverified"): --restart within an engine life, podman secret, kube play, push/login/auth through the remote API, --network none, --internal egress, --dns, --add-host, --sysctl, -P and port ranges, --log-driver none/journald, --log-opt, detach keys, checkpoint/restore (CRIU absent in gVisor, likely fails), --device (/dev/fuse, /dev/net/tun), podman stats/top/cp columns, volume create --opt, --storage-opt size, --ipv6, --stop-signal/--stop-timeout/--sig-proxy, startup healthchecks (--health-startup-*) and --health-on-failure. Also covers -p x/udp (does run fail or carry on?) and -p with a host IP. Done when each feature has a probe row on both engines and the baseline. The sweep may re-rank the other nodes of this list; re-read them when it lands. |  |  |  |  |
 | `ci-proxy-repro` | Reproduce pulls behind a proxy |  |  | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1 (fail-first probe for engine-proxy-ca-registry-config). Read from code, unprobed: the engine environment is fixed (spec_windows.go process env, engine/build-image.sh), pulls dial with net.Dial, and /etc/containers lives on the read-only erofs root under a memory overlay. Done when a red job shows the pull failing behind the proxy. |  |  |  |  |
+| `ci-wl-hard-apps` | Harder apps as workloads |  |  | Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate. | Workloads hard (dispatch workloads=hard; not in all). Round 1 47944546673, round 2 47952441481, old-pin control 47952446925 (same failures on f9723f2bc4), round 3 47964809096 (goupx without apt, its repro checks, the OpenSearch pull on the Linux engine). Checks are info (run.ps1 Result) until listed in $Gated; promoted after passing in all Windows modes in rounds 1 and 2. |  |  |  |  |
 
 ### Folded items per node
 
