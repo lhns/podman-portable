@@ -21,3 +21,8 @@ Each `podman run` makes 33 disk flushes, all from libpod's SQLite state database
 - Crash test: the engine killed after 371 successful create/run commands left `db.sql-wal` of 4.2 MB and `db.sql-shm`; after the next start all 371 containers were listed (372 with the one in flight) and a new `podman run` worked.
 - SQLite's WAL on the engine's host folder (gvisor-windows results 3zf, runs 48049079635 and 48068050075): concurrent writer processes and a reader, a writer killed in a running 50M-row transaction (rolled back, integrity ok) and a writer running while runsc.exe was killed hard (integrity ok, no committed row missing), with a rollback-journal control.
 - Gates on the branch: ci 48074278316 and isolation-probes 48074296252 green; in workloads 48074286824 `walflush` and the rest passed except two rows unrelated to the database: cpu `vector-state`/`binary-v512` in rewrite-fxsave (upper vector registers, runner CPU) and oom `cpu-cap-4-0.5` (0.551 cores against 0.5 +-10%).
+
+## First-start race: decision rule (set 2026-12-09, before the results)
+- Evidence: job `walfirst` (one first engine start per fresh runner), 40 starts per arm: before = the per-connection `journal_mode` build (run 48140920014's exe), after = this branch. Runs 48183265011 (before 1 locked of 10, after 0 of 10) and three more dispatches.
+- Merge if the after arm has 0 locked starts of 40 and the before arm at least 2.
+- If the before arm stays at 1 or fewer, the race is too rare to measure this way: merge on the code argument (the only path seen failing, a connection switching the journal mode, is gone) and record here that the evidence is weak.
