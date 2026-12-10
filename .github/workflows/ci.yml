@@ -427,13 +427,13 @@ jobs:
       - name: Stub sandbox variant (sandbox input)
         shell: pwsh
         run: ci/sandbox-variant.ps1 -Set
-      - name: Proxy, registry, certificates, firewall
-        shell: pwsh
-        run: ci/proxy-setup.ps1 -Tool C:\px\bin\proxytest.exe
-      - name: Checks as a standard user
+      # One step: the runner ends a step's processes when it finishes, and the proxy and registry must outlive the setup
+      # (red run 48460409987: both answered in a setup step, then refused every connection).
+      - name: Proxy, registry, certificates, firewall; checks as a standard user
         shell: pwsh
         continue-on-error: true
         run: |
+          ci/proxy-setup.ps1 -Tool C:\px\bin\proxytest.exe
           $ip = (Get-Content C:\px\ip.txt -Raw).Trim()
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments '-NoProfile','-File',"$PWD\ci\proxy-test.ps1",'-Exe','C:\px\bin\podman-portable.exe','-Ip',$ip,'-Mode','${{ matrix.mode }}' `

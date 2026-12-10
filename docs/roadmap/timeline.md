@@ -54,7 +54,7 @@ gantt
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
     Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-10
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
-    Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-10
+    Proxy, CA and registry settings :active, engine_proxy_ca_registry_config, 2026-12-08, 2026-12-10
     Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-10
     Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-10
     Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-10

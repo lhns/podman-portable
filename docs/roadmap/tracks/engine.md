@@ -40,7 +40,7 @@ flowchart TB
     engine_linux_cpu_cap_undershoot>"⚠ Linux CPU caps<br/>undershoot"]
     engine_healthcheck_missed>"✔ Healthcheck<br/>scheduler missed a<br/>container"]
     engine_appcontainer_default_evidence[/"✔ AppContainer stubs<br/>through podman-<br/>portable's gates"/]
-    engine_proxy_ca_registry_config["⛔ Proxy, CA and<br/>registry settings"]
+    engine_proxy_ca_registry_config["▶ Proxy, CA and<br/>registry settings"]
     engine_restart_policy_on_start["⛔ Restart policies on<br/>engine start"]
     engine_events_dropped>"⚠ Events dropped by<br/>podman events"]
     engine_rootless_report>"⚠ Linux engine reports<br/>wrong mode"]
@@ -131,7 +131,8 @@ flowchart TB
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence,engine_podman_sqlite_wal unrated
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot,engine_events_dropped,engine_rootless_report,engine_userns_auto,engine_cpu_cap_4_overshoot,engine_win_jit_double_map,engine_win_dotnet_rewrite_segv,engine_win_ptrace,engine_win_clickhouse_slow_start,engine_startup_healthcheck finding
-    class engine_proxy_ca_registry_config,engine_restart_policy_on_start blocked
+    class engine_proxy_ca_registry_config inprog
+    class engine_restart_policy_on_start blocked
     class engine_textcache_256_memory_check,engine_win_device_fuse next
 ```
 <!-- END GENERATED: track-engine -->
@@ -171,7 +172,7 @@ flowchart TB
 | `engine-keyring-quota` | Execs failed after about 200 | defect | windows-ci | done | unrated | 2026-12-04 | 2026-12-04 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218265336; https://github.com/lhns/podman-portable/actions/runs/47296322305; https://github.com/lhns/podman-portable/actions/runs/47296316897 |
 | `engine-linux-cpu-cap-undershoot` | Linux CPU caps undershoot | defect | linux-ci | next | unrated | 2026-12-04 |  | engine-limits-linux-measured |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218246948 |
 | `engine-healthcheck-missed` | Healthcheck scheduler missed a container | defect | linux-ci | done | unrated | 2026-12-05 | 2026-12-05 | engine-healthcheck-scheduler |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47475508103; https://github.com/lhns/podman-portable/actions/runs/47515385863; https://github.com/lhns/podman-portable/actions/runs/47519757862; https://github.com/lhns/podman-portable/actions/runs/47519760658; docs/adr/0017-healthcheck-reconcile.md; https://github.com/lhns/podman-portable/actions/runs/47527022822; https://github.com/lhns/podman-portable/actions/runs/47527025935; https://github.com/lhns/podman-portable/actions/runs/47528912089; https://github.com/lhns/podman-portable/actions/runs/47531047653; https://github.com/lhns/podman-portable/actions/runs/47542858456; https://github.com/lhns/podman-portable/actions/runs/47542862642 |
-| `engine-proxy-ca-registry-config` | Proxy, CA and registry settings | feature | windows-ci | blocked | unrated | 2026-12-08 |  | ci-proxy-repro |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
+| `engine-proxy-ca-registry-config` | Proxy, CA and registry settings | feature | windows-ci | in-progress | unrated | 2026-12-08 |  | ci-proxy-repro |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-restart-policy-on-start` | Restart policies on engine start | feature | windows-ci | blocked | unrated | 2026-12-08 |  | ci-cli-surface-sweep |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `engine-events-dropped` | Events dropped by podman events | defect | linux-ci | next | unrated | 2026-12-08 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47515385863; https://github.com/lhns/podman-portable/actions/runs/47519757862 |
 | `engine-rootless-report` | Linux engine reports wrong mode | defect | linux-ci | next | unrated | 2026-12-08 |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47218280681 |

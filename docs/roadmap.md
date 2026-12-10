@@ -160,7 +160,7 @@ flowchart TB
 | Several shared folders | ⛔ blocked | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
-| Proxy, CA and registry settings | ⛔ blocked | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
+| Proxy, CA and registry settings | ▶ in progress | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
 | Restart policies on engine start | ⛔ blocked | Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux. |
 | Events dropped by podman events | ⚠ open | podman events sometimes misses container start events, so tools that follow events could miss state changes. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
@@ -220,6 +220,7 @@ flowchart TB
 **windows-ci**
 
 - `ci-proxy-repro`: Reproduce pulls behind a proxy
+- `engine-proxy-ca-registry-config`: Proxy, CA and registry settings
 
 **none**
 
@@ -354,7 +355,7 @@ Generated on 2026-12-10.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 53 nodes (36 done, 15 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 53 nodes (36 done, 1 in progress, 15 next, 1 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->
