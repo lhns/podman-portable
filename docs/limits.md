@@ -15,7 +15,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 
 ## 2. Podman parity gaps
 
-- No proxy, custom CA or registry configuration (no `HTTP(S)_PROXY`, no Windows certificate store, edits under `/etc/containers` are lost at the next start); pulls behind a corporate proxy or TLS inspection most likely fail, with no workaround. `pp:engine-proxy-ca-registry-config`.
+- The engine reads the proxy variables only from the environment (`HTTP(S)_PROXY`, `NO_PROXY`): no Windows system, WinHTTP or PAC proxy; a proxy on the host's loopback (px, cntlm on `127.0.0.1`) is unreachable and must listen on a LAN address; CIDR entries in `NO_PROXY` are ignored by many tools; edits made inside the running engine to `/etc/containers` are still lost at the next start (use the config folder, [ADR 0022](adr/0022-engine-config-folder-and-proxy.md)). `pp:engine-proxy-ca-registry-config`.
 - Published ports (`-p`) are TCP, IPv4 and `127.0.0.1` only. A host IP in `-p` is ignored, `/udp` is refused by the forwarder, and there is no `[::1]` listener (measured, feature sweep: `-p x/udp` makes `podman run` fail with exit 126 "only tcp is forwarded", and `-p 127.0.0.2:8080:80` listens on `127.0.0.1:8080` instead, nothing on 127.0.0.2; stock Podman does both right). Workaround: none for UDP. `gw:net-udp-publish`, `gw:net-publish-host-ip`.
 - Containers cannot reach services on the host's localhost; `host.containers.internal` does not map to it. Workaround: listen on the host's LAN address. `pp:launcher-host-loopback-option`.
 - One `--share` only; a bind outside it fails, and changing it ends every container. Workaround: share a broad folder. `pp:launcher-multiple-shares`.

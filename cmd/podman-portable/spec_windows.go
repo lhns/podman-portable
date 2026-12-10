@@ -18,7 +18,8 @@ func guestPath(win string) string {
 // Windows programs can always replace or exclusively open its files. "" (no record) is short.
 // reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
 // gets ENOSPC that much before the host folder's volume is full, so the engine can still record exit codes and answer.
-func engineSpec(id, root, storage, share, shareHandles, driver string, reserve int64) m {
+// env are extra process variables (proxyEnv); configDir and hostCADir are mounted read-only for engine/engine-config.sh (ADR 0022).
+func engineSpec(id, root, storage, share, shareHandles, driver string, reserve int64, env []string, configDir, hostCADir string) m {
 	reserveOpt := []string{}
 	if reserve > 0 {
 		reserveOpt = []string{fmt.Sprintf("reserve=%d", reserve)}
@@ -54,6 +55,11 @@ func engineSpec(id, root, storage, share, shareHandles, driver string, reserve i
 		}
 		mounts = append(mounts, bind(guestPath(share), share, append(opts, reserveOpt...)...))
 	}
+	// The config folder and the exported host roots, read-only (ADR 0022); case-sensitive as the other binds.
+	ro := func(dest, src string) m {
+		return m{"destination": dest, "type": "bind", "source": src, "options": []string{"rbind", "ro", "case-sensitive"}}
+	}
+	mounts = append(mounts, ro(engineConfigDir, configDir), ro(engineHostCADir, hostCADir))
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox,
 	// so it is removed from the engine's writable root (the image keeps it).
 	prefix := ""
@@ -69,11 +75,11 @@ func engineSpec(id, root, storage, share, shareHandles, driver string, reserve i
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
-			"env": []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
+			"args":     []string{"sh", "-c", prefix + "podman-portable-config; mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
+			"env": append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
 				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf",
 				// The image bakes storage.conf; the driver comes from here (STORAGE_DRIVER overrides the file).
-				"STORAGE_DRIVER=" + driver},
+				"STORAGE_DRIVER=" + driver}, env...),
 			"cwd":          "/",
 			"capabilities": m{"bounding": caps, "effective": caps, "permitted": caps, "inheritable": caps},
 		},

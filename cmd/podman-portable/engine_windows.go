@@ -14,6 +14,7 @@ func printConnect(i *instance, s *engineState) {
 	fmt.Printf("  podman:  podman system connection add --default %s %s\n", i.id, socketURL(s.Sock))
 	fmt.Printf("  docker:  DOCKER_HOST=npipe:////./pipe/%s   (PowerShell: $env:DOCKER_HOST = 'npipe:////./pipe/%s')\n", s.Pipe, s.Pipe)
 	fmt.Printf("  data:    %s\n", i.data)
+	fmt.Printf("  config:  %s\n", i.path("config"))
 }
 
 // userLockFor takes the per-user lock: a per-user mutex serializes starts from any copy of the exe; a second start waits, then
@@ -65,9 +66,13 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	os.WriteFile(in.path("share-handles"), []byte(o.shareHandles), 0o644) // likewise
 	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644)   // likewise
 	warnIfInTemp(in.data)
+	env, configDir, hostCADir, err := engineConfig(in)
+	if err != nil {
+		return 1, err
+	}
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve)), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir), "", " "); err != nil {
 			return 1, err
 		}
 	}

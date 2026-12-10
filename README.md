@@ -125,6 +125,32 @@ Things to know:
 - Code a program writes into memory that is writable and executable at once runs unpatched; raw system calls in such code are not supported (gvisor-windows ADR 0030). Java, Node, .NET and Python are not affected here (on Windows .NET has its own start crash, see [docs/limits.md](docs/limits.md)).
 - The sandbox is gVisor, not a VM: it is a stronger boundary than plain rootless containers, but containers still share your user's rights on host folders you share.
 
+## Behind a proxy, custom registries and CAs
+
+The engine reads its settings at every start (`podman-portable stop`, then `start`, applies a change).
+
+**Proxy.** `start` reads `HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY` and `NO_PROXY` (upper or lower case; upper wins) from its own environment and gives them to the engine, in both cases. `NO_PROXY` gets the engine-internal names appended (`localhost`, `127.0.0.1`, `::1`, `10.0.2.2`, `host.containers.internal`, `gateway.containers.internal`); with no proxy variable nothing is added. Set the variables in your user environment, not only in one shell, so an auto-start (the first `podman` or `docker` call) gets them too. Pulls, pushes and `podman build` use the proxy, and containers created by the podman client get the variables through Podman's `http_proxy` default (`--http-proxy=false` turns it off). Docker clients pass the proxies of their own `~/.docker/config.json`, as with Docker. The proxy's credentials end up in `bundle/config.json` of the data folder and in the containers' environment (`inspect`), as on Linux Podman.
+
+The engine cannot reach this computer's loopback: a proxy on `127.0.0.1` or `localhost` (px, cntlm) must also listen on a LAN address (or `0.0.0.0`), and the variable must name that address. `start` prints a warning when a variable points at loopback and changes nothing. The Windows system proxy settings and PAC files are not read.
+
+**Config folder.** `<data folder>/config/` (`%LOCALAPPDATA%\podman-portable\instances\default\config` on Windows, `~/.local/share/podman-portable/instances/default/config` on Linux; `status` prints it) is created at every start with the empty subfolders `containers` and `ca`, and is mounted read-only into the engine:
+
+- `containers/` is copied over the engine's `/etc/containers`: a file at the same relative path replaces the image's, new files are added, nothing is deleted. For example a mirror in `containers/registries.conf.d/60-mirror.conf`:
+
+      [[registry]]
+      prefix = "docker.io"
+      location = "docker.io"
+      [[registry.mirror]]
+      location = "mirror.corp.example/dockerhub"
+
+- `containers/certs.d/<host>_<port>/ca.crt` is the CA of a registry (`certs.d/registry.corp.example_5443/ca.crt`). Windows folders cannot hold a `:`, so `_` stands for it; the engine renames the folder to `<host>:<port>`. `<host>:<port>` itself also works on Linux.
+- `containers/policy.json` replaces the image's signature policy; `containers/containers.conf.d/*.conf` are containers.conf drop-ins. Name a drop-in so that it sorts after `99-podman-portable.conf` (for example `99-zz-mine.conf`) to override the engine's own settings. A file that replaces `storage.conf` or `99-podman-portable.conf` can break the engine, as editing `/etc/containers` on Linux can.
+- `ca/*.crt` and `ca/*.pem` are added to the engine's trusted roots, for a TLS-inspecting proxy or an internal registry.
+
+**Host CAs.** At every start the launcher exports the CAs your computer trusts (Windows: the current user's Trusted Root store, which includes the machine's; Linux: the system bundle) to `bundle/ca/host.pem` and the engine adds them to its roots, so a proxy CA that IT installed works without a copy. The engine's own roots stay; the sets are merged. If the export fails, `start` warns and goes on.
+
+Edits made inside the running engine to `/etc/containers` are lost at the next start; use the config folder ([ADR 0022](docs/adr/0022-engine-config-folder-and-proxy.md)).
+
 ## Conditions
 
 The engine is stock Podman 6.2.0 from `quay.io/podman/stable`, pinned by digest (`engine/IMAGE`); the root keeps only the files Podman needs from that image, about 215 MB instead of 656 MB, and Podman's own files are the image's ([ADR 0008](docs/adr/0008-minimal-engine-root.md)). It differs from a `podman system service` run as root on Linux in these settings, each a property of the missing Linux host and not a change to Podman:

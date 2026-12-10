@@ -24,6 +24,7 @@ func printConnect(i *instance, s *engineState) {
 	fmt.Printf("  podman:  podman system connection add --default %s unix://%s\n", i.id, s.Sock)
 	fmt.Printf("  docker:  DOCKER_HOST=unix://%s\n", s.Sock)
 	fmt.Printf("  data:    %s\n", i.data)
+	fmt.Printf("  config:  %s\n", i.path("config"))
 }
 
 // socketPath is where the client socket goes: a folder only this user can enter, in $XDG_RUNTIME_DIR when there is one.
@@ -165,9 +166,13 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	}
 	os.WriteFile(in.path("share"), []byte(share), 0o644)                // for the next auto-start (autoStartOptions)
 	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644) // likewise
+	env, configDir, hostCADir, err := engineConfig(in)
+	if err != nil {
+		return 1, err
+	}
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver, reserveBytes(o.diskReserve)), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir), "", " "); err != nil {
 			return 1, err
 		}
 	}

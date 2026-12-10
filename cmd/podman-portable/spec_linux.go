@@ -10,7 +10,8 @@ import (
 // folder mounted at the same path. root, storage and share are absolute paths; share may be empty.
 // reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
 // gets ENOSPC that much before the host volume is full, so the engine can still record exit codes and answer.
-func engineSpec(id, root, storage, share, driver string, reserve int64) m {
+// env are extra process variables (proxyEnv); configDir and hostCADir are mounted read-only for engine/engine-config.sh (ADR 0022).
+func engineSpec(id, root, storage, share, driver string, reserve int64, env []string, configDir, hostCADir string) m {
 	bind := func(dest, src string, extra ...string) m {
 		opts := append([]string{"rbind", "rw"}, extra...)
 		if reserve > 0 {
@@ -39,6 +40,11 @@ func engineSpec(id, root, storage, share, driver string, reserve int64) m {
 		// host frees its space and a full share recovers (gvisor-windows ADR 0045).
 		mounts = append(mounts, bind(share, share, "park-handles=off"))
 	}
+	// The config folder and the exported host roots, read-only (ADR 0022).
+	ro := func(dest, src string) m {
+		return m{"destination": dest, "type": "bind", "source": src, "options": []string{"rbind", "ro"}}
+	}
+	mounts = append(mounts, ro(engineConfigDir, configDir), ro(engineHostCADir, hostCADir))
 	// The overlay driver falls back to fuse-overlayfs when the image has it; its FUSE daemon cannot run in the sandbox.
 	prefix := ""
 	if driver == "overlay" {
@@ -52,9 +58,9 @@ func engineSpec(id, root, storage, share, driver string, reserve int64) m {
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
-			"env": []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
-				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf", "STORAGE_DRIVER=" + driver},
+			"args":     []string{"sh", "-c", prefix + "podman-portable-config; mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
+			"env": append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
+				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf", "STORAGE_DRIVER=" + driver}, env...),
 			"cwd":          "/",
 			"capabilities": m{"bounding": caps, "effective": caps, "permitted": caps, "inheritable": caps},
 		},

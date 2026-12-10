@@ -7,7 +7,7 @@ import (
 )
 
 func TestEngineSpec(t *testing.T) {
-	raw, err := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20))
+	raw, err := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20, nil, "/d/config", "/d/bundle/ca"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,13 +33,13 @@ func TestEngineSpec(t *testing.T) {
 
 // --disk-reserve: reserve=<bytes> on the store and the share binds, absent with 0; the share (only) keeps no parked handles.
 func TestEngineSpecReserve(t *testing.T) {
-	on, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20))
+	on, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 256<<20, nil, "/d/config", "/d/bundle/ca"))
 	s := string(on)
 	if !strings.Contains(s, `"options":["rbind","rw","reserve=268435456"],"source":"/d/storage"`) ||
 		!strings.Contains(s, `"options":["rbind","rw","park-handles=off","reserve=268435456"],"source":"/work"`) {
 		t.Errorf("reserve or park-handles missing on the binds: %s", s)
 	}
-	off, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 0))
+	off, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "/work", "overlay", 0, nil, "/d/config", "/d/bundle/ca"))
 	s = string(off)
 	if strings.Contains(s, "reserve") || strings.Count(s, "park-handles=off") != 1 {
 		t.Errorf("reserve 0: %s", s)
@@ -59,5 +59,25 @@ func TestNameserver(t *testing.T) {
 	}
 	if got := pickNameserver(nil, nil); got != "" {
 		t.Error(got)
+	}
+}
+
+// The proxy variables reach the engine's process, the config folder and the host roots are read-only mounts, and the
+// config script runs before the service starts (ADR 0022).
+func TestEngineSpecConfigAndProxy(t *testing.T) {
+	env := proxyEnv(func(k string) string { return map[string]string{"HTTPS_PROXY": "http://p:3128"}[k] })
+	raw, _ := json.Marshal(engineSpec("podman-x", "/p/rootfs", "/d/storage", "", "overlay", 256<<20, env, "/d/config", "/d/bundle/ca"))
+	s := string(raw)
+	for _, want := range []string{
+		`"HTTPS_PROXY=http://p:3128"`, `"https_proxy=http://p:3128"`,
+		`"destination":"/run/podman-portable/config","options":["rbind","ro"],"source":"/d/config"`,
+		`"destination":"/run/podman-portable/host-ca","options":["rbind","ro"],"source":"/d/bundle/ca"`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("spec lacks %s: %s", want, s)
+		}
+	}
+	if i, j := strings.Index(s, "podman-portable-config;"), strings.Index(s, "system service"); i < 0 || j < i {
+		t.Errorf("podman-portable-config must run before the service: %s", s)
 	}
 }
