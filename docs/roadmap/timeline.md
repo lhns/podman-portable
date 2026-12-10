@@ -103,7 +103,7 @@ gantt
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-10
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
     Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-10
-    Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-10
+    Reproduce pulls behind a proxy :active, ci_proxy_repro, 2026-12-08, 2026-12-10
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 

@@ -184,7 +184,7 @@ flowchart TB
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
-| Reproduce pulls behind a proxy | ○ next | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. |
+| Reproduce pulls behind a proxy | ▶ in progress | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -192,7 +192,6 @@ flowchart TB
 <!-- BEGIN GENERATED: ready-now -->
 **windows-ci**
 
-- `ci-proxy-repro`: Reproduce pulls behind a proxy
 - `launcher-engine-memory-cap`: Cap the engine memory
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 - `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
@@ -220,6 +219,10 @@ flowchart TB
 ## Running
 
 <!-- BEGIN GENERATED: running -->
+**windows-ci**
+
+- `ci-proxy-repro`: Reproduce pulls behind a proxy
+
 **none**
 
 - `release-docs-refresh`: Refresh the isolation and workload docs
@@ -354,5 +357,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 53 nodes (35 done, 16 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
-- [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 3 next)
+- [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 1 in progress, 2 next)
 <!-- END GENERATED: tracks -->

@@ -242,6 +242,7 @@ jobs:
     outputs:
       matrix: ${{ steps.p.outputs.matrix }}
       linux: ${{ steps.p.outputs.linux }}
+      proxy: ${{ steps.p.outputs.proxy }}
     steps:
       - id: p
         env: {MODES: "${{ inputs.modes || 'native,rewrite,rewrite-fxsave' }}", RUNS: "${{ inputs.runs || '1' }}", ZIP: "${{ inputs.zip }}"}
@@ -251,6 +252,7 @@ jobs:
           m = [{'mode': x.strip(), 'run': r, 'variant': 'exe'} for x in os.environ['MODES'].split(',') for r in range(1, int(os.environ['RUNS']) + 1)]
           if os.environ['ZIP'] == 'true': m.append({'mode': 'native', 'run': 1, 'variant': 'zip'})
           print('matrix=' + json.dumps(m))
+          print('proxy=' + json.dumps([{'mode': x.strip()} for x in os.environ['MODES'].split(',')]))
           print('linux=' + json.dumps([{'run': r, 'os': o} for o in ('ubuntu-22.04', 'ubuntu-24.04', 'ubuntu-latest') for r in range(1, int(os.environ['RUNS']) + 1)]))
           PY
   acceptance:
@@ -396,6 +398,116 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: "logs-linux-${{ matrix.os }}-${{ matrix.run }}", path: /opt/ci/out, retention-days: 7}
+  # The engine behind an HTTP proxy that intercepts TLS, with its direct web access blocked, next to a local TLS registry with
+  # its own CA (ci/proxytest, ci/proxy-test.ps1): pulls, push, mirror and the proxy settings of containers and builds. The
+  # feature rows fail on a build without the engine's proxy environment and config folder.
+  proxy:
+    name: proxy (${{ matrix.mode }})
+    needs: [launcher, plan]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.proxy) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: ci/proxytest/go.mod, cache-dependency-path: ci/proxytest/go.sum}
+      - name: Build the test tool
+        shell: pwsh
+        working-directory: ci/proxytest
+        run: |
+          New-Item -ItemType Directory -Force C:\px\bin | Out-Null
+          go build -o C:\px\bin\proxytest.exe .
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-windows-amd64.exe", path: 'C:\px\bin'}
+      - run: Rename-Item (Get-ChildItem C:\px\bin -Filter 'podman-portable-*.exe').FullName podman-portable.exe
+        shell: pwsh
+      - name: Stub sandbox variant (sandbox input)
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Set
+      - name: Proxy, registry, certificates, firewall
+        shell: pwsh
+        run: ci/proxy-setup.ps1 -Tool C:\px\bin\proxytest.exe
+      - name: Checks as a standard user
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ip = (Get-Content C:\px\ip.txt -Raw).Trim()
+          & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\proxy-test.ps1",'-Exe','C:\px\bin\podman-portable.exe','-Ip',$ip,'-Mode','${{ matrix.mode }}' `
+            -GrantPath C:\px\bin,C:\px\certs,$PWD -WritablePath C:\px\home,C:\px\work -TimeoutSeconds 2400
+      - name: Every row must pass
+        shell: pwsh
+        run: |
+          if (Test-Path C:\px\work\results\proxy.txt) { Get-Content C:\px\work\results\proxy.txt }
+          python ci/proxy-table.py C:\px\work\results\proxy.txt "proxy (${{ matrix.mode }})"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Stub sandbox variant ran
+        if: always() && env.SANDBOX_VARIANT != ''
+        shell: pwsh
+        run: ci/sandbox-variant.ps1 -Check -Roots C:\px\home
+      - name: Engine logs
+        if: failure()
+        shell: pwsh
+        run: ci/collect-engine-logs.ps1 -Out C:\px\work\engine -LocalAppData C:\px\home
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs-proxy-${{ matrix.mode }}
+          retention-days: 7
+          path: |
+            C:\px\work\results
+            C:\px\work\engine
+            C:\px\work\proxy.log
+            C:\px\work\proxy.err
+            C:\px\work\registry.err
+  # The same on Linux: the fresh user ci, whose direct TCP 80 and 443 iptables rejects (ci/proxy-test.sh). The interception CA
+  # goes in the engine's config/ca folder, not in the host's bundle.
+  proxy-linux:
+    needs: [launcher]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: ci/proxytest/go.mod, cache-dependency-path: ci/proxytest/go.sum}
+      - run: go build -o "$RUNNER_TEMP/proxytest" .
+        working-directory: ci/proxytest
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-linux-amd64", path: dl}
+      - name: A fresh user, the proxy, the registry and the block
+        run: |
+          set -euxo pipefail
+          # Host prerequisite of rootless runsc on Ubuntu 24.04: AppArmor must allow unprivileged user namespaces.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor userns restriction on this image"
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          TOOL="$RUNNER_TEMP/proxytest" bash ci/proxy-setup.sh
+          sudo install -m755 dl/podman-portable-* /opt/px/bin/podman-portable
+          sudo install -m755 ci/proxy-test.sh /opt/px/proxy-test.sh
+          sudo chmod -R a+rX /opt/px
+      - name: Checks as the user
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" \
+            PATH=/usr/local/bin:/usr/bin:/bin EXE=/opt/px/bin/podman-portable PX=/opt/px OUT=/opt/px/out \
+            bash /opt/px/proxy-test.sh 2>&1 | tee /opt/px/out/proxy-test.log
+      - name: Every row must pass
+        run: |
+          cat /opt/px/out/proxy.txt || true
+          python3 ci/proxy-table.py /opt/px/out/proxy.txt "proxy (linux)"
+      - name: Engine logs
+        if: failure()
+        run: |
+          sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs /opt/px/out/engine-logs || true
+          sudo cp /opt/px/work/proxy.log /opt/px/work/*.err /opt/px/out/ || true
+          sudo chmod -R a+rX /opt/px/out || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: logs-proxy-linux, path: /opt/px/out, retention-days: 7}
   # The resource limits (ci/workloads/oom/limits-linux.sh) on the Linux engine, as the same kind of fresh user: gated checks
   # as on Windows plus report-only numbers (cpu caps, file cache) to set bounds from.
   limits-linux:

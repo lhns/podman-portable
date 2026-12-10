@@ -6,12 +6,15 @@
   test script was killed at its timeout before its own cleanup.
 .PARAMETER Out    folder for the copies
 .PARAMETER Users  wildcard of the users' profile folders below C:\Users (ci-std; ci-? for the two isolation users)
+.PARAMETER LocalAppData  a LOCALAPPDATA the test set for its user (the proxy job: C:\px\home); copied to -Out\localappdata
 #>
-param([Parameter(Mandatory)][string]$Out, [string]$Users = 'ci-std')
+param([Parameter(Mandatory)][string]$Out, [string]$Users = 'ci-std', [string]$LocalAppData = '')
 New-Item -ItemType Directory -Force $Out | Out-Null
-foreach ($p in Get-ChildItem "$env:SystemDrive\Users" -Directory -Filter $Users -Force -ErrorAction SilentlyContinue) {
-  $inst = Join-Path $p.FullName 'AppData\Local\podman-portable\instances\default'
-  if (-not (Test-Path $inst)) { "collect-engine-logs: no engine folder in $($p.FullName)"; continue }
+$homes = @(Get-ChildItem "$env:SystemDrive\Users" -Directory -Filter $Users -Force -ErrorAction SilentlyContinue | ForEach-Object { @{ Name = $_.Name; Local = Join-Path $_.FullName 'AppData\Local' } })
+if ($LocalAppData) { $homes += @{ Name = 'localappdata'; Local = $LocalAppData } }
+foreach ($p in $homes) {
+  $inst = Join-Path $p.Local 'podman-portable\instances\default'
+  if (-not (Test-Path $inst)) { "collect-engine-logs: no engine folder in $($p.Local)"; continue }
   $dst = New-Item -ItemType Directory -Force (Join-Path $Out $p.Name)
   foreach ($n in 'logs', 'bundle', 'engine.json') {
     if (Test-Path "$inst\$n") { Copy-Item "$inst\$n" $dst -Recurse -Force -ErrorAction Continue }

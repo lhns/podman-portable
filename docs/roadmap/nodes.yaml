@@ -1317,7 +1317,7 @@
   title: Reproduce pulls behind a proxy
   track: ci
   kind: experiment
-  state: next
+  state: in-progress
   outcome: unrated
   evidence:
   - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
@@ -1331,7 +1331,7 @@
   folded: []
   overview: false
   plain: A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today.
-  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1 (fail-first probe for engine-proxy-ca-registry-config). Read from code, unprobed: the engine environment is fixed (spec_windows.go process env, engine/build-image.sh), pulls dial with net.Dial, and /etc/containers lives on the read-only erofs root under a memory overlay. Done when a red job shows the pull failing behind the proxy.'
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1 (fail-first probe for engine-proxy-ca-registry-config). Read from code, unprobed: the engine environment is fixed (spec_windows.go process env, engine/build-image.sh), pulls dial with net.Dial, and /etc/containers lives on the read-only erofs root under a memory overlay. Done when a red job shows the pull failing behind the proxy. 2026-12-10: Harness on branch proxy-config: ci.yml jobs proxy (Windows, 3 modes) and proxy-linux; ci/proxytest (goproxy intercepting proxy, go-containerregistry registry), the engine''s runsc blocked on TCP 80/443, a registry with its own CA reached via the user''s NO_PROXY, a mirror via registries.conf.d. Red run on the unchanged code next.'
 - id: engine-proxy-ca-registry-config
   title: Proxy, CA and registry settings
   track: engine
