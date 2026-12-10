@@ -1297,21 +1297,22 @@
   title: Sweep untested Podman features
   track: ci
   kind: experiment
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  - 'workloads 48425349335, 48429064815, 48432496498 (sweep: native, rewrite, rewrite-fxsave, linux, stock); docs/feature-sweep.md'
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-10
   folded: []
   overview: false
-  plain: One CI run that tries every Podman feature we have never run (restart policies, secrets, kube play, private registries, no network, custom DNS, devices, checkpoint, stop signals, startup healthchecks) against stock Podman and records what differs.
-  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1. Features with no CI hit today (audit row 25, "unverified"): --restart within an engine life, podman secret, kube play, push/login/auth through the remote API, --network none, --internal egress, --dns, --add-host, --sysctl, -P and port ranges, --log-driver none/journald, --log-opt, detach keys, checkpoint/restore (CRIU absent in gVisor, likely fails), --device (/dev/fuse, /dev/net/tun), podman stats/top/cp columns, volume create --opt, --storage-opt size, --ipv6, --stop-signal/--stop-timeout/--sig-proxy, startup healthchecks (--health-startup-*) and --health-on-failure. Also covers -p x/udp (does run fail or carry on?) and -p with a host IP. Done when each feature has a probe row on both engines and the baseline. The sweep may re-rank the other nodes of this list; re-read them when it lands. 2026-12-09: The forwarder probe on 10.0.2.2:80 landed on its own as the isolation-probes fwd group (branch forwarder-auth; red on the unfixed engine in 48324212038).'
+  plain: A CI sweep ran every Podman feature we had never run against both engines and stock Podman; only UDP and host-IP ports, startup healthcheck status, /dev/fuse on Windows and restart after an engine restart differ.
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1. Features with no CI hit today (audit row 25, "unverified"): --restart within an engine life, podman secret, kube play, push/login/auth through the remote API, --network none, --internal egress, --dns, --add-host, --sysctl, -P and port ranges, --log-driver none/journald, --log-opt, detach keys, checkpoint/restore (CRIU absent in gVisor, likely fails), --device (/dev/fuse, /dev/net/tun), podman stats/top/cp columns, volume create --opt, --storage-opt size, --ipv6, --stop-signal/--stop-timeout/--sig-proxy, startup healthchecks (--health-startup-*) and --health-on-failure. Also covers -p x/udp (does run fail or carry on?) and -p with a host IP. Done when each feature has a probe row on both engines and the baseline. The sweep may re-rank the other nodes of this list; re-read them when it lands. 2026-12-09: The forwarder probe on 10.0.2.2:80 landed on its own as the isolation-probes fwd group (branch forwarder-auth; red on the unfixed engine in 48324212038). 2026-12-10: Landed on feature-sweep: workload sweep with 40 info checks, result table in docs/feature-sweep.md. Differences: -p x/udp refused and a host IP in -p ignored (both engines; known gw nodes), startup healthcheck status, /dev/fuse on Windows, restart policy after engine restart (known). Pod published ports, kube hostPort, secrets, registry auth and the rest match stock. Checkpoint is unsupported everywhere measured. The sweep does not re-rank the list: security quick wins stay first.'
 - id: ci-proxy-repro
   title: Reproduce pulls behind a proxy
   track: ci
@@ -1917,3 +1918,41 @@
   - docs/adr/0020-stale-temp-dirs-never-fail-the-store.md
   plain: A failed dpkg run left a temp dir the engine could not remove, and every later Podman call failed; fixed (rename between hard links, ADR 0020).
   notes: 'Round 3 (47964809096), all three modes: after the apt-upgrade repro (dpkg exit 100), each request fails with "overlay: recover stale temp dirs: error removing stale temp dir: unlinkat /var/lib/containers/storage/overlay/tempdirs/temp-dir-.../diff/usr/lib/x86_64-linux-gnu: directory not empty"; podman info exits 125 (engine-alive-at-end FAIL). Podman retries this recovery at each store open, so a restart likely does not clear it (not tested). Likely cause: an entry under the dir (dpkg backup link or .dpkg-new) that the host store does not list but still holds. Round 4: the same on both pins (48017948827 new, 48017954696 old f9723f2bc4), all three modes: after the apt-upgrade repro the store recovery error repeats on every call and engine-alive-at-end fails, so it is not new with the bump. 2026-12-09: Cause: dpkg''s rollback renames each .dpkg-tmp backup link over the name it was linked from; rename between two links of one file is a no-op, but the Sentry moved its dentry, so the backup names vanished from the cached listings while the host kept them (wedge-apt-upgrade.txt: only *.dpkg-tmp files left, deletable from the host), the layer removal failed with directory not empty, and c/storage RecoverStaleDirs then failed every store open. Fixed: gvisor-windows 51aaf64531 (rename between hard links is a no-op in the gofer and the overlay) and the Podman patch of ADR 0020 (a stale temp dir that cannot be removed is moved aside or left, with a warning). store-stale-tempdir-recovery (a planted temp dir with a held-open and a delete-pending file) was red in 48359705954 (the engine did not start) and passes in all three modes in 48381501770. 2026-12-09: Merged: the rename fix removes the cause (dpkg''s rollback left names the guest could not see) and ADR 0020 makes any undeletable stale temp dir harmless; store-stale-tempdir-recovery passes in all three Windows modes (48381501770), red before (48359705954).'
+
+- id: engine-startup-healthcheck
+  title: Startup healthchecks mark the container unhealthy
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes.
+  notes: 'Measured by the sweep (workloads 48432496498, check health-startup-check): Windows engine in all legs and Linux engine show unhealthy 10 s after start while the startup command fails, then healthy after it passes. Stock Podman 5.7.0 on the runner could not be compared: its scheduled healthchecks did not run in the CI user session (only podman healthcheck run did), so the stock column is unmeasured; the documented behaviour is starting until the startup check succeeds. Cause not looked at: engine/healthcheck-loop.sh schedules on .Config.Healthcheck.Interval only and likely runs the regular check during startup. Audit row 21. health-start-period (--health-start-period) behaves right on both engines.'
+
+- id: engine-win-device-fuse
+  title: No fuse device on Windows
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through.'
+  notes: 'Measured by the sweep (workloads 48432496498, check device-fuse): fails in native, rewrite and rewrite-fxsave; Linux engine and stock give a char device 10,229. --device /dev/null:/dev/x works on all. Decide whether gVisor''s Sentry offers a fuse device on Windows at all before building; related to engine-gpu-decision (host devices).'
