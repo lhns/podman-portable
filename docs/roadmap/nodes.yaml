@@ -826,7 +826,7 @@
   - docs/isolation.md
   - https://github.com/lhns/podman-portable/actions/runs/46855962787
   - https://github.com/lhns/podman-portable/actions/runs/46877982700
-  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0038-container-resource-limits-in-the-sentry.md
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/adr/0038-container-resource-limits-in-the-sentry.md
   - https://github.com/lhns/podman-portable/actions/runs/46963857435
   - https://github.com/lhns/podman-portable/actions/runs/47016100213
   plain: Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
