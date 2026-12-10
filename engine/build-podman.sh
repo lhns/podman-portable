@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the pinned engine image (build-image.sh mounts engine/ at /engine and an output folder at /out): builds the
-# image's Podman again with engine/podman-sqlite-wal.patch (ADR 0018) and engine/podman-stale-tempdirs.patch (ADR 0020), the way
-# the Fedora package built it, into /out/podman.
+# image's Podman again with engine/podman-sqlite-wal.patch (ADR 0018), engine/podman-stale-tempdirs.patch (ADR 0020) and
+# engine/podman-device-nodes.patch (ADR 0021), the way the Fedora package built it, into /out/podman.
 set -euo pipefail
 tag=v$(podman --version | awk '{print $3}')
 dnf install -y -q --setopt=install_weak_deps=False gcc git-core make pkgconf-pkg-config python3 curl tar gzip golang \
@@ -26,7 +26,7 @@ git clone -q --depth 1 --branch "$tag" https://github.com/containers/podman /src
 cd /src
 commit=$(git rev-parse HEAD)
 echo "$tag is commit $commit"
-for p in /engine/podman-sqlite-wal.patch /engine/podman-stale-tempdirs.patch; do
+for p in /engine/podman-sqlite-wal.patch /engine/podman-stale-tempdirs.patch /engine/podman-device-nodes.patch; do
   git apply --check "$p"
   git apply "$p"
 done

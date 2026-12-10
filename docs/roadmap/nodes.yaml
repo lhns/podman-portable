@@ -1847,7 +1847,7 @@
   title: Linux engine layer unpack EPERM
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   verdict_quote: ''
   headline: ''
@@ -1856,15 +1856,19 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-10
   folded: []
   overview: false
   evidence:
   - docs/workloads-hard-apps.md
   - https://github.com/lhns/podman-portable/actions/runs/47952441481
   - https://github.com/lhns/podman-portable/actions/runs/47964809096
-  plain: Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it.
-  notes: 'writing blob: adding layer sha256:88cafb2c95...: unpacking failed (exit status 1; operation not permitted), round 2 (the Linux engine did not run in round 1; exe of ci 47810667627, gvisor-windows f9723f2bc4). Round 3 checks whether it repeats. Round 3 (47964809096): the same layer fails again, so it is deterministic.'
+  - https://github.com/lhns/podman-portable/actions/runs/48425915337
+  - https://github.com/lhns/podman-portable/actions/runs/48426057549
+  - https://github.com/lhns/podman-portable/actions/runs/48429610863
+  - docs/adr/0021-device-nodes-skipped-where-the-store-refuses-them.md
+  plain: Pulling the OpenSearch 2.19.8 image on the Linux engine failed while unpacking its base layer, which holds device nodes the store cannot keep; a Podman patch skips them as rootless Podman does, and the pull now works.
+  notes: 'writing blob: adding layer sha256:88cafb2c95...: unpacking failed (exit status 1; operation not permitted), round 2 (the Linux engine did not run in round 1; exe of ci 47810667627, gvisor-windows f9723f2bc4). Round 3 checks whether it repeats. Round 3 (47964809096): the same layer fails again, so it is deterministic. 2026-12-10: Cause: the base layer has char devices dev/console, null, random, urandom, zero; gVisor directfs mknod on the gofer store creates only regular files and whiteouts (EPERM otherwise), and c/storage returns that error because Podman in the sandbox sees no user namespace. Fix on branch linux-pull-eperm: engine/podman-device-nodes.patch skips a device on EPERM (ADR 0021, Proposed). Red: ci 48425915337 (linux-test imports a tar with /dev/null, unpack EPERM); green: ci 48426057549, workloads search linux + native 48429610863. 2026-12-10: Owner accepted ADR 0021; linux-pull-eperm merged into pin-post070. Red ci 48425915337, green ci 48426057549, workloads search linux + native 48429610863.'
 - id: engine-win-lazy-text-missed-syscall
   title: Lazy patching misses UPX syscall
   track: engine

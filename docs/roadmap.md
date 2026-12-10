@@ -174,7 +174,6 @@ flowchart TB
 | .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
 | ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
-| Linux engine layer unpack EPERM | ⚠ open | Pulling the OpenSearch 2.19.8 image on the Linux engine fails while unpacking one layer with operation not permitted; Windows and stock Docker pull it. |
 | Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
 | No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
@@ -209,7 +208,6 @@ flowchart TB
 - `engine-events-dropped`: Events dropped by podman events
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
-- `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM
 
 **owner**
 
@@ -250,7 +248,7 @@ Generated on 2026-12-10.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 54 done</summary>
+<details><summary><b>Dec 2026</b>: 55 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -307,6 +305,7 @@ Generated on 2026-12-10.
 - `engine-win-store-stale-tempdir`: Failed dpkg run wedges the store (✔ fixed). A failed dpkg run left a temp dir the engine could not remove, and every later Podman call failed; fixed (rename between hard links, ADR 0020).
 - `launcher-linux-install-fresh-home`: Linux install before first start (✔ fixed). On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates.
 - `ci-cli-surface-sweep`: Sweep untested Podman features (✔ done · unrated). A CI sweep ran every Podman feature we had never run against both engines and stock Podman; only UDP and host-IP ports, startup healthcheck status, /dev/fuse on Windows and restart after an engine restart differ.
+- `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM (✔ fixed). Pulling the OpenSearch 2.19.8 image on the Linux engine failed while unpacking its base layer, which holds device nodes the store cannot keep; a Podman patch skips them as rootless Podman does, and the pull now works.
 
 </details>
 
@@ -352,7 +351,7 @@ Generated on 2026-12-10.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 53 nodes (35 done, 16 next, 2 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 53 nodes (36 done, 15 next, 2 blocked)
 - [release - release](roadmap/tracks/release.md): 4 nodes (3 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 3 next)
 <!-- END GENERATED: tracks -->
