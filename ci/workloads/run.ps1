@@ -119,7 +119,9 @@ $WorkloadDir = Join-Path $PSScriptRoot $Workload
 $ShareGuest = if ($IsLinux) { $Share } else { '/mnt/' + $Share.Substring(0, 1).ToLower() + ($Share.Substring(2) -replace '\\', '/') }
 
 $Pipe = ''
-if ($Mode -eq 'stock') { $podman = 'docker'; $docker = 'docker'; & $docker version --format 'stock docker {{.Server.Version}}' }
+# The sweep compares against stock Podman, the others against the runner's Docker.
+if ($Mode -eq 'stock' -and $Workload -eq 'sweep') { $podman = 'podman'; $docker = 'podman'; & $podman version }
+elseif ($Mode -eq 'stock') { $podman = 'docker'; $docker = 'docker'; & $docker version --format 'stock docker {{.Server.Version}}' }
 else {
   & $Exe install
   if ($LASTEXITCODE -ne 0) { Check 'launcher-install' $false "exit $LASTEXITCODE"; exit 1 }

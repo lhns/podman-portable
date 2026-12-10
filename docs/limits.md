@@ -16,7 +16,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 ## 2. Podman parity gaps
 
 - No proxy, custom CA or registry configuration (no `HTTP(S)_PROXY`, no Windows certificate store, edits under `/etc/containers` are lost at the next start); pulls behind a corporate proxy or TLS inspection most likely fail, with no workaround. `pp:engine-proxy-ca-registry-config`.
-- Published ports (`-p`) are TCP, IPv4 and `127.0.0.1` only. A host IP in `-p` is ignored, `/udp` is refused by the forwarder, and there is no `[::1]` listener (read from code, unverified). Workaround: none for UDP. `gw:net-udp-publish`, `gw:net-publish-host-ip`.
+- Published ports (`-p`) are TCP, IPv4 and `127.0.0.1` only. A host IP in `-p` is ignored, `/udp` is refused by the forwarder, and there is no `[::1]` listener (measured, feature sweep: `-p x/udp` makes `podman run` fail with exit 126 "only tcp is forwarded", and `-p 127.0.0.2:8080:80` listens on `127.0.0.1:8080` instead, nothing on 127.0.0.2; stock Podman does both right). Workaround: none for UDP. `gw:net-udp-publish`, `gw:net-publish-host-ip`.
 - Containers cannot reach services on the host's localhost; `host.containers.internal` does not map to it. Workaround: listen on the host's LAN address. `pp:launcher-host-loopback-option`.
 - One `--share` only; a bind outside it fails, and changing it ends every container. Workaround: share a broad folder. `pp:launcher-multiple-shares`.
 - Containers with `--restart=always` or `unless-stopped` are not restarted when the engine starts (after `stop`/`start`, an upgrade or a reboot). Workaround: start them by hand. `pp:engine-restart-policy-on-start`.
@@ -30,6 +30,9 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - Windows: guests cannot set the access time of files in the image store, volumes or container layers (`touch -a`, `cp -p` and `tar` keep NTFS's own access time), so a Temp cleaner that deletes by last-access age cannot be fooled by an old time from a tar; keep the data folder out of `%TEMP%`. `pp:engine-store-recheck`.
 - No systemd: no Quadlet, `podman generate systemd` or `auto-update`; healthchecks run from the engine's own loop. By design. `pp:engine-systemd-decision`.
 - No GPU or host devices (`--gpus`, `/dev/dri`), no block devices (unverified for `--gpus`). `pp:engine-gpu-decision`.
+- Windows engine: `--device /dev/fuse` fails (`stat /dev/fuse: no such file`); the Linux engine passes it through, and `--device /dev/null:/dev/x` works on both (feature sweep). `pp:engine-win-device-fuse`.
+- A container with a failing startup healthcheck (`--health-startup-cmd`) shows `unhealthy` instead of `starting`; `--health-start-period` is right (feature sweep). `pp:engine-startup-healthcheck`.
+- `podman container checkpoint` fails: criu is missing on the Windows engine, and the Linux engine says "requires root" like rootless stock Podman. No tree node; rootful Podman with criu was not compared (feature sweep).
 - No IPv6 beyond loopback, no ICMP to the internet (`ping 8.8.8.8` fails), no multicast; `--network host` is the engine's network, not the host's. No tree node yet.
 - `--userns=auto` fails, and there are no id-mapped mounts (`:idmap`). `pp:engine-userns-auto`.
 - Accepted but not enforced: `--blkio-weight`, `--blkio-weight-device`, `--memory-reservation` (a line on the container's stderr) and `--memory-swap` (no swap accounting). Podman refuses the `--device-*-bps`/`iops` limits. SELinux labels and AppArmor options do nothing. Many other flags (`secret`, `kube play`, `checkpoint`, `--network none`, `-P`, `podman top`, ...) have no CI evidence yet. `pp:ci-cli-surface-sweep`.
