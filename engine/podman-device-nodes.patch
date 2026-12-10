@@ -1,0 +1,22 @@
+diff --git a/vendor/go.podman.io/storage/pkg/archive/archive.go b/vendor/go.podman.io/storage/pkg/archive/archive.go
+index c7e87c8..ec4195f 100644
+--- a/vendor/go.podman.io/storage/pkg/archive/archive.go
++++ b/vendor/go.podman.io/storage/pkg/archive/archive.go
+@@ -869,7 +869,16 @@ func extractTarFileEntry(path, extractDir string, hdr *tar.Header, reader io.Rea
+ 			logrus.Debugf("Tar: Can't create device %v while running in user namespace", path)
+ 			return nil
+ 		}
+-		fallthrough
++		// podman-portable: a store that refuses device nodes (gVisor's gofer mounts of the
++		// Linux engine) skips them like a user namespace does
++		// (docs/adr/0021-device-nodes-skipped-where-the-store-refuses-them.md).
++		if err := handleTarTypeBlockCharFifo(hdr, path); err != nil {
++			if errors.Is(err, syscall.EPERM) {
++				logrus.Debugf("Tar: Can't create device %v: %v; skipped", path, err)
++				return nil
++			}
++			return err
++		}
+ 	case tar.TypeFifo:
+ 		// Handle this is an OS-specific way
+ 		if err := handleTarTypeBlockCharFifo(hdr, path); err != nil {
