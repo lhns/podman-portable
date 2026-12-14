@@ -826,7 +826,7 @@
   - docs/isolation.md
   - https://github.com/lhns/podman-portable/actions/runs/46855962787
   - https://github.com/lhns/podman-portable/actions/runs/46877982700
-  - https://github.com/lhns/gvisor-windows/blob/adr-memory-limit/docs/adr/0038-container-resource-limits-in-the-sentry.md
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/adr/0038-container-resource-limits-in-the-sentry.md
   - https://github.com/lhns/podman-portable/actions/runs/46963857435
   - https://github.com/lhns/podman-portable/actions/runs/47016100213
   plain: Memory, CPU, process-count and I/O limits (--memory, --cpus, --pids-limit, block I/O) are accepted and ignored, because the engine runs with cgroups disabled.
@@ -1492,21 +1492,24 @@
   title: Refresh the isolation and workload docs
   track: release
   kind: tooling
-  state: in-progress
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/47810680525
+  - docs/workloads.md
+  - docs/isolation.md
+  - docs/limits.md
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: none
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-14
   folded: []
   overview: false
   plain: The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
-  notes: 'Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38). 2026-12-08: docs/limits.md written (security boundary, Podman parity gaps, apps that do not run) and linked from the README; the two review documents are kept under docs/reviews. Still open: the workloads.md and isolation.md verdicts, and the README notes for `podman machine` and the compose version.'
+  notes: 'Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38). 2026-12-08: docs/limits.md written (security boundary, Podman parity gaps, apps that do not run) and linked from the README; the two review documents are kept under docs/reviews. Still open: the workloads.md and isolation.md verdicts, and the README notes for `podman machine` and the compose version. 2026-12-14: 2026-12-14: workloads.md (verdict: all ten pass, run 47810680525; memory limits, Ryuk, UPX, apt upgrade as fixed), isolation.md (AppContainer default, forwarder API restriction, run 48353291396, section 2 opens with the enforced limits), limits.md and the README (AppContainer default, UPX and OpenSearch fixed, podman machine and compose version notes) now match the latest evidence.'
 - id: engine-gpu-decision
   title: GPU and devices in scope?
   track: engine
