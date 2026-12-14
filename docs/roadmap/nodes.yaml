@@ -1356,10 +1356,11 @@
   title: Restart policies on engine start
   track: engine
   kind: feature
-  state: blocked
+  state: done
   outcome: unrated
   evidence:
   - parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman)
+  - 'CI: red sweep run 49187239855 (restart checks fail on native, rewrite, rewrite-fxsave, linux), green sweep run 49262965549 (all four restart checks pass on all four modes)'
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1367,11 +1368,11 @@
   replaced_by: []
   lane: windows-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-14
   folded: []
   overview: false
   plain: Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux.
-  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Do what podman-restart.service runs (podman start --all --filter restart-policy=always, plus unless-stopped that were running) when the engine starts; starting the engine at logon stays optional. Read from code (the engine command runs only `system service`), unprobed; restart policies within one engine life are in the sweep. Audit row 12.'
+  notes: 'Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Do what podman-restart.service runs (podman start --all --filter restart-policy=always, plus unless-stopped that were running) when the engine starts; starting the engine at logon stays optional. Read from code (the engine command runs only `system service`), unprobed; restart policies within one engine life are in the sweep. Audit row 12. 2026-12-14: Engine runs podman-restart.service''s command (podman start --all --filter should-start-on-boot=true, Podman 6.2.0) once the service answers: engine/restart-on-start.sh.'
 - id: launcher-engine-memory-cap
   title: Cap the engine memory
   track: launcher
