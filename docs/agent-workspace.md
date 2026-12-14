@@ -31,7 +31,7 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 ## What works
 
 - **Platform:** `docker info -f "{{.OSType}}"` exits 125 (`can't evaluate field OSType in type system.infoReport`; Podman's info has no such field) and prints nothing on stdout; run.bat treats anything but `windows` as Linux, so Linux is picked by its fallback. `{{.Host.OS}}` gives `linux`. `{{json .SecurityOptions}}` fails the same way (run.sh's rootless check finds nothing).
-- **Launcher core and harness containers** (`docker compose run` of `base` and the harness), the workspace at its host path (`/c/aw/agent-workspace`), uid 1000 writing into it (`ls -ln`: the checkout shows as `0 0 drwxrwxrwx`), files both ways, `git status` (`HEAD detached at 7d66d0b, nothing to commit`), agent-workspace's `start.test.sh` and `launch.test.sh`, the remote-docker client in the image.
+- **Launcher core and harness containers** (`docker compose run` of `base` and the harness), the workspace at its host path (`/c/aw/agent-workspace`), uid 1000 writing into it (`ls -ln`: the checkout shows as `0 0 drwxrwxrwx`), files both ways, `git status` (`HEAD detached at ee8d8939d, nothing to commit`), agent-workspace's `start.test.sh` and `launch.test.sh`, the remote-docker client in the image.
 - **pi**: agent-workspace's smoke test passes (version, self-update off, state and cache writable, the TUI stays up 25 s in a pty).
 - **AGENTS_DOCKER=remote-docker**: without a token it prints one line (`agent-workspace docker: not enrolled; continuing without Docker. ...`) and runs the command (`Docker version 29.9.2, build remote-docker 0.16.5`, empty `DOCKER_HOST`). A real session needs a remote-docker account and token, which CI does not have: not verified. It does not use podman-portable's engine at all.
 
@@ -43,7 +43,7 @@ Each has a check in ci.yml's acceptance (`compose-bind-windows-path`, `share-non
 
 The rows below are the findings before these fixes.
 
-**agent-workspace issue, not counted:** `tests/hermes-state.test.sh` (agent-workspace 7d66d0b) runs under `set -u` and reads `HERMES_HOME`, which only agent-workspace's Windows image sets (`agents/hermes/Dockerfile.windows`, its ADR 27); on the Linux image every hermes-state step stops with `HERMES_HOME: unbound variable`. The workload records it as INFO.
+**agent-workspace issue, not counted:** `tests/hermes-state.test.sh` (agent-workspace ee8d8939d) runs under `set -u` and reads `HERMES_HOME`, which only agent-workspace's Windows image sets (`agents/hermes/Dockerfile.windows`, its ADR 27); on the Linux image every hermes-state step stops with `HERMES_HOME: unbound variable`. The workload records it as INFO.
 
 ## What fails, and whose it is
 
