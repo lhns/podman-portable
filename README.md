@@ -46,7 +46,7 @@ Memory (measured in CI on a runner, per-process counters of the engine's process
 
 ## Upgrading
 
-Download the new exe and run `podman-portable upgrade` with it. It stops the engine of the older version with that version's own files, starts the new version with the same share and storage driver, waits until it answers, replaces the copies made by `install` and removes the old version's folder. Your images, containers and volumes stay. If the new engine does not come up, the old one is started again and the command says so. Running containers end with the engine (restart policies do not apply across it).
+Download the new exe and run `podman-portable upgrade` with it. It stops the engine of the older version with that version's own files, starts the new version with the same share and storage driver, waits until it answers, replaces the copies made by `install` and removes the old version's folder. Your images, containers and volumes stay. If the new engine does not come up, the old one is started again and the command says so. Running containers end with the engine; when the new engine starts, containers with `--restart always`, and `unless-stopped` ones you did not stop, are started again (what `podman-restart.service` does on Linux).
 
 `start` from a newer exe does the same when no container runs; if containers run, it refuses, lists them and names `upgrade`. `podman` and `docker` calls never restart the engine; when it is older than the exe they print one line (only on a terminal) that `podman-portable upgrade` upgrades it. Development builds (`dev-...`) never upgrade on `start`; `upgrade` always works. There is no self-download: you download the release yourself ([ADR 0009](docs/adr/0009-upgrades.md)).
 

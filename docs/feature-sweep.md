@@ -13,7 +13,7 @@ Node `ci-cli-surface-sweep` (source list: [parity audit](reviews/2026-12-08-pari
 |---|---|---|---|---|
 | `--restart on-failure:3` (exit 3, restarts) | works (count 3) | works | works | none needed |
 | `--restart always` on a container that exits 0 | works | works | works | none needed |
-| restart always / unless-stopped after an engine restart | differs: stays exited | differs: stays exited | n/a (no daemon; boot needs podman-restart.service) | `pp:engine-restart-policy-on-start` |
+| restart always / unless-stopped after an engine restart | works (fixed: the engine runs podman-restart.service's command at start; was: stays exited) | works (same) | n/a (no daemon; boot needs podman-restart.service) | `pp:engine-restart-policy-on-start` (done) |
 | `podman secret create`, `--secret` as file and as env | works | works | works | none needed |
 | `kube play` of a pod yaml, hostPort, `kube down` | works | works | works | none needed |
 | private registry (registry:2, htpasswd): `login`, bad login rejected, `push`, wrong creds rejected, pull back, via `127.0.0.1:<published port>` | works | works | works | none needed |
@@ -44,5 +44,5 @@ Node `ci-cli-surface-sweep` (source list: [parity audit](reviews/2026-12-08-pari
 - **UDP**: the run itself fails on both engines (the gateway forwarder refuses), so containers with `/udp` ports cannot start at all, while the audit left open whether Podman would carry on.
 - **Startup healthcheck**: the stock column is empty because rootless Podman's scheduled checks did not run for the CI user (no working transient timer); the Podman docs say the status stays `starting` until the startup check passes. The engines' `unhealthy` disagrees with that.
 - **Registry**: push, login and auth work through the remote API on both engines, with the registry reached at `127.0.0.1:<published port>`. A registry only reachable from the host's network (not published) was not tried.
-- **Restart after an engine restart** is the known gap; the control container without a policy also stayed down, as expected.
+- **Restart after an engine restart** was the known gap, closed by `pp:engine-restart-policy-on-start`: the engine runs `podman start --all --filter should-start-on-boot=true` once the service answers. The control container without a policy and an unless-stopped container stopped by the user stay down; the sweep gates all four checks.
 - Not measured: `exec -it` with a Windows console, rootful stock Podman (checkpoint needs it), Podman 6.2 as the stock client.
