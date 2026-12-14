@@ -135,7 +135,8 @@ func TestEngineSpecConfigAndProxy(t *testing.T) {
 	if i, j := strings.Index(s, "podman-portable-config;"), strings.Index(s, "system service"); i < 0 || j < i {
 		t.Errorf("podman-portable-config must run before the service: %s", s)
 	}
-	if strings.Contains(s, "reserve=") {
+	// The store (no share here) is the only bind with reserve=.
+	if strings.Count(s, "reserve=") != 1 {
 		t.Errorf("the ro mounts must not carry reserve: %s", s)
 	}
 }

@@ -5,7 +5,7 @@ Usage: proxy-table.py proxy.txt title"""
 import os, re, sys
 
 EXPECTED = ['ctl-proxy-from-host', 'ctl-registry-tls', 'seed', 'ctl-direct-blocked', 'pull-dockerio', 'registry-push-pull', 'mirror',
-            'container-proxy-env', 'container-fetch', 'build-run-proxy', 'restart', 'publish-with-proxy', 'info-docker-run-env']
+            'container-proxy-env', 'container-fetch', 'build-run-proxy', 'restart', 'publish-with-proxy', 'client-with-proxy-env', 'info-docker-run-env']
 path, title = sys.argv[1], sys.argv[2]
 rows = {}
 if os.path.exists(path):

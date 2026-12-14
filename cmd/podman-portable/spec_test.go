@@ -7,7 +7,7 @@ import (
 )
 
 func TestProxyEnv(t *testing.T) {
-	const internal = "localhost,127.0.0.1,::1,10.0.2.2,host.containers.internal,gateway.containers.internal"
+	const internal = "localhost,127.0.0.1,::1,10.0.2.2,10.0.2.15,host.containers.internal,gateway.containers.internal"
 	for _, c := range []struct {
 		name string
 		env  map[string]string
@@ -21,8 +21,8 @@ func TestProxyEnv(t *testing.T) {
 			[]string{"HTTP_PROXY=http://up:1", "http_proxy=http://up:1", "FTP_PROXY=ftp://f:2", "ftp_proxy=ftp://f:2", "NO_PROXY=" + internal, "no_proxy=" + internal}},
 		{"no_proxy merged and de-duplicated, user's first", map[string]string{"http_proxy": "http://p:1", "no_proxy": "corp.example, localhost,.lan", "NO_PROXY": ""},
 			[]string{"HTTP_PROXY=http://p:1", "http_proxy=http://p:1",
-				"NO_PROXY=corp.example,localhost,.lan,127.0.0.1,::1,10.0.2.2,host.containers.internal,gateway.containers.internal",
-				"no_proxy=corp.example,localhost,.lan,127.0.0.1,::1,10.0.2.2,host.containers.internal,gateway.containers.internal"}},
+				"NO_PROXY=corp.example,localhost,.lan,127.0.0.1,::1,10.0.2.2,10.0.2.15,host.containers.internal,gateway.containers.internal",
+				"no_proxy=corp.example,localhost,.lan,127.0.0.1,::1,10.0.2.2,10.0.2.15,host.containers.internal,gateway.containers.internal"}},
 	} {
 		got := proxyEnv(func(k string) string { return c.env[k] })
 		if !reflect.DeepEqual(got, c.want) {

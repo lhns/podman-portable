@@ -31,8 +31,9 @@ $proxyUrl = "http://${Ip}:3128"
 $vars = 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'
 $env:HTTP_PROXY = $proxyUrl; $env:HTTPS_PROXY = $proxyUrl; $env:NO_PROXY = $Ip
 
-# A client call (`podman-portable podman ...`) without the proxy variables: the stock client copies its own environment into
-# containers, which would hide a missing engine environment. Output in $script:o, exit code in $script:rc.
+# A client call (`podman-portable podman ...`) without the proxy variables, so the rows show what the engine's own environment
+# gives (Podman applies http_proxy on the server); client-with-proxy-env covers a client that has them. Output in
+# $script:o, exit code in $script:rc.
 function Pod {
   $saved = @{}
   foreach ($v in $vars) { $saved[$v] = [Environment]::GetEnvironmentVariable($v); [Environment]::SetEnvironmentVariable($v, $null) }
@@ -125,6 +126,10 @@ if ($rc -eq 0) {
 }
 Row 'publish-with-proxy' $ok
 Pod rm -f pub
+
+# Guard: a client whose own environment has the proxy (as a user's has) still reaches the engine and runs a container.
+$o2 = & $Exe podman run --rm $bb echo client-ok 2>&1 | Out-String; $rc2 = $LASTEXITCODE; Write-Host $o2.TrimEnd()
+Row 'client-with-proxy-env' ($rc2 -eq 0 -and $o2 -match 'client-ok') "exit $rc2"
 
 # Info: Docker clients get no engine environment.
 $d = & $Exe docker run --rm $bb env 2>&1 | Out-String

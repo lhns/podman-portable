@@ -20,8 +20,8 @@ row() { # name rc [detail]: rc 0 passes
 proxy=http://$ip:3128
 export HTTP_PROXY=$proxy HTTPS_PROXY=$proxy NO_PROXY=$ip
 
-# A client call without the proxy variables: the stock client copies its own environment into containers, which would hide
-# a missing engine environment. Output in $o, exit code in $rc.
+# A client call without the proxy variables, so the rows show what the engine's own environment gives (Podman applies
+# http_proxy on the server); client-with-proxy-env covers a client that has them. Output in $o, exit code in $rc.
 pod() {
   o=$(env -u HTTP_PROXY -u HTTPS_PROXY -u NO_PROXY -u http_proxy -u https_proxy -u no_proxy "$EXE" podman "$@" 2>&1); rc=$?
   echo "--- podman $* (exit $rc)"; echo "$o"
@@ -107,6 +107,10 @@ if [ "$rc" = 0 ]; then
 fi
 row publish-with-proxy $ok
 pod rm -f pub
+
+# Guard: a client whose own environment has the proxy (as a user's has) still reaches the engine and runs a container.
+o2=$("$EXE" podman run --rm $bb echo client-ok 2>&1); rc2=$?; echo "$o2"
+[ "$rc2" = 0 ] && echo "$o2" | grep -q client-ok; row client-with-proxy-env $? "exit $rc2"
 
 # Info: Docker clients get no engine environment.
 d=$("$EXE" docker run --rm $bb env 2>&1 | grep -i proxy | tr '\n' ' ')

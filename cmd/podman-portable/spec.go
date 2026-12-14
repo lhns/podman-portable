@@ -29,8 +29,9 @@ const (
 	engineHostCADir = "/run/podman-portable/host-ca"
 )
 
-// engineNoProxy are the names the engine and its containers reach directly: 10.0.2.2 is the windows-nat gateway.
-const engineNoProxy = "localhost,127.0.0.1,::1,10.0.2.2,host.containers.internal,gateway.containers.internal"
+// engineNoProxy are the names the engine and its containers reach directly: 10.0.2.2 is the windows-nat gateway, 10.0.2.15
+// the engine itself (winnat GatewayIP, GuestIP).
+const engineNoProxy = "localhost,127.0.0.1,::1,10.0.2.2,10.0.2.15,host.containers.internal,gateway.containers.internal"
 
 // proxyEnv returns the engine's proxy variables from the launcher's environment (ADR 0022): each set variable in both cases,
 // since curl reads only the lowercase names and Linux env is case-sensitive; the uppercase name wins, as in Go. Podman hands
