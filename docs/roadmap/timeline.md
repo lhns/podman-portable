@@ -54,7 +54,7 @@ gantt
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
     Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-14
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
-    Proxy, CA and registry settings :active, engine_proxy_ca_registry_config, 2026-12-08, 2026-12-14
+    Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-14
     Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-14
     Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-14
     Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-14
@@ -103,7 +103,7 @@ gantt
     agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-14
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
     Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-10
-    Reproduce pulls behind a proxy :active, ci_proxy_repro, 2026-12-08, 2026-12-14
+    Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-14
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
