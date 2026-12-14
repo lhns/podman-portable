@@ -52,7 +52,7 @@ func engineSpec(id, root, storage, share, driver string, reserve int64) m {
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
+			"args":     []string{"sh", "-c", prefix + "mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-restart-on-start & podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
 			"env": []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
 				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf", "STORAGE_DRIVER=" + driver},
 			"cwd":          "/",
