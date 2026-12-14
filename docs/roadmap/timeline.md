@@ -107,5 +107,5 @@ gantt
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`
+Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-linux-full-store-zero-free`
 <!-- END GENERATED: timeline -->
