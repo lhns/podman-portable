@@ -82,9 +82,10 @@ pod run --rm $bb wget -T 20 -q -O /dev/null http://example.com
 since "$n" | grep -q '^GET http://example\.com'; seen=$?
 [ "$rc" = 0 ] && [ "$seen" = 0 ]; row container-fetch $? "exit $rc, proxy saw the request: $([ $seen = 0 ] && echo true || echo false)"
 
-mkdir -p "$work/build"
-printf 'FROM %s\nRUN env | grep -i _proxy\n' "$bb" > "$work/build/Containerfile"
-pod build --no-cache --pull=never -t ci-build "$work/build"
+# In the user's home: $work belongs to the runner user (green run 49185744875 failed with "context must be a directory").
+bdir=$HOME/proxy-build; mkdir -p "$bdir"
+printf 'FROM %s\nRUN env | grep -i _proxy\n' "$bb" > "$bdir/Containerfile"
+pod build --no-cache --pull=never -t ci-build "$bdir"
 [ "$rc" = 0 ] && echo "$o" | grep -qF "$ip:3128"; row build-run-proxy $? "exit $rc"
 
 # The engine restarts with the same environment; the config folder is applied again.
