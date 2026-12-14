@@ -1,13 +1,15 @@
 # CLI surface sweep (node ci-cli-surface-sweep): Podman features no other workload runs, one small check each, to measure how
-# podman-portable's engine differs from stock Podman on Linux. Not a gate: every check is info (Result, $Gated stays empty);
+# podman-portable's engine differs from stock Podman on Linux. Info only, except the restart checks at the end ($Gated below);
 # the detail of each line says what was seen. Modes native/rewrite/rewrite-fxsave (Windows engine), linux (Linux engine),
 # stock (the runner's own Podman, run.ps1 uses `podman` for this workload). Results are read into docs/feature-sweep.md.
+# Gated (node engine-restart-policy-on-start): restart policies across an engine restart, what podman-restart.service does on Linux.
+$Gated = @('restart-always-after-engine-restart', 'restart-unless-stopped-after-engine-restart', 'restart-no-policy-stays-stopped', 'restart-unless-stopped-user-stopped-stays-stopped')
 $img = 'docker.io/library/alpine:3.20'
 $webImg = 'docker.io/library/busybox:1.36'   # alpine's busybox has no httpd applet
 $udpImg = 'docker.io/library/python:3.12-alpine'
 $regImg = 'docker.io/library/registry:2'
 $htpImg = 'docker.io/library/httpd:2-alpine'
-$script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hst', 'sw-udp', 'sw-web',
+$script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-rs', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hst', 'sw-udp', 'sw-web',
   'sw-podweb', 'sw-x', 'sw-log', 'sw-c1', 'sw-reg', 'sw-vol', 'sw-kube-web'
 
 function P([int]$sec, [string[]]$a) { Invoke-Timed $sec $a }
@@ -354,16 +356,21 @@ if ($Mode -eq 'stock') {
   Skip 'restart-always-after-engine-restart' 'stock Podman has no engine process to restart; on Linux the equivalent is a reboot with podman-restart.service enabled'
   Skip 'restart-unless-stopped-after-engine-restart' 'as above'
 } else {
-  foreach ($p in @(@('sw-rb', 'always'), @('sw-ru', 'unless-stopped'), @('sw-rn', 'no'))) {
+  foreach ($p in @(@('sw-rb', 'always'), @('sw-ru', 'unless-stopped'), @('sw-rn', 'no'), @('sw-rs', 'unless-stopped'))) {
     P 60 @('run', '-d', '--name', $p[0], '--restart', $p[1], $img, 'sleep', '600') | Out-Null
   }
+  P 60 @('stop', '-t', '0', 'sw-rs') | Out-Null   # stopped by the user: unless-stopped must keep it down
   $up = Restart-Engine
   Log "engine restarted: $up"
   Start-Sleep 20
   $st = @{}
-  foreach ($n in 'sw-rb', 'sw-ru', 'sw-rn') { $st[$n] = if ($up) { State $n } else { 'engine did not answer' } }
-  Sweep 'restart-always-after-engine-restart' { Out-Of ($st['sw-rb'] -match '^running') "--restart always, 20 s after the engine came back: $($st['sw-rb'])" }
-  Sweep 'restart-unless-stopped-after-engine-restart' { Out-Of ($st['sw-ru'] -match '^running') "--restart unless-stopped: $($st['sw-ru']); control without a policy: $($st['sw-rn'])" }
+  # The engine starts the policy containers in the background once the service answers: poll for the always one, then read all.
+  if ($up) { Wait-Until 60 { (State 'sw-rb') -match '^running' } | Out-Null }
+  foreach ($n in 'sw-rb', 'sw-ru', 'sw-rn', 'sw-rs') { $st[$n] = if ($up) { State $n } else { 'engine did not answer' } }
+  Sweep 'restart-always-after-engine-restart' { Out-Of ($st['sw-rb'] -match '^running') "--restart always, after the engine came back: $($st['sw-rb'])" }
+  Sweep 'restart-unless-stopped-after-engine-restart' { Out-Of ($st['sw-ru'] -match '^running') "--restart unless-stopped: $($st['sw-ru'])" }
+  Sweep 'restart-no-policy-stays-stopped' { Out-Of ($st['sw-rn'] -match '^(exited|stopped|created)') "no --restart policy: $($st['sw-rn']) (exited expected)" }
+  Sweep 'restart-unless-stopped-user-stopped-stays-stopped' { Out-Of ($st['sw-rs'] -match '^(exited|stopped|created)') "--restart unless-stopped, stopped by the user before the restart: $($st['sw-rs']) (exited expected)" }
 }
 
 Clean

@@ -52,6 +52,8 @@ sudo cp "$here/50-podman-portable.conf" /tmp/root/etc/containers/registries.conf
 sudo install -D -m755 "$here/healthcheck-loop.sh" /tmp/root/usr/local/bin/podman-healthcheck-loop
 # Applies the user's config folder and the host CAs at every engine start (ADR 0022).
 sudo install -D -m755 "$here/engine-config.sh" /tmp/root/usr/local/bin/podman-portable-config
+# Starts the restart-policy containers once at engine start (podman-restart.service, which needs systemd).
+sudo install -D -m755 "$here/restart-on-start.sh" /tmp/root/usr/local/bin/podman-restart-on-start
 # Marker that makes Podman ask the gateway to expose published ports (libpod/networking_machine.go);
 # the windows-nat gateway answers at gateway.containers.internal (10.0.2.2:80). The type hyperv also makes the API server
 # translate Windows bind sources (C:\a\b, /c/a/b) to /mnt/c/a/b (pkg/specgen/winpath_linux.go), as for docker compose,
@@ -73,6 +75,7 @@ sudo chroot /tmp/root /usr/bin/env PATH=/usr/sbin:/usr/bin:/usr/libexec/podman:/
   git --version
   bash -n /usr/local/bin/podman-healthcheck-loop
   sh -n /usr/local/bin/podman-portable-config
+  bash -n /usr/local/bin/podman-restart-on-start
   [ -e /usr/share/zoneinfo/UTC ] && [ -e /etc/ssl/certs ] && [ -e /etc/pki/tls ]
   [ -e /usr/libexec/podman/catatonit ] || [ -e /usr/bin/catatonit ] || { echo "no catatonit (run --init)"; exit 1; }'
 sudo umount -R /tmp/root/dev /tmp/root/proc

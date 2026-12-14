@@ -79,7 +79,8 @@ gantt
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
     Release v0.7.0 :release_v070, 2026-12-03, 2026-12-05
-    Refresh the isolation and workload docs :active, release_docs_refresh, 2026-12-08, 2026-12-14
+    Refresh the isolation and workload docs :release_docs_refresh, 2026-12-08, 2026-12-14
+    Release v0.8.0 :release_v080, 2026-12-14, 2026-12-14
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -107,5 +108,5 @@ gantt
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`
+Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-linux-full-store-zero-free`
 <!-- END GENERATED: timeline -->
