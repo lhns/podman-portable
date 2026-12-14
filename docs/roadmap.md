@@ -89,7 +89,7 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 5 rated nodes are confirmed by the owner.
+1 of 6 rated nodes are confirmed by the owner.
 
 Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`.
 <!-- END GENERATED: ratings -->
@@ -247,7 +247,7 @@ Generated on 2026-12-14.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 56 done</summary>
+<details><summary><b>Dec 2026</b>: 57 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -306,6 +306,7 @@ Generated on 2026-12-14.
 - `ci-cli-surface-sweep`: Sweep untested Podman features (✔ done · unrated). A CI sweep ran every Podman feature we had never run against both engines and stock Podman; only UDP and host-IP ports, startup healthcheck status, /dev/fuse on Windows and restart after an engine restart differ.
 - `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM (✔ fixed). Pulling the OpenSearch 2.19.8 image on the Linux engine failed while unpacking its base layer, which holds device nodes the store cannot keep; a Podman patch skips them as rootless Podman does, and the pull now works.
 - `release-docs-refresh`: Refresh the isolation and workload docs (✔ done · unrated). The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
+- `release-v080`: Release v0.8.0 (✔ done · mixed). v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
 
 </details>
 
@@ -352,6 +353,6 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 54 nodes (36 done, 16 next, 2 blocked)
-- [release - release](roadmap/tracks/release.md): 4 nodes (4 done)
+- [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 3 next)
 <!-- END GENERATED: tracks -->

@@ -13,9 +13,10 @@ flowchart TB
     release_next["✔ Release v0.6.0"]
     release_v070["✔ Release v0.7.0"]
     release_docs_refresh["✔ Refresh the<br/>isolation and workload<br/>docs"]
+    release_v080["✔ Release v0.8.0"]
     release_asset_names ~~~ release_docs_refresh
-    release_next ~~~ release_docs_refresh
-    release_v070 ~~~ release_docs_refresh
+    release_next ~~~ release_v080
+    release_v070 ~~~ release_v080
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -33,6 +34,7 @@ flowchart TB
     class release_asset_names decided
     class release_next,release_v070 succ
     class release_docs_refresh unrated
+    class release_v080 mixed
 ```
 <!-- END GENERATED: track-release -->
 
@@ -45,6 +47,7 @@ flowchart TB
 | `release-next` | Release v0.6.0 | feature | owner | done | successful | 2026-12-02 | 2026-12-03 |  |  |  | v0.6.0 | README.md; https://github.com/lhns/podman-portable/releases/tag/v0.6.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3o-release-verdict.md |
 | `release-v070` | Release v0.7.0 | feature | owner | done | successful | 2026-12-03 | 2026-12-05 |  |  |  |  | README.md; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zb-v070-release-verdict.md; https://github.com/lhns/podman-portable/releases/tag/v0.7.0 |
 | `release-docs-refresh` | Refresh the isolation and workload docs | tooling | none | done | unrated | 2026-12-08 | 2026-12-14 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/47810680525; docs/workloads.md; docs/isolation.md; docs/limits.md |
+| `release-v080` | Release v0.8.0 | feature | owner | done | mixed | 2026-12-14 | 2026-12-14 |  |  |  |  | https://github.com/lhns/podman-portable/releases/tag/v0.8.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zh-v080-release-verdict.md |
 
 ### Details per node
 
@@ -54,6 +57,7 @@ flowchart TB
 | `release-next` | Release v0.6.0 | every gated speed row passes in every mode (0 FAIL) | v0.6.0 | The next release carries the pinned gvisor-windows with the hang, fsync, idle-memory and re-placing work, the socket-only engine API and short handles on the share, once the apps pass and the speed limits hold in CI and on the dev VM. | Owner 2026-12-02: ship when the goal is green; the isolation, resource-limit and security-boundary work follows in the release after. Nothing merges into gvisor-windows between the final Stage 2 run and the pin. Owner 2026-12-02: it also waits for the fix that stops containers from reaching the engine API on TCP 8888 (branch api-not-reachable). Released 2026-12-03 as pre-release v0.6.0 from main 65d0660 (gvisor-windows 4fc00e2f4), release run 47024110520. |  |  |  |  |
 | `release-v070` | Release v0.7.0 | every CI gate is green in all three modes and on Linux, the speed check has 0 FAIL, the 60-minute stress run has no hang, and the dev VM app check and durable-write check pass with the release candidate exe |  | The next release carries isolation parity with Podman 6.2, enforced resource limits, the stub lockdown and programs linked at low addresses (Claude Code, opencode, uv's Python), once the merged head passes every gate, the speed check and the dev VM check. | Plan of 2026-12-03. Known in v0.7.0: on the Linux engine a full store stops the engine and it does not recover after space is freed (engine-linux-full-store-recovery; isolation probe rows fill.store.*, fill.share.recover shown as known, run 47140474554). Fixed on branch space-reserve (2026-12-03): engine-linux-full-store-recovery (park-handles=off on the Linux share, gvisor-windows ADR 0045) and a 256 MiB disk reserve for the engine (engine-disk-reserve, ADR 0044); the full-store rows are gated again. Release-notes line: Stores from v0.5/v0.6: the first start checks the store once and removes images that an older version left damaged (pull them again; ADR 0016). 2026-12-05: released as v0.7.0 (pre-release, release run 47554642996) from main 49853a7, gvisor-windows a85a9d5d9; also carries the keyring fix and the healthcheck reconcile (ADR 0017). |  |  |  |  |
 | `release-docs-refresh` | Refresh the isolation and workload docs |  |  | The workloads and isolation pages say what the latest runs show, and the README lists the known differences. | Audit row 37 and 38. workloads.md verdict still says testcontainers and oom fail (run 47810680525: all 10 pass in all modes); isolation.md section 1 still calls the lockdown token untested (ADR 0040 made it the default), its HTTPS flake line predates the ADR 0042 fix, and section 2 opens with the pre-ADR 0038 state. README notes to add: TCP-only loopback-only ports (row 9), MemTotal fixed at 2 GB on Windows (row 15), no systemd (row 20), `podman machine` and compose version (row 38). 2026-12-08: docs/limits.md written (security boundary, Podman parity gaps, apps that do not run) and linked from the README; the two review documents are kept under docs/reviews. Still open: the workloads.md and isolation.md verdicts, and the README notes for `podman machine` and the compose version. 2026-12-14: 2026-12-14: workloads.md (verdict: all ten pass, run 47810680525; memory limits, Ryuk, UPX, apt upgrade as fixed), isolation.md (AppContainer default, forwarder API restriction, run 48353291396, section 2 opens with the enforced limits), limits.md and the README (AppContainer default, UPX and OpenSearch fixed, podman machine and compose version notes) now match the latest evidence. |  |  |  |  |
+| `release-v080` | Release v0.8.0 | every CI gate is green in the three Windows modes and on Linux except one isolation row listed as known, the speed check has 0 FAIL and the 60-minute stress run has no hang; v0.8.0 ships with two known issues: native-mode %fs silent corruption, and removal failing at 0 free on Linux (reserve off) |  | v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes. | Tag v0.8.0 at 5b9691f (same engine and launcher sources as the gated 1945c67, gvisor-windows 563a8c9065); release.yml 49324155945. Gate runs in gvisor-windows results 3zh. Known issues: gw:platform-native-fs-base-lost-silent, pp:engine-linux-full-store-zero-free. Not included: restart-on-start, proxy-config (merge after). | 2026-12-14 |  |  |  |
 
 ### Folded items per node
 

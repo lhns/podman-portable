@@ -1602,7 +1602,7 @@
   folded: []
   overview: false
   plain: 'Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable''s own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer.'
-  notes: 'Owner: yes, as the next release''s change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows.'
+  notes: 'Owner: yes, as the next release''s change, after evidence. Branch ac-evidence (pin-post070 runtime) adds a sandbox input to ci, isolation-probes, workloads and workloads-agent-workspace (ci/sandbox-variant.ps1; a job fails unless the engine logs name the variant). With AppContainer: ci, isolation-probes (Windows columns identical to lockdown, networking intact), agent-workspace, the soaks with limits and every workload pass; the gvisor-windows merge speed gate (lockdown base, AppContainer candidate) passes at 1.01x; the dev VM app check passes. sqlite-wal-control-volume failed once with AppContainer (47948822645). Paired sqlite reruns on one exe, 12 jobs per arm: lockdown failed it once (48018695819), AppContainer never; host-backed WAL failed inserts 9 (AppContainer) against 15 (lockdown). It is host-flush contention, not a blocker. Not covered: the upgrade job (the old release starts first). Evidence for the owner node platform-appcontainer-stubs-default in gvisor-windows. 2026-12-14: Shipped in v0.8.0.'
 - id: engine-textcache-256-memory-check
   title: Check text cache 256 MB against soak
   track: engine
@@ -1988,3 +1988,25 @@
   overview: false
   plain: On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space.
   notes: 'Release gate of v0.8.0, isolation-probes 49267295587 (pin-post070 1945c67), fill-linux-engine with --disk-reserve 0: fill.store.recover fail, free space 0 after rm -f iso-fill. Engine log: DELETE iso-fill 500, mkdir overlay/tempdirs/temp-dir-*: no space left on device, then the sqlite removal transaction: database or disk is full. Deterministic for a given build: the outcome tracks free space before the fill to the block (ok at 3704074240 and 3704070144, fail at 3704066048 and 3704061952 over 12 runs; the engine payload sits on the same volume, so the build size moves it). Not a regression: a bisect pointed at gvisor-windows store-wedge''s overlay rename, but a diag build showed that code never runs here, and the pre-store-wedge build (e5cd328938) fails too with a 16 KiB pad (control 49314356835). The stock Podman row passed in every run (not shown to reach 0 free). The default reserve (256 MiB, ADR 0044) passes in every run. Known row in ci/isolation-probes/table.py until fixed; owner shipped v0.8.0 with it as a known issue (2026-12-14). Next: removal that works at 0 free with the reserve off (or refuse --disk-reserve 0 on Linux).'
+
+- id: release-v080
+  title: Release v0.8.0
+  track: release
+  kind: feature
+  state: done
+  outcome: mixed
+  evidence:
+  - https://github.com/lhns/podman-portable/releases/tag/v0.8.0
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zh-v080-release-verdict.md
+  verdict_quote: 'every CI gate is green in the three Windows modes and on Linux except one isolation row listed as known, the speed check has 0 FAIL and the 60-minute stress run has no hang; v0.8.0 ships with two known issues: native-mode %fs silent corruption, and removal failing at 0 free on Linux (reserve off)'
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: 2026-12-14
+  end: 2026-12-14
+  folded: []
+  overview: false
+  plain: v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
+  notes: 'Tag v0.8.0 at 5b9691f (same engine and launcher sources as the gated 1945c67, gvisor-windows 563a8c9065); release.yml 49324155945. Gate runs in gvisor-windows results 3zh. Known issues: gw:platform-native-fs-base-lost-silent, pp:engine-linux-full-store-zero-free. Not included: restart-on-start, proxy-config (merge after).'
+  confirmed: 2026-12-14
