@@ -1,6 +1,6 @@
 # 0022. Proxy variables, host CAs and a config folder for the engine
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-14)
 - Date: 2026-12-10
 
 ## Context
