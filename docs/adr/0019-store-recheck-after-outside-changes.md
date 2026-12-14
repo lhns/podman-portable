@@ -1,6 +1,6 @@
 # 0019. Store re-check after outside changes
 
-- Status: Proposed
+- Status: Accepted (owner asked for the advisor's recommendation and did not object, 2026-12-10)
 - Date: 2026-12-08
 
 ## Context
