@@ -1,7 +1,7 @@
 # Harder apps
 
-Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes. Their checks that passed in two runs now gate. The real failures on Windows:
-- .NET and RabbitMQ crash at start. Both run once their JIT code is not double-mapped (.NET only natively).
+Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes, 14 with the fix of gvisor-windows ADR 0059 (next release). Their checks that passed in two runs now gate. The real failures on Windows:
+- .NET and RabbitMQ crashed at start: their JIT code is double-mapped, and .NET's assemblies are PE files whose metadata was patched. Fixed by gvisor-windows ADR 0059 (branch jit-double-map, run 49373810013); see below.
 - ptrace does not work.
 - dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).
 - The `upx` tool from the UPX release, itself a UPX-packed binary, was killed at start in a `podman build` step on the pins of rounds 3 and 4 (lazy patching left a syscall unpatched: tripwire; the old pin segfaulted). With UPX support in gvisor-windows (ADR 0053, pinned) the goupx build, pack and run pass in all three modes (run 48096271154).
@@ -36,8 +36,8 @@ Runs:
 |---|---|---|---|---|---|
 | openresty (LuaJIT handler) | pass | pass | pass | pass | pass |
 | php (fpm + nginx, opcache JIT; WordPress + MariaDB compose) | pass | pass | pass | pass | pass |
-| dotnet (ASP.NET sample, `dotnet --info`) | **SIGSEGV at start**; runs with W^X off | **SIGSEGV**, also with W^X off | **SIGSEGV**, also with W^X off | pass | pass |
-| rabbitmq (3.13 management, publish/get) | **crash at start**; runs with `+JMsingle true` | same | same | pass | pass |
+| dotnet (ASP.NET sample, `dotnet --info`) | **SIGSEGV at start**; runs with W^X off. ADR 0059: pass | **SIGSEGV**, also with W^X off. ADR 0059: pass | **SIGSEGV**, also with W^X off. ADR 0059: pass | pass | pass |
+| rabbitmq (3.13 management, publish/get) | **crash at start**; runs with `+JMsingle true`. ADR 0059: pass | same | same | pass | pass |
 | bun (server, CPU loop) | pass | pass | pass | pass | pass |
 | deno (server, CPU loop) | pass | pass | pass | pass | pass |
 | search (OpenSearch 2.19 single node) | pass | pass | pass | **pull fails** (layer unpack EPERM); passes with ADR 0021's patch | pass |
@@ -63,13 +63,17 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
 
 ## Failures
 
-- **.NET: SIGSEGV at start on Windows (exit 139, no output).**
-  - Modes: all three Windows modes. The Linux engine and stock pass, so the cause is in the Windows port.
-  - Natively, `DOTNET_EnableWriteXorExecute=0` makes it pass. W^X maps the JIT's code pages twice from one shared memory object, one view writable and one executable, so the native failure is the double mapping.
-  - In the rewrite modes it still crashes with W^X off, and with tiered compilation off too. There is a second cause there, likely JIT-written code meeting the syscall patching. Not confirmed.
-  - `dotnet --info` passes everywhere, but in this runtime-only image it runs no managed code.
-  - Repro: `podman run --rm -p 8080:8080 mcr.microsoft.com/dotnet/samples:aspnetapp` exits 139; add `-e DOTNET_EnableWriteXorExecute=0` (native mode) and it serves.
-- **RabbitMQ (BEAM JIT): crash at start on Windows.**
+- **.NET: SIGSEGV at start on Windows (exit 139, no output). Fixed: gvisor-windows ADR 0059 (branch jit-double-map).**
+  - Cause 1, all modes (red 49357140568, debug log): the runtime maps a memfd (`doublemapper`) twice, `MAP_SHARED`. The engine ran the read-execute view as a private patched copy taken at the first fetch, so code the JIT wrote later through the read-write view never ran: the fault is a write at `rip == rax`, the stub executing `00 00` while the shared memory held code. Now a shared executable mapping runs unpatched, as the shared memory itself (as writable and executable memory, ADR 0031).
+  - Cause 2, rewrite modes (W^X off): a .NET assembly is a PE file whose executable section holds metadata next to its precompiled code. Nothing told code from data, so the whole mapping was patched, %fs look-alikes in the metadata included, and libcoreclr read a pointer past the dll's mapping. Now a file that is not ELF is patched by the flow of the code (ADR 0051). With only this fix (49360606378) W^X off passes in all three modes.
+  - Green: workloads 49360965571 and hard 49373810013 (exe of ci 49360957436). First HTTP 200: 5.3 to 7.3 s native, 4.8 to 5.2 s rewrite, 5.3 to 7.3 s rewrite-fxsave, 2.6 s on the Linux engine. `dotnet-aspnet-home` and `dotnet-clean-stop` gate.
+  - Earlier diagnosis:
+    - Modes: all three Windows modes. The Linux engine and stock pass, so the cause is in the Windows port.
+    - Natively, `DOTNET_EnableWriteXorExecute=0` makes it pass. W^X maps the JIT's code pages twice from one shared memory object, one view writable and one executable, so the native failure is the double mapping.
+    - In the rewrite modes it still crashes with W^X off, and with tiered compilation off too. There is a second cause there, likely JIT-written code meeting the syscall patching. Not confirmed.
+    - `dotnet --info` passes everywhere, but in this runtime-only image it runs no managed code.
+    - Repro: `podman run --rm -p 8080:8080 mcr.microsoft.com/dotnet/samples:aspnetapp` exits 139; add `-e DOTNET_EnableWriteXorExecute=0` (native mode) and it serves.
+- **RabbitMQ (BEAM JIT): crash at start on Windows. Fixed by the same change (double mapping): broker, round trip and stop pass in all three modes without `+JMsingle` (49360965571, 49373810013) and now gate.**
   - Modes: all three Windows modes. Native and rewrite-fxsave exit 1 (`function_clause` in `erl_init:start`, a crash dump); rewrite exits 139.
   - The Linux engine and stock pass.
   - `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true` (JIT code single-mapped) passes in all three modes, with the publish/get round trip. Same cause as .NET's native failure: double-mapped executable memory.

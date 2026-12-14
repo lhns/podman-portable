@@ -1,5 +1,6 @@
 # RabbitMQ (Erlang, BEAM JIT): broker up, then declare a queue, publish and get one message through the management API.
-$Gated = @()
+# Gating: broker, round trip and stop passed in all three Windows modes and on Linux in two runs (49360965571, 49373810013).
+$Gated = @('rabbitmq-ping', 'rabbitmq-roundtrip', 'rabbitmq-clean-stop')
 $img = 'docker.io/library/rabbitmq:3.13.7-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69'
 $ctr = 'wl-rabbitmq'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }
