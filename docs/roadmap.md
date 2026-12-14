@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-1 of 6 rated nodes are confirmed by the owner.
+1 of 8 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`.
+Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -160,7 +160,6 @@ flowchart TB
 | Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
-| Proxy, CA and registry settings | ⛔ blocked | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
 | Events dropped by podman events | ⚠ open | podman events sometimes misses container start events, so tools that follow events could miss state changes. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
 | Make --userns=auto work | ⚠ open | podman run --userns=auto works instead of failing. |
@@ -182,7 +181,6 @@ flowchart TB
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
-| Reproduce pulls behind a proxy | ○ next | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -190,7 +188,6 @@ flowchart TB
 <!-- BEGIN GENERATED: ready-now -->
 **windows-ci**
 
-- `ci-proxy-repro`: Reproduce pulls behind a proxy
 - `launcher-engine-memory-cap`: Cap the engine memory
 - `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
@@ -247,7 +244,7 @@ Generated on 2026-12-14.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 58 done</summary>
+<details><summary><b>Dec 2026</b>: 60 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -305,6 +302,8 @@ Generated on 2026-12-14.
 - `launcher-linux-install-fresh-home`: Linux install before first start (✔ fixed). On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates.
 - `ci-cli-surface-sweep`: Sweep untested Podman features (✔ done · unrated). A CI sweep ran every Podman feature we had never run against both engines and stock Podman; only UDP and host-IP ports, startup healthcheck status, /dev/fuse on Windows and restart after an engine restart differ.
 - `engine-linux-pull-unpack-eperm`: Linux engine layer unpack EPERM (✔ fixed). Pulling the OpenSearch 2.19.8 image on the Linux engine failed while unpacking its base layer, which holds device nodes the store cannot keep; a Podman patch skips them as rootless Podman does, and the pull now works.
+- `ci-proxy-repro`: Reproduce pulls behind a proxy (✔ done · successful). A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today.
+- `engine-proxy-ca-registry-config`: Proxy, CA and registry settings (✔ done · successful). Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart.
 - `engine-restart-policy-on-start`: Restart policies on engine start (✔ done · unrated). Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux.
 - `release-docs-refresh`: Refresh the isolation and workload docs (✔ done · unrated). The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
 - `release-v080`: Release v0.8.0 (✔ done · mixed). v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
@@ -353,7 +352,7 @@ Generated on 2026-12-14.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 54 nodes (37 done, 16 next, 1 blocked)
+- [engine - engine](roadmap/tracks/engine.md): 54 nodes (38 done, 16 next)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
-- [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 3 next)
+- [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
