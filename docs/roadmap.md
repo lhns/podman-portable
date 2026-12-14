@@ -157,7 +157,7 @@ flowchart TB
 | Easy upgrades | ✔ done · unrated | A newer exe replaces the running engine of an older version with one command, keeping images, containers, volumes and the shared folder, and refreshes the installed podman and docker. |
 | Cap the engine memory | ○ next | An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop. |
 | Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
-| Several shared folders | ⛔ blocked | More than one folder can be shared with containers, or the share can change without ending every container. |
+| Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
 | Proxy, CA and registry settings | ⛔ blocked | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
@@ -192,6 +192,7 @@ flowchart TB
 
 - `ci-proxy-repro`: Reproduce pulls behind a proxy
 - `launcher-engine-memory-cap`: Cap the engine memory
+- `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 - `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes
@@ -351,7 +352,7 @@ Generated on 2026-12-14.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 1 next, 2 blocked)
+- [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 54 nodes (37 done, 16 next, 1 blocked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (21 done, 3 next)
