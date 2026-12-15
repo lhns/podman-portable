@@ -519,6 +519,9 @@ try {
       foreach ($n in 'iso-keep', 'iso-fullcreate') { [void](P @('rm', '-f', '-t', '0', $n) 120) }
 
       [void](P @('rm', '-f', '-t', '0', 'iso-fill') 120)
+      # A 1 MiB file the host deletes after a failed removal at 0 free (reserve off, Linux), to try the removal again.
+      $spare = Join-Path $Share 'spare'
+      if ($Reserve -eq 'off' -and -not $win) { & dd if=/dev/zero "of=$spare" bs=1M count=1 2>&1 | Out-Null }
       $r = Cr $Img.alpine 'fillstore.sh' -Keep -RunArgs '--name', 'iso-fill' -ScriptArgs $FillSeconds -Timeout ($FillSeconds + 300)
       Rec "$px.store.container" $r 'res'
       if ($Reserve -eq 'on') { Left "$px.store.left" }
@@ -537,9 +540,9 @@ try {
         Probe "$px.store.rm" $(if (Ok $r) { 'ok' } else { 'fail' })
         if (-not (Ok $r)) { Detail "$px.store.rm" "rc=$($r.rc) $(Head $r.out)" }
         Detail "info.$px.free" "after the removal at 0 free: $(Free)"
-        foreach ($pf in $pads) { Remove-Item -LiteralPath $pf -Force -ErrorAction SilentlyContinue }
-        # The workaround of limits.md: free some space on the volume, remove again.
-        if (-not (Ok $r)) { $r2 = P @('rm', '-f', '-t', '0', 'iso-fill') 300; Detail "$px.store.rm" "after freeing the pad: rm rc=$($r2.rc) $(Head $r2.out)" }
+        foreach ($pf in $pads + $spare) { Remove-Item -LiteralPath $pf -Force -ErrorAction SilentlyContinue }
+        # The workaround of limits.md: free some space on the volume (the pads and 1 MiB), remove again.
+        if (-not (Ok $r)) { $r2 = P @('rm', '-f', '-t', '0', 'iso-fill') 300; Detail "$px.store.rm" "after freeing $(Free) bytes: rm rc=$($r2.rc) $(Head $r2.out)" }
       }
       Start-Sleep 5
       Detail "info.$px.free" "after removing the store fill: $(Free)"
