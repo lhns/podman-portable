@@ -1,6 +1,6 @@
 # Debuggers: strace and gdb (ptrace) in the sandbox. The container has SYS_PTRACE and seccomp=unconfined, as a user debugging would.
-# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
-$Gated = @('debuggers-apt')
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md); ptrace since gvisor-windows ADR 0060.
+$Gated = @('debuggers-apt', 'debuggers-strace', 'debuggers-strace-f', 'debuggers-gdb-run', 'debuggers-gdb-breakpoint', 'debuggers-gdb-step')
 $img = 'docker.io/library/debian:12.15@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75'
 $ctr = 'wl-debuggers'
 function Field($o, [string]$re) { if ($o -match $re) { $Matches[1].Trim() } else { '' } }
