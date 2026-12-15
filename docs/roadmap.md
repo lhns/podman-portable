@@ -168,8 +168,6 @@ flowchart TB
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
 | cpu-cap-4-0.5 overshoots to 0.55 | ⚠ open | With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check. |
-| Double-mapped JIT code crashes | ⚠ open | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. |
-| .NET crashes in rewrite modes | ⚠ open | The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping. |
 | ptrace does not work on Windows | ⚠ open | strace and gdb fail in every Windows mode: ptrace returns an I/O error; on the Linux engine both work. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
@@ -193,8 +191,6 @@ flowchart TB
 - `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 - `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
-- `engine-win-jit-double-map`: Double-mapped JIT code crashes
-- `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes
 - `engine-win-ptrace`: ptrace does not work on Windows
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
 - `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy
@@ -246,7 +242,7 @@ Generated on 2026-12-15.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 60 done</summary>
+<details><summary><b>Dec 2026</b>: 62 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -309,6 +305,8 @@ Generated on 2026-12-15.
 - `engine-restart-policy-on-start`: Restart policies on engine start (✔ done · unrated). Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux.
 - `release-docs-refresh`: Refresh the isolation and workload docs (✔ done · unrated). The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
 - `release-v080`: Release v0.8.0 (✔ done · mixed). v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
+- `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes (✔ fixed). The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping.
+- `engine-win-jit-double-map`: Double-mapped JIT code crashes (✔ fixed). Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once.
 
 </details>
 
@@ -354,7 +352,7 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 55 nodes (38 done, 17 next)
+- [engine - engine](roadmap/tracks/engine.md): 55 nodes (40 done, 15 next)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
