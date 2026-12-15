@@ -22,9 +22,9 @@ gdb -batch -ex 'set breakpoint pending on' -ex 'break write' -ex run -ex 'bt 3' 
 echo "GDB-BREAK rc=$? hit=$(grep -c 'Breakpoint 1,' /tmp/gdb3.out)"
 tail -n 4 /tmp/gdb3.out
 # Break, print, backtrace, single steps (write starts with an %fs load: a patched site in the rewrite modes),
-# finish (a breakpoint at the return address) and continue to a normal exit.
+# finish (a breakpoint at the return address; batch mode prints nothing for it) and continue to a normal exit.
 gdb -batch -ex 'set breakpoint pending on' -ex 'break write' -ex run -ex 'print $rdi' -ex 'bt 3' \
   -ex 'stepi' -ex 'stepi' -ex 'stepi' -ex 'x/i $pc' -ex 'finish' -ex 'continue' --args /bin/echo hi >/tmp/gdb4.out 2>&1
 rc=$?
-echo "GDB-STEP rc=$rc hit=$(grep -c 'Breakpoint 1,' /tmp/gdb4.out) print=$(grep -c '^\$1 = 1$' /tmp/gdb4.out) bt=$(grep -c '^#1 ' /tmp/gdb4.out) finish=$(grep -c 'Run till exit' /tmp/gdb4.out) normal=$(grep -c 'exited normally' /tmp/gdb4.out) out=$(grep -c '^hi$' /tmp/gdb4.out)"
+echo "GDB-STEP rc=$rc hit=$(grep -c 'Breakpoint 1,' /tmp/gdb4.out) print=$(grep -c '^\$1 = 1$' /tmp/gdb4.out) bt=$(grep -c '^#1 ' /tmp/gdb4.out) stepi=$(grep -c '^0x[0-9a-f]* in .*write' /tmp/gdb4.out) normal=$(grep -c 'exited normally' /tmp/gdb4.out) out=$(grep -c '^hi$' /tmp/gdb4.out)"
 sed 's/^/GDB-STEP-OUT /' /tmp/gdb4.out | tail -n 20
