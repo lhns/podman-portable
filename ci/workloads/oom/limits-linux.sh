@@ -154,15 +154,24 @@ chk keyring-session-release $ok "250 joins of a new session keyring, one process
 # --- CPU caps (gated within 10 % of the cap; uncapped rows are printed only). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
 # idle rate measured before the container starts is subtracted.
 tck=$(getconf CLK_TCK); uidn=$(id -u)
-ticks() { # sum of utime+stime (clock ticks) over this uid's processes; vanished ones are skipped
-  local s=0 p l
+ticks() { # [snapshot file]: sum of utime+stime (clock ticks) over this uid's processes; vanished ones are skipped. With a file, also
+  # writes "pid ppid comm ticks" per process there (for top_delta).
+  local s=0 p l c f=${1:-}
+  [ -n "$f" ] && : > "$f"
   for p in /proc/[0-9]*; do
     [ -O "$p" ] || continue
     l=$(cat "$p/stat" 2>/dev/null) || continue
+    c=${l#*(}; c=${c%%)*}; c=${c// /_}
     l=${l##*) }; set -- $l
-    [ $# -ge 13 ] && s=$(( s + ${12} + ${13} ))
+    [ $# -ge 13 ] || continue
+    s=$(( s + ${12} + ${13} ))
+    [ -n "$f" ] && echo "${p#/proc/} $2 $c $(( ${12} + ${13} ))" >> "$f"
   done
   echo "$s"
+}
+top_delta() { # snapshot a, snapshot b, seconds: the 6 processes that used most CPU in between, "comm:pid(ppid)=cores"
+  awk -v t="$tck" -v dt="$3" 'NR == FNR { a[$1] = $4; next } { d = $4 - ($1 in a ? a[$1] : 0); if (d > 0) printf "%d %s:%s(%s)=%.3f\n", d, $3, $1, $2, d / t / dt }' "$1" "$2" |
+    sort -rn | head -6 | cut -d' ' -f2- | tr '\n' ' '
 }
 now_ns() { date +%s%N; }
 sleep_until() { # t0 (ns), seconds after it
@@ -174,14 +183,15 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   [ -n "$c" ] && extra=(--cpus "$c")
   pa="$procs 14"; [ "$py" = syswork.py ] && pa=14
   local i0 i1 ti0 ti1
-  ti0=$(now_ns); i0=$(ticks); sleep 5; i1=$(ticks); ti1=$(now_ns)
+  local sd; sd=$(mktemp -d)
+  ti0=$(now_ns); i0=$(ticks "$sd/i0"); sleep 5; i1=$(ticks "$sd/i1"); ti1=$(now_ns)
   idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   local bb; bb=$(b64f "$py")
-  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $pa; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec|charge_' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
+  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo START \$(grep charge_k_ /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $pa; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec|charge_' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
   t0=$(now_ns)
-  sleep_until "$t0" 5; a=$(ticks); t1=$(now_ns)
-  sleep_until "$t0" 11; b=$(ticks); t2=$(now_ns)
+  sleep_until "$t0" 5; a=$(ticks "$sd/a"); t1=$(now_ns)
+  sleep_until "$t0" 11; b=$(ticks "$sd/b"); t2=$(now_ns)
   dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
   cores=$(awk -v d=$(( b - a )) -v t="$tck" -v dt="$dt" -v idle="$idle" 'BEGIN { printf "%.3f", d / t / dt - idle }')
   wait_exit wl-cpu 60
@@ -189,7 +199,8 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
   local what="$procs busy processes"; [ "$py" = syswork.py ] && what="a loop of system calls (getppid)"
-  local d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
+  local top="top idle [$(top_delta "$sd/i0" "$sd/i1" 5)] top run [$(top_delta "$sd/a" "$sd/b" "$dt")]"; rm -rf "$sd"
+  local d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; $top; host nproc $(nproc)"
   # Gated: a capped container gets its cap within 10 %, as on Linux and on the Windows engine, with one or several busy processes
   # and with system calls (node engine-linux-cpu-cap-undershoot: the tick throttle gave 0.40 and 0.33 cores for 0.5, run 47218246948;
   # charging run time, ADR 0061, 0.445 with four processes). The charge has to come from host CPU clocks (gvisor-windows ADR 0064):
