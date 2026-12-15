@@ -228,21 +228,29 @@ Sweep 'events-start-delivered' {
   $evArgs = $g + @('events', '--filter', 'type=container', '--filter', 'event=start', '--format', '{{.ID}}')
   $reader = Start-Process -FilePath $podman -ArgumentList $evArgs -RedirectStandardOutput $evOut -RedirectStandardError $evErr -PassThru -NoNewWindow
   Start-Sleep 3
-  foreach ($i in 1..3) { P 60 ($g + @('run', '-d', '--name', "sw-evx$i", $img, 'sleep', '600')) | Out-Null }
+  # Health-checked every second, as in the app-check run that showed the drops (ADR 0017): the engine's loop probes them.
+  foreach ($i in 1..3) { P 60 ($g + @('run', '-d', '--name', "sw-evx$i", '--health-cmd', 'true', '--health-interval', '1s', $img, 'sleep', '600')) | Out-Null }
   $stop = Join-Path $tmp 'ev-stop'
   $load = foreach ($i in 1..3) {
     Start-Job { param($p, $g, $n, $stop) $d = (Get-Date).AddSeconds(150); while ((Get-Date) -lt $d -and -not (Test-Path $stop)) { & $p @g exec $n true *> $null } } -ArgumentList $podman, $g, "sw-evx$i", $stop
   }
+  # 20 starts: 10 one by one, then 10 at once.
   $ids = @()
-  foreach ($i in 1..20) {
+  foreach ($i in 1..10) {
     $o = P 60 ($g + @('run', '-d', '--name', "sw-ev$i", $img, 'true'))
     if ($o.Rc -eq 0) { $ids += ($o.Out -split '\s+' | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Select-Object -Last 1) }
   }
+  $par = foreach ($i in 11..20) { Start-Job { param($p, $g, $n, $img) & $p @g run -d --name $n $img true 2>&1 | Out-String } -ArgumentList $podman, $g, "sw-ev$i", $img }
+  $par | Wait-Job -Timeout 120 | Out-Null
+  foreach ($j in $par) { $ids += ((Receive-Job $j) -split '\s+' | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Select-Object -Last 1) }
+  $par | Remove-Job -Force
+  $ids = @($ids | Where-Object { $_ })
   Start-Sleep 5
   New-Item -ItemType File -Force $stop | Out-Null
   $load | Wait-Job -Timeout 60 | Out-Null; $load | Remove-Job -Force
   Start-Sleep 5
   try { $reader | Stop-Process -Force -ErrorAction Stop } catch {}
+  Copy-Item $evOut, $evErr (Join-Path $Out '.') -ErrorAction SilentlyContinue
   $got = @(if (Test-Path $evOut) { Get-Content $evOut | Where-Object { $_ -match '^[0-9a-f]{64}$' } })
   $other = @(if (Test-Path $evOut) { Get-Content $evOut | Where-Object { $_ -and $_ -notmatch '^[0-9a-f]{64}$' } }) + @(if (Test-Path $evErr) { Get-Content $evErr | Where-Object { $_ } })
   $until = (Get-Date).ToUniversalTime().AddSeconds(1).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -255,7 +263,7 @@ Sweep 'events-start-delivered' {
   foreach ($i in 1..20) { & $podman @g rm -f "sw-ev$i" *> $null }
   foreach ($i in 1..3) { & $podman @g rm -f -t 0 "sw-evx$i" *> $null }
   Remove-Item $stop -Force -ErrorAction SilentlyContinue
-  Out-Of ($ids.Count -eq 20 -and $miss.Count -eq 0) "logger $logger$(if ($g) { ' (file forced)' }); $($ids.Count) of 20 started, $($got.Count) start events streamed, $($miss.Count) missing ($missWritten of them in the file read back); $execs exec events meanwhile; other stream lines: $(Brief ($other -join ' | ') 300)"
+  Out-Of ($ids.Count -eq 20 -and $miss.Count -eq 0) "logger $logger$(if ($g) { ' (file forced)' }); $($ids.Count) of 20 started, $($got.Count) start events streamed ($(@($got | Sort-Object -Unique).Count) containers; a remote stream also replays earlier ones), $($miss.Count) missing ($missWritten of them in the file read back); $execs exec events meanwhile; other stream lines: $(Brief ($other -join ' | ') 300)"
 }
 
 # ---------------------------------------------------------------- checkpoint / restore (expected unsupported)
