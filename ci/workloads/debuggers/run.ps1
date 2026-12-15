@@ -17,6 +17,8 @@ if (Pull $img) {
     Result 'debuggers-strace' ($o -match 'STRACE rc=0 ' -and $lines -and [int]$lines -gt 5) "strace -f -o /tmp/st true: rc $(Field $o 'STRACE rc=(\d+)'), $lines trace lines; $flags$(if ($o -notmatch 'STRACE rc=0 ') { "; container exit $($r.Rc), output tail: [$tail]" })"
     Result 'debuggers-gdb-run' ($o -match 'GDB rc=0 normal=1') "gdb -batch -ex run /bin/true: rc $(Field $o 'GDB rc=(\d+)'), exited-normally lines $(Field $o 'GDB rc=\d+ normal=(\d+)'); without the personality call: rc $(Field $o 'GDB-NORANDOM rc=(\d+)'), normal $(Field $o 'GDB-NORANDOM rc=\d+ normal=(\d+)'); $flags$(if ($o -notmatch 'GDB rc=0 normal=1') { "; container exit $($r.Rc), output tail: [$tail]" })"
     Result 'debuggers-gdb-breakpoint' ($o -match 'GDB-BREAK rc=0 hit=[1-9]') "break write on /bin/echo: rc $(Field $o 'GDB-BREAK rc=(\d+)'), breakpoint hits $(Field $o 'GDB-BREAK rc=\d+ hit=(\d+)'); $flags"
+    Result 'debuggers-strace-f' ($o -match 'STRACE-F rc=3 pids=([2-9]|\d\d+) execve=([2-9]|\d\d+) exit3=1') "strace -f of sh running /bin/echo, exit 3: $(Field $o '(STRACE-F rc=[^\r\n]*)'); $flags"
+    Result 'debuggers-gdb-step' ($o -match 'GDB-STEP rc=0 hit=[1-9]\d* print=1 bt=[1-9]\d* finish=[1-9]\d* normal=1 out=[1-9]') "break write, print `$rdi, bt, 3 stepi, finish, continue on /bin/echo: $(Field $o '(GDB-STEP rc=[^\r\n]*)'); $flags$(if ($o -notmatch 'GDB-STEP rc=0') { "; gdb tail: [$((($o -split '\r?\n') -match '^GDB-STEP-OUT' | Select-Object -Last 6) -join ' / ')]" })"
   } finally {
     & $podman rm -f $ctr *> $null
     Remove-Images @($img)
