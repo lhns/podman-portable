@@ -536,7 +536,7 @@ jobs:
         run: |
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" \
             PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
-            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman OUT=/opt/ci/out \
+            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman OUT=/opt/ci/out LIMITS_PROFILE_IDLE=1 \
             bash /opt/ci/oom/limits-linux.sh 2>&1 | tee /opt/ci/out/limits.log
       - name: Verdict
         run: |
