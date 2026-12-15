@@ -2077,3 +2077,23 @@
   overview: false
   plain: 'A container''s CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact.'
   notes: 'Found by the sweep rows cpu-cap-cgroup-* (info; workloads 49571703257): usage_usec over 6 s against --cpus. Stock 5.7: 0.496 to 1.5, exact. Windows engine (job caps): 0.93 for 0.5 with one process, 2.5 for 0.5 with four (the job holds them at 0.51, oom cpu-cap-4-0.5). Linux engine: 0.507 and 0.522 for 1 and 2 processes at 0.5, 0.247 with four. usage_usec comes from the Sentry''s sampled task CPU clocks (a tick per task in a running state), not from the job''s or the host''s accounting.'
+
+- id: engine-win-healthcheck-probe-cost
+  title: Slow healthcheck probes in rewrite modes
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/49571703257
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks.
+  notes: 'Derived from sweep health-startup-interval (workloads 49571703257, startup check every 2 s, failing streak after 14 s; a probe cycle is the 2 s wait plus the probe): Linux engine 5 probes (cycle about 2.8 s, probe about 0.8 s), native 5 (about 0.8 s), rewrite-fxsave 3 (cycle about 4.7 s, probe about 2.7 s), rewrite 2 (cycle about 7 s, probe up to 5 s). Podman''s timer also counts from a probe''s end, but its probe is one healthcheck run on a host kernel. Not measured directly yet: the engine log''s probe lines carry timestamps; a per-probe timing in the sweep would size it. Cost per probe is CPU in the engine as well (hcidle 3 health-checked containers: 0.04 to 0.09 cores).'
