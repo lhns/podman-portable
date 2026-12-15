@@ -2,7 +2,7 @@
 
 Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes, 14 with the fix of gvisor-windows ADR 0059 (next release). Their checks that passed in two runs now gate. The real failures on Windows:
 - .NET and RabbitMQ crashed at start: their JIT code is double-mapped, and .NET's assemblies are PE files whose metadata was patched. Fixed by gvisor-windows ADR 0059 (branch jit-double-map, run 49373810013); see below.
-- ptrace did not work: strace and gdb failed with `EIO`. Fixed by gvisor-windows ADR 0060 (branch ptrace, run 49502458666); see below.
+- ptrace did not work: strace and gdb failed with `EIO`. Fixed by gvisor-windows ADR 0060 (pinned 265c48df72, run 49660273388); see below.
 - dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).
 - The `upx` tool from the UPX release, itself a UPX-packed binary, was killed at start in a `podman build` step on the pins of rounds 3 and 4 (lazy patching left a syscall unpatched: tripwire; the old pin segfaulted). With UPX support in gvisor-windows (ADR 0053, pinned) the goupx build, pack and run pass in all three modes (run 48096271154).
 - ClickHouse's server takes 2 to 5 minutes to start, against 3 s on the Linux engine.
@@ -78,7 +78,7 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
   - The Linux engine and stock pass.
   - `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true` (JIT code single-mapped) passes in all three modes, with the publish/get round trip. Same cause as .NET's native failure: double-mapped executable memory.
   - Round 1's stock failure was a script race (a root `rabbitmq-diagnostics` call wrote `.erlang.cookie` before the server did), fixed.
-- **ptrace on Windows: strace and gdb failed. Fixed: gvisor-windows ADR 0060 (branch ptrace).**
+- **ptrace on Windows: strace and gdb failed. Fixed: gvisor-windows ADR 0060 (pinned 265c48df72; on the pin, run 49660273388).**
   - Cause: the platform refused to prepare an address space for ptrace (its patched syscalls cannot be undone), so PTRACE_TRACEME, ATTACH and SEIZE returned `EIO` (red 49499802830 on pin 2d121eaf50).
   - Fix: the patches stay; a tracer's writes to code reach the copy that runs, an int3 stops after the int3 as on Linux, and a single step stops at the next guest instruction.
   - Green 49502458666: `strace -f` (also across a fork and an exec), gdb run, `break write`, `print $rdi`, `bt`, three `stepi`, `finish` and `continue` run to a normal exit in all three modes, as on the Linux engine and stock. (That run's step check counted a `finish` message batch gdb does not print, and failed on stock too; it now counts the `stepi` stops: run 49505499912.) The strace and gdb checks gate.
