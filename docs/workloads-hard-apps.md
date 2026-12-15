@@ -81,7 +81,7 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
 - **ptrace on Windows: strace and gdb failed. Fixed: gvisor-windows ADR 0060 (branch ptrace).**
   - Cause: the platform refused to prepare an address space for ptrace (its patched syscalls cannot be undone), so PTRACE_TRACEME, ATTACH and SEIZE returned `EIO` (red 49499802830 on pin 2d121eaf50).
   - Fix: the patches stay; a tracer's writes to code reach the copy that runs, an int3 stops after the int3 as on Linux, and a single step stops at the next guest instruction.
-  - Green 49502458666: `strace -f` (also across a fork and an exec), gdb run, `break write`, `print $rdi`, `bt`, three `stepi` (over write's %fs load), `finish` and `continue` pass in all three modes, as on the Linux engine and stock. The strace and gdb checks gate.
+  - Green 49502458666: `strace -f` (also across a fork and an exec), gdb run, `break write`, `print $rdi`, `bt`, three `stepi`, `finish` and `continue` run to a normal exit in all three modes, as on the Linux engine and stock. (That run's step check counted a `finish` message batch gdb does not print, and failed on stock too; it now counts the `stepi` stops: run 49505499912.) The strace and gdb checks gate.
   - Not like Linux: a step onto a patched syscall site runs the whole patch (the `mov` and the syscall); hardware watchpoints do not work (gVisor ignores the debug registers, on the Linux engine too).
   - Exact old error: `strace -f true` exited 1 after one trace line; gdb said `ptrace: Input/output error` and its program exited 127. The container has `--cap-add SYS_PTRACE --security-opt seccomp=unconfined`.
 - **dpkg replacing an in-use library.**
