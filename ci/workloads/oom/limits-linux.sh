@@ -21,6 +21,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# LIMITS_PROFILE_IDLE=1 (a diagnosis run): runsc gets --profile, and a busy idle sample before a cpu row takes a 5 s CPU profile
+# of the Sentry into $OUT (what the engine does between rows; node engine-linux-idle-sentry-cpu).
+[ "${LIMITS_PROFILE_IDLE:-}" = 1 ] && export RUNSC_EXTRA_FLAGS="${RUNSC_EXTRA_FLAGS:-} --profile"
 if ! timeout 300 "$EXE" start; then res FAIL engine-start "exit $?"; exit 0; fi
 st=$("$EXE" status); echo "$st"
 sock=$(echo "$st" | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1)
@@ -178,6 +181,15 @@ sleep_until() { # t0 (ns), seconds after it
   local r=$(( $2 * 1000 - ($(now_ns) - $1) / 1000000 ))
   [ "$r" -gt 0 ] && sleep "$(awk -v r="$r" 'BEGIN { print r / 1000 }')"
 }
+profile_idle() { # name: 5 s CPU profile of the engine's Sentry, and its goroutines, while it is busy between rows
+  local st="${XDG_DATA_HOME:-$HOME/.local/share}/podman-portable/instances/default/engine.json" runsc id
+  runsc=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runsc"])' "$st" 2>/dev/null) || return
+  id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$st")
+  mapfile -t fl_ < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("flags") or []))' "$st")
+  timeout 30 "$runsc" "${fl_[@]}" debug --profile-cpu="$OUT/idle-$1.cpu.pprof" --duration=5s "$id" >/dev/null 2>"$OUT/idle-$1.err"
+  timeout 30 "$runsc" "${fl_[@]}" debug --stacks "$id" >"$OUT/idle-$1.stacks.txt" 2>>"$OUT/idle-$1.err"
+  info "idle-profile-$1" "Sentry busy between rows (idle sample $idle cores): profile $(stat -c %s "$OUT/idle-$1.cpu.pprof" 2>/dev/null || echo none) bytes, stacks $(wc -l <"$OUT/idle-$1.stacks.txt" 2>/dev/null) lines"
+}
 cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default) or syswork.py, one process of system calls]
   local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} extra=() w1 w2 t1 t2 a b cores idle dt want log stat pa
   [ -n "$c" ] && extra=(--cpus "$c")
@@ -192,6 +204,7 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
     ti0=$(now_ns); i0=$(ticks "$sd/i0"); sleep 3; i1=$(ticks "$sd/i1"); ti1=$(now_ns)
     idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
     settle=$((settle + 3))
+    if [ "${LIMITS_PROFILE_IDLE:-}" = 1 ] && [ "$settle" = 3 ] && ! fl "$idle <= 0.06"; then profile_idle "$name"; fi
     if fl "$idle <= 0.06" || [ "$settle" -ge 60 ]; then break; fi
   done
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
