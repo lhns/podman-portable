@@ -217,6 +217,20 @@ Sweep 'device-engine-dev' {
   Out-Of ($r.Rc -eq 0 -and $r.Out -match 'fuse') "exit $($r.Rc): $(Brief $r.Out 400)"
 }
 
+# ---------------------------------------------------------------- CPU caps by the cgroup's own count (info; the control for
+# pp:engine-linux-cpu-cap-undershoot): on stock the kernel's exact CPU time of the container under --cpus, 1, 2 and 4 busy processes.
+$cpuWinB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw (Join-Path $WorkloadDir 'cpuwin.py')) -replace "`r", '')))
+foreach ($procs in 1, 2, 4) {
+  foreach ($c in 0.5, 1.5) {
+    Sweep "cpu-cap-cgroup-$procs-$c" {
+      $r = P 90 @('run', '--rm', '--cpus', "$c", $udpImg, 'sh', '-c', "echo $cpuWinB64 | base64 -d >/tmp/w.py && python -u /tmp/w.py $procs")
+      $v = if ($r.Out -match 'CPUWIN ([\d.]+)') { [double]$Matches[1] } else { -1 }
+      $want = [math]::Min($c, $procs)
+      Out-Of ($v -ge 0.9 * $want -and $v -le 1.1 * $want) "--cpus $c, $procs busy: $v cores by cpu.stat usage_usec over 6 s (want $want); exit $($r.Rc) $(Brief $r.Out 80)"
+    }
+  }
+}
+
 # ---------------------------------------------------------------- events: every container start reaches a podman events stream
 # Node engine-events-dropped. A stream reader runs from the start; three containers are exec'd in a loop (each exec writes events
 # to the same file, as healthcheck probes do) while 20 containers start one by one. Every start must arrive on the stream; the
