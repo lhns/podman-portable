@@ -1442,22 +1442,24 @@
   title: Events dropped by podman events
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/47515385863
   - https://github.com/lhns/podman-portable/actions/runs/47519757862
+  - https://github.com/lhns/podman-portable/actions/runs/49515652281
+  - https://github.com/lhns/podman-portable/actions/runs/49515663504
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: linux-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-15
   folded: []
   overview: false
   plain: podman events sometimes misses container start events, so tools that follow events could miss state changes.
-  notes: 'Audit row 16, measured: runs 47515385863 and 47519757862 (ADR 0017 works around it for healthchecks only). The file events logger drops events while probes write to the event file; find the cause or switch the backend. Which tools are affected is unverified. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Not reproduced (branch parity-defects, sweep events-start-delivered, gated on the engines): 20 starts against 3 containers exec''d in a loop, both engines and stock on the file backend got every start (workloads 49513390508). A rerun with health-checked load containers (1 s) and 10 parallel starts is in 49515652281 / 49515663504. 2026-12-15: Not reproduced a second time: health-checked load containers (1 s) and 10 parallel starts, every start delivered on both engines and on stock with the file backend (workloads 49515652281, 49515663504). The check stays gated on the engines; ADR 0017''s reconcile stays. Proposed: close as not reproducible (owner).'
+  notes: 'Audit row 16, measured: runs 47515385863 and 47519757862 (ADR 0017 works around it for healthchecks only). The file events logger drops events while probes write to the event file; find the cause or switch the backend. Which tools are affected is unverified. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Not reproduced (branch parity-defects, sweep events-start-delivered, gated on the engines): 20 starts against 3 containers exec''d in a loop, both engines and stock on the file backend got every start (workloads 49513390508). A rerun with health-checked load containers (1 s) and 10 parallel starts is in 49515652281 / 49515663504. 2026-12-15: Not reproduced a second time: health-checked load containers (1 s) and 10 parallel starts, every start delivered on both engines and on stock with the file backend (workloads 49515652281, 49515663504). The check stays gated on the engines; ADR 0017''s reconcile stays. Proposed: close as not reproducible (owner). 2026-12-15: Closed by the owner (2026-12-15) as not reproducible: the gated sweep check events-start-delivered got every start on both engines and stock (file backend) under exec load and under health-checked load with parallel starts (49513390508, 49515652281, 49515663504). The check stays gated; ADR 0017''s reconcile stays.'
 - id: engine-rootless-report
   title: Linux engine reports wrong mode
   track: engine
