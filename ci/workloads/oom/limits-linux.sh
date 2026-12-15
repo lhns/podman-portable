@@ -133,8 +133,8 @@ o=$(get_out --memory 256m --cpus 1 --pids-limit 50 "$ALP" echo hi | grep -v swap
 [ "$o" = hi ] && ok=1 || ok=0
 chk warn-none-enforced $ok "podman run --memory 256m --cpus 1 --pids-limit 50 (all enforced): [$o]"
 
-# --- keyrings: every container start and exec used to take a session keyring the Sentry never frees, and the 201st failed
-# with "join keyctl: Disk quota exceeded"; with keyring = false in the engine's containers.conf none is taken.
+# --- keyrings: every container start and exec takes a session keyring; the Sentry used to keep them all, and the 201st failed
+# with "join keyctl: Disk quota exceeded" (keyring = false was the workaround until ADR 0023).
 "$PODMAN" rm -f wl-key >/dev/null 2>&1
 "$PODMAN" run -d --name wl-key "$ALP" sleep 600 >/dev/null 2>&1
 bad=0; first=""

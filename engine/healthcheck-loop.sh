@@ -2,7 +2,7 @@
 # Runs container healthchecks in the engine (ADR 0011, ADR 0017). Podman schedules them with systemd timers and, without
 # systemd, never runs them, so a healthcheck stayed "starting" forever and `compose up --wait` / depends_on: service_healthy hung.
 # One scheduler per running container with a healthcheck: every interval it calls `podman healthcheck run`, which owns
-# start-period, retries, status and on-failure actions, as the systemd timer would.
+# start-period, retries, status and on-failure actions, as the systemd timer would (the startup check's interval first, if any).
 # Two ways to find containers: the `podman events` stream (fast) and a reconcile over the running containers every 5 s, because the
 # stream drops start events while other podman processes write to the event file (ADR 0017).
 # Log lines "healthcheck-loop ..." go to stderr, i.e. the engine log.
@@ -28,27 +28,39 @@ secs() {
 
 # Starts the scheduler of a container unless it has one: the lock dir $dir/<id> holds the scheduler's pid.
 schedule() { # id, source (event, reconcile)
-  local id=$1 src=$2 iv rc
+  local id=$1 src=$2 iv siv need out rc
   mkdir "$dir/$id" 2>/dev/null || return 0
-  iv=$(podman inspect --format '{{if .Config.Healthcheck}}{{if .Config.Healthcheck.Test}}{{.Config.Healthcheck.Interval}}{{end}}{{end}}' "$id" 2>"$dir/$id/err"); rc=$?
+  # The regular interval, then the startup check's interval and successes when there is one (--health-startup-cmd).
+  out=$(podman inspect --format '{{if .Config.Healthcheck}}{{if .Config.Healthcheck.Test}}{{.Config.Healthcheck.Interval}}{{end}}{{end}} {{if .Config.StartupHealthCheck}}{{.Config.StartupHealthCheck.Interval}} {{.Config.StartupHealthCheck.Successes}}{{end}}' "$id" 2>"$dir/$id/err"); rc=$?
+  set -- $out; iv=$1 siv=$2 need=$3
   if [[ $rc != 0 || -z $iv || $iv == 0s || $iv == 0 ]]; then
     # No healthcheck: marked, so the reconcile asks once. A failed inspect is retried by the next reconcile.
     [[ $rc == 0 ]] && : > "$dir/.none-$id"
     [[ $rc != 0 && $src == reconcile ]] && log "$src ${id:0:12}: inspect rc=$rc $(head -c 300 "$dir/$id/err" | tr '\n' ' ')"
     rm -rf "$dir/$id"; return 0
   fi
-  log "$src ${id:0:12}: scheduled every $iv"
+  [[ $siv == 0s || $siv == 0 ]] && siv=
+  log "$src ${id:0:12}: scheduled every $iv${siv:+, startup check every $siv until it passes}"
   iv=$(secs "$iv")
+  [[ -n $siv ]] && siv=$(secs "$siv")
+  ((${need:-0} < 1)) && need=1
   (
-    n=0 last=
+    # As Podman's timers: the startup check every startup interval until it has passed `need` times (podman healthcheck run picks
+    # the startup or the regular check itself), then the regular one. A restart (the startup check's retries ran out) starts over,
+    # as Podman resets its startup state then.
+    n=0 last= started= ok=0 cur=$iv
+    [[ -n $siv ]] && cur=$siv
     while :; do
-      nap "$iv"
-      st=$(podman inspect --format '{{.State.Running}}' "$id" 2>&1); rc=$?
+      nap "$cur"
+      st=$(podman inspect --format '{{.State.Running}} {{.State.StartedAt}}' "$id" 2>&1); rc=$?
       # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
-      if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
+      if [[ $st != true\ * ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
+      if [[ -n $siv && -n $started && ${st#true } != "$started" ]]; then ok=0 cur=$siv; log "${id:0:12}: restarted, startup check again"; fi
+      started=${st#true }
       out=$(podman healthcheck run "$id" 2>&1); rc=$?; n=$((n + 1))
       [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 200 | tr '\n' ' ')"
       last=$rc
+      if [[ -n $siv && $cur == "$siv" && $rc == 0 ]] && ((++ok >= need)); then cur=$iv; log "${id:0:12}: startup check passed, every $iv s now"; fi
     done
     rm -rf "$dir/$id"
   ) &
