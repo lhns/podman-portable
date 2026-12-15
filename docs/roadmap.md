@@ -174,6 +174,7 @@ flowchart TB
 | No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | Full store blocks container removal | ⚠ open | On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
+| Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -351,7 +352,11 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
+<<<<<<< HEAD
 - [engine - engine](roadmap/tracks/engine.md): 55 nodes (40 done, 1 in progress, 14 next)
+=======
+- [engine - engine](roadmap/tracks/engine.md): 56 nodes (40 done, 15 next, 1 parked)
+>>>>>>> origin/pin-post070
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
