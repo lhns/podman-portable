@@ -151,7 +151,7 @@ set -- $(echo "$o" | sed -n 's/^KEYJOIN //p')
 [ "${1:-}" = 250 ] && [ "${2:-}" = 0 ] && ok=1 || ok=0
 chk keyring-session-release $ok "250 joins of a new session keyring, one process each: $(echo "$o" | tr '\n' ' ')"
 
-# --- CPU caps (gated on not exceeding the cap; how close they come is printed). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
+# --- CPU caps (gated within 10 % of the cap; uncapped rows are printed only). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
 # idle rate measured before the container starts is subtracted.
 tck=$(getconf CLK_TCK); uidn=$(id -u)
 ticks() { # sum of utime+stime (clock ticks) over this uid's processes; vanished ones are skipped
@@ -169,15 +169,16 @@ sleep_until() { # t0 (ns), seconds after it
   local r=$(( $2 * 1000 - ($(now_ns) - $1) / 1000000 ))
   [ "$r" -gt 0 ] && sleep "$(awk -v r="$r" 'BEGIN { print r / 1000 }')"
 }
-cpu_run() { # name, procs, cpus ("" for uncapped)
-  local name=$1 procs=$2 c=$3 extra=() w1 w2 t1 t2 a b cores idle dt want log stat
+cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default) or syswork.py, one process of system calls]
+  local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} extra=() w1 w2 t1 t2 a b cores idle dt want log stat pa
   [ -n "$c" ] && extra=(--cpus "$c")
+  pa="$procs 14"; [ "$py" = syswork.py ] && pa=14
   local i0 i1 ti0 ti1
   ti0=$(now_ns); i0=$(ticks); sleep 5; i1=$(ticks); ti1=$(now_ns)
   idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
-  local bb; bb=$(b64f cpuwork.py)
-  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $procs 14; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
+  local bb; bb=$(b64f "$py")
+  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $pa; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec|charge_' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
   t0=$(now_ns)
   sleep_until "$t0" 5; a=$(ticks); t1=$(now_ns)
   sleep_until "$t0" 11; b=$(ticks); t2=$(now_ns)
@@ -187,23 +188,27 @@ cpu_run() { # name, procs, cpus ("" for uncapped)
   log=$("$PODMAN" logs wl-cpu 2>&1 | tr '\n' ' ')
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
-  local d="${c:+--cpus $c }with $procs busy processes: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
-  # Gated: a capped container gets its cap within 10 %, as on Linux and on the Windows engine (node engine-linux-cpu-cap-undershoot:
-  # the Sentry's tick throttle gave 0.40 and 0.33 cores for 0.5, run 47218246948).
-  # Several processes: known undershoot (they burst together and are charged wall time, ADR 0061), so only the upper bound gates
-  # until pp:engine-linux-cpu-cap-undershoot is done.
+  local what="$procs busy processes"; [ "$py" = syswork.py ] && what="a loop of system calls (getppid)"
+  local d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
+  # Gated: a capped container gets its cap within 10 %, as on Linux and on the Windows engine, with one or several busy processes
+  # and with system calls (node engine-linux-cpu-cap-undershoot: the tick throttle gave 0.40 and 0.33 cores for 0.5, run 47218246948;
+  # charging run time, ADR 0061, 0.445 with four processes). The charge has to come from host CPU clocks (gvisor-windows ADR 0064):
+  # cpu.stat charge_app_usec (the stubs' CPU) above 0 and no failed clock read.
   if [ -z "$c" ]; then info "$name" "$d"
-  elif [ "$procs" = 1 ]; then fl "$cores >= $want * 0.9 && $cores <= $want * 1.1" && ok=1 || ok=0; chk "$name" $ok "$d (gate: 90 to 110 % of want)"
   else
-    fl "$cores <= $want * 1.1" && ok=1 || ok=0
-    fl "$cores >= $want * 0.9" && k="" || k=" KNOWN below 90 % (pp:engine-linux-cpu-cap-undershoot)"
-    chk "$name" $ok "$d (gate: at most 110 % of want; 90 % not gated with several processes)$k"
+    local app errs
+    app=$(echo "$log" | sed -n 's/.*charge_app_usec \([0-9]*\).*/\1/p'); errs=$(echo "$log" | sed -n 's/.*charge_clock_errors \([0-9]*\).*/\1/p')
+    fl "$cores >= $want * 0.9 && $cores <= $want * 1.1" && [ "${app:-0}" -gt 0 ] && [ "${errs:-1}" = 0 ] && ok=1 || ok=0
+    chk "$name" $ok "$d (gate: 90 to 110 % of want, charge_app_usec above 0, charge_clock_errors 0)"
   fi
 }
 for procs in 1 2 4; do
   for c in 0.5 1.5; do cpu_run "cpu-cap-$procs-$c" "$procs" "$c"; done
   cpu_run "cpu-free-$procs" "$procs" ""
 done
+# System calls: the Sentry's time for them (and the stub's waiting) is host CPU too and must count against the cap.
+cpu_run "sys-cap-1-0.5" 1 0.5 syswork.py
+cpu_run "sys-free-1" 1 "" syswork.py
 
 # --- report-only: what a 2 GB write and read on a volume leaves behind, host side and guest side
 snap() { # one line: host RSS of this uid's processes, their RssShmem, host Shmem/MemAvailable, guest Cached/Shmem/MemAvailable (MB)
