@@ -2053,3 +2053,22 @@
   overview: false
   plain: The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine.
   notes: 'First HTTP 200 of the ASP.NET sample (gvisor-windows ADR 0059 build): native 7.3 and 5.3 s, rewrite 5.2 and 4.8 s, rewrite-fxsave 5.3 and 7.3 s (workloads 49360965571, 49373810013); Linux engine 2.6 s. The order of the modes does not repeat between the two runs. Measured costs are defects. Next: collect the WINSTUB_ profile counts of a .NET start per mode (debug events by class, %fs base repairs, %fs debugger runs in shared JIT code, lazy-page fetch faults and walks of the assemblies), then cut what dominates.'
+
+- id: engine-android-redroid
+  title: Android apps via redroid
+  track: engine
+  kind: feature
+  state: parked
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights.
+  notes: 'Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid''s init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART''s JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative.'

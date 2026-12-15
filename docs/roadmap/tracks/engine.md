@@ -61,6 +61,7 @@ flowchart TB
     engine_win_device_fuse["○ No fuse device on<br/>Windows"]
     engine_linux_full_store_zero_free>"⚠ Full store blocks<br/>container removal"]
     engine_win_dotnet_slow_start>"⚠ .NET starts slowly<br/>on Windows"]
+    engine_android_redroid["⏸ Android apps via<br/>redroid"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -111,7 +112,7 @@ flowchart TB
     engine_win_lazy_text_missed_syscall ~~~ engine_win_device_fuse
     engine_win_store_stale_tempdir ~~~ engine_linux_full_store_zero_free
     engine_startup_healthcheck ~~~ engine_win_dotnet_slow_start
-    engine_win_device_fuse ~~~ engine_win_dotnet_slow_start
+    engine_win_device_fuse ~~~ engine_android_redroid
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -139,6 +140,7 @@ flowchart TB
     class engine_limits_linux_measured mixed
     class engine_linux_cpu_cap_undershoot,engine_events_dropped,engine_rootless_report,engine_userns_auto,engine_cpu_cap_4_overshoot,engine_win_ptrace,engine_win_clickhouse_slow_start,engine_startup_healthcheck,engine_linux_full_store_zero_free,engine_win_dotnet_slow_start finding
     class engine_textcache_256_memory_check,engine_win_device_fuse next
+    class engine_android_redroid parked
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -202,6 +204,7 @@ flowchart TB
 | `engine-win-device-fuse` | No fuse device on Windows | feature | windows-ci | next | unrated |  |  |  |  |  |  |  |
 | `engine-linux-full-store-zero-free` | Full store blocks container removal | defect | linux-ci | next | unrated |  |  | engine-linux-full-store-recovery |  |  |  | https://github.com/lhns/podman-portable/actions/runs/49267295587; https://github.com/lhns/podman-portable/actions/runs/49274524806; https://github.com/lhns/podman-portable/actions/runs/49308584840; https://github.com/lhns/podman-portable/actions/runs/49314356835; docs/limits.md |
 | `engine-win-dotnet-slow-start` | .NET starts slowly on Windows | defect | windows-ci | next | unrated |  |  | engine-win-jit-double-map |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/49360965571; https://github.com/lhns/podman-portable/actions/runs/49373810013 |
+| `engine-android-redroid` | Android apps via redroid | feature | windows-ci | parked | unrated |  |  |  |  |  |  |  |
 
 ### Details per node
 
@@ -262,6 +265,7 @@ flowchart TB
 | `engine-win-device-fuse` | No fuse device on Windows |  |  | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. | Measured by the sweep (workloads 48432496498, check device-fuse): fails in native, rewrite and rewrite-fxsave; Linux engine and stock give a char device 10,229. --device /dev/null:/dev/x works on all. Decide whether gVisor's Sentry offers a fuse device on Windows at all before building; related to engine-gpu-decision (host devices). 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). |  |  |  |  |
 | `engine-linux-full-store-zero-free` | Full store blocks container removal |  |  | On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space. | Release gate of v0.8.0, isolation-probes 49267295587 (pin-post070 1945c67), fill-linux-engine with --disk-reserve 0: fill.store.recover fail, free space 0 after rm -f iso-fill. Engine log: DELETE iso-fill 500, mkdir overlay/tempdirs/temp-dir-*: no space left on device, then the sqlite removal transaction: database or disk is full. Deterministic for a given build: the outcome tracks free space before the fill to the block (ok at 3704074240 and 3704070144, fail at 3704066048 and 3704061952 over 12 runs; the engine payload sits on the same volume, so the build size moves it). Not a regression: a bisect pointed at gvisor-windows store-wedge's overlay rename, but a diag build showed that code never runs here, and the pre-store-wedge build (e5cd328938) fails too with a 16 KiB pad (control 49314356835). The stock Podman row passed in every run (not shown to reach 0 free). The default reserve (256 MiB, ADR 0044) passes in every run. Known row in ci/isolation-probes/table.py until fixed; owner shipped v0.8.0 with it as a known issue (2026-12-14). Next: removal that works at 0 free with the reserve off (or refuse --disk-reserve 0 on Linux). 2026-12-14: Position (coordinator, 2026-12-14): next, after the v0.8.0 release. Fix options: remove containers when the store has 0 free bytes with the reserve off, or refuse --disk-reserve 0 on Linux. Part of the small parity defects (5 of the post-v0.8.0 plan). |  |  |  |  |
 | `engine-win-dotnet-slow-start` | .NET starts slowly on Windows |  |  | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. | First HTTP 200 of the ASP.NET sample (gvisor-windows ADR 0059 build): native 7.3 and 5.3 s, rewrite 5.2 and 4.8 s, rewrite-fxsave 5.3 and 7.3 s (workloads 49360965571, 49373810013); Linux engine 2.6 s. The order of the modes does not repeat between the two runs. Measured costs are defects. Next: collect the WINSTUB_ profile counts of a .NET start per mode (debug events by class, %fs base repairs, %fs debugger runs in shared JIT code, lazy-page fetch faults and walks of the assemblies), then cut what dominates. |  |  |  |  |
+| `engine-android-redroid` | Android apps via redroid |  |  | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. | Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid's init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART's JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative. |  |  |  |  |
 
 ### Folded items per node
 
