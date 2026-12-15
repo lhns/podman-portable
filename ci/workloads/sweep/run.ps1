@@ -26,6 +26,20 @@ function Sweep([string]$name, [scriptblock]$body) {
   Log "check $name"
   try { $r = (& $body) | Select-Object -Last 1; Result $name ([bool]$r.Ok) "$($r.Detail)" }
   catch { Result $name $false "exception: $(Brief "$_")" }
+  if ("$($r.Detail)" -match 'Cannot connect to Podman') { Dump-Hung $name }
+}
+# Once per run: when the engine stops answering, write its goroutines and winstub state to $Out (Windows engine; node
+# engine-win-api-hang-after-cp). runsc memdump -stacks goes over runsc's own control pipe, not the API.
+$script:Dumped = $false
+function Dump-Hung([string]$after) {
+  if ($script:Dumped -or -not $IsWindows -or $Mode -eq 'stock') { return }
+  $script:Dumped = $true
+  try {
+    $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
+    $pre = Join-Path $Out "hang-$after"
+    & $eng.Runsc memdump -stacks $eng.ID $pre 2>&1 | Out-Host
+    Log "engine stopped answering after $after; stacks: $(Test-Path "$pre.stacks.txt")"
+  } catch { Log "hang dump failed: $_" }
 }
 function Clean {
   foreach ($n in $script:Names) { & $podman rm -f -t 0 $n *> $null }
