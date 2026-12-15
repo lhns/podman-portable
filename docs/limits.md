@@ -33,7 +33,6 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - No systemd: no Quadlet, `podman generate systemd` or `auto-update`; healthchecks run from the engine's own loop. By design. `pp:engine-systemd-decision`.
 - No GPU or host devices (`--gpus`, `/dev/dri`), no block devices (unverified for `--gpus`). `pp:engine-gpu-decision`.
 - Windows engine: `--device /dev/fuse` fails (`stat /dev/fuse: no such file`); the Linux engine passes it through, and `--device /dev/null:/dev/x` works on both (feature sweep). `pp:engine-win-device-fuse`.
-- A container with a failing startup healthcheck (`--health-startup-cmd`) shows `unhealthy` instead of `starting`; `--health-start-period` is right (feature sweep). `pp:engine-startup-healthcheck`.
 - `podman container checkpoint` fails: criu is missing on the Windows engine, and the Linux engine says "requires root" like rootless stock Podman. No tree node; rootful Podman with criu was not compared (feature sweep).
 - No IPv6 beyond loopback, no ICMP to the internet (`ping 8.8.8.8` fails), no multicast; `--network host` is the engine's network, not the host's. No tree node yet.
 - `--userns=auto` fails, and there are no id-mapped mounts (`:idmap`). `pp:engine-userns-auto`.
