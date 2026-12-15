@@ -353,7 +353,7 @@ Sweep 'health-startup-interval' {
   $lastStart = { (& $podman inspect --format '{{range .State.Health.Log}}{{.Start}}|{{end}}' sw-hst 2>&1 | Out-String).Trim().TrimEnd('|').Split('|')[-1] }
   $a = & $lastStart; Start-Sleep 12; $b = & $lastStart
   $n = if ($streak -match '^\d+$') { [int]$streak } else { -1 }
-  Out-Of ($n -ge 3 -and $ok -and $up -le 10 -and $a -eq $b) "14 s of a failing startup check every 2 s: failing streak $streak (3 or more expected); healthy $up s after it passes (status $($box.h), 10 s at most); newest check $a, 12 s later $b (unchanged expected, regular interval 60 s)"
+  Out-Of ($n -ge 2 -and $ok -and $up -le 10 -and $a -eq $b) "14 s of a failing startup check every 2 s: failing streak $streak (2 or more expected: the interval counts from the end of a probe, as Podman's timer, and a probe takes up to 5 s in the rewrite modes; the regular 60 s interval gives 0); healthy $up s after it passes (status $($box.h), 10 s at most); newest check $a, 12 s later $b (unchanged expected, regular interval 60 s)"
 }
 
 # ---------------------------------------------------------------- one running container for cp, exec, stats
