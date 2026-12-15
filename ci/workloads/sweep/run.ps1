@@ -229,7 +229,7 @@ foreach ($procs in 1, 2, 4) {
       $r = P 90 @('run', '--rm', '--cpus', "$c", $udpImg, 'sh', '-c', "echo $cpuWinB64 | base64 -d >/tmp/w.py && python -u /tmp/w.py $procs")
       $v = if ($r.Out -match 'CPUWIN ([\d.]+)') { [double]$Matches[1] } else { -1 }
       $want = [math]::Min($c, $procs)
-      Out-Of ($v -ge 0.9 * $want -and $v -le 1.1 * $want) "--cpus $c, $procs busy: $v cores by cpu.stat usage_usec over 6 s (want $want); exit $($r.Rc) $(Brief $r.Out 80)"
+      Out-Of ($v -ge 0.9 * $want -and $v -le 1.1 * $want) "--cpus $c, $procs busy: $v cores by cpu.stat usage_usec over 6 s (want $want); exit $($r.Rc) $(Brief $r.Out 200)"
     }
   }
 }
