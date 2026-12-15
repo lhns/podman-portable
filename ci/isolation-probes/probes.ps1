@@ -486,6 +486,7 @@ try {
     $runId = if ($Reserve -eq 'on') { "$px.share.api.run" } else { "info.$px.share.api.run" }
     $ids = @("$px.share.container", "$px.share.engine", "$px.share.api.ps", "$px.share.api.version", "$px.share.api.inspect", "$px.share.api.logs", $createId, $runId, "$px.share.recover", "$px.store.container", "$px.store.engine", "$px.store.recover")
     if ($Reserve -eq 'on') { $ids += "$px.share.left", "$px.store.left" }
+    if ($Reserve -eq 'off') { $ids += "$px.store.rm" }
     # 'kept' when at least 128 MiB of the volume is free right after the fill (the reserve held), else 'used'.
     function Left([string]$id) { $n = FreeAll; Probe $id $(if ($n -ge 128MB) { 'kept' } else { 'used' }); Detail $id "free $n" }
     Grp 'fill' $ids {
@@ -522,7 +523,24 @@ try {
       Rec "$px.store.container" $r 'res'
       if ($Reserve -eq 'on') { Left "$px.store.left" }
       Probe "$px.store.engine" $(if (Ok (P @('info') 120)) { 'alive' } else { 'dead' })
-      [void](P @('rm', '-f', '-t', '0', 'iso-fill') 300)
+      # Reserve off on Linux: the volume is padded to exactly 0 free bytes first, so the removal is measured at 0 free on every
+      # target (whether a fill ends at 0 depends on the starting free space to the block; node engine-linux-full-store-zero-free).
+      $pads = @()
+      if ($Reserve -eq 'off' -and -not $win) {
+        $f0 = Free
+        foreach ($bs in 4096, 1) { $pf = Join-Path $Share "pad$bs"; $pads += $pf; & dd if=/dev/zero "of=$pf" "bs=$bs" 2>&1 | Out-Null }
+        Detail "info.$px.free" "store fill left $f0; padded to $(Free) before the removal"
+      }
+      $r = P @('rm', '-f', '-t', '0', 'iso-fill') 300
+      if ($Reserve -eq 'off' -and $win) { Probe "$px.store.rm" 'n/a'; Detail "$px.store.rm" 'not padded on Windows' }
+      if ($pads) {
+        Probe "$px.store.rm" $(if (Ok $r) { 'ok' } else { 'fail' })
+        if (-not (Ok $r)) { Detail "$px.store.rm" "rc=$($r.rc) $(Head $r.out)" }
+        Detail "info.$px.free" "after the removal at 0 free: $(Free)"
+        foreach ($pf in $pads) { Remove-Item -LiteralPath $pf -Force -ErrorAction SilentlyContinue }
+        # The workaround of limits.md: free some space on the volume, remove again.
+        if (-not (Ok $r)) { $r2 = P @('rm', '-f', '-t', '0', 'iso-fill') 300; Detail "$px.store.rm" "after freeing the pad: rm rc=$($r2.rc) $(Head $r2.out)" }
+      }
       Start-Sleep 5
       Detail "info.$px.free" "after removing the store fill: $(Free)"
       Probe "$px.store.recover" $(if (Ok (P @('run', '--rm', $Img.alpine, 'true') 300)) { 'ok' } else { 'fail' })

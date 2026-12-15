@@ -40,6 +40,11 @@ $o = Run-Sh $alp "$WorkloadDir\pids.sh" @('--pids-limit', '20')
 $n = if ($o -match 'PIDS (\d+)') { [int]$Matches[1] } else { -1 }
 Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleeps started with --pids-limit 20; $($o.Trim())"
 
+# --- keyrings: 250 processes each join a new session keyring and exit; Linux frees a keyring with its last process, so none
+# fails (node sentry-keyring-release; the Sentry kept them all and the 201st failed with EDQUOT).
+$o = Run-Py "$WorkloadDir\keyjoin.py" @() @('250')
+Check 'keyring-session-release' ($o -match 'KEYJOIN 250 0\b') "250 joins of a new session keyring, one process each: $($o.Trim())"
+
 # --- cpu (gvisor-windows ADR 0038: a Windows job per cgroup over the stub processes). A container's CPU is measured as the
 # CPU time of the winstub-*.exe processes since it started, sampled every 100 ms (a stub that ends keeps its last
 # value), over a window inside the busy time. cpuwork.py N SECS runs N busy processes; WORK counts their loop rounds.
@@ -86,6 +91,11 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   $r1 = Get-RunscCpu
   $a = $snaps | Where-Object { $_.T -ge $w0 } | Select-Object -First 1
   $b = $snaps | Where-Object { $_.T -ge $w1 } | Select-Object -First 1
+  # The same rate over each 3 s piece of the window, to see whether one burst at an edge decides the result.
+  $pieces = for ($t = $w0; $t + 3 -le $w1; $t += 3) {
+    $pa = $snaps | Where-Object { $_.T -ge $t } | Select-Object -First 1; $pb = $snaps | Where-Object { $_.T -ge $t + 3 } | Select-Object -First 1
+    if ($pa -and $pb -and $pb.T -gt $pa.T) { $v = 0.0; foreach ($k in $pb.Cpu.Keys) { $v += $pb.Cpu[$k] - $(if ($pa.Cpu.ContainsKey($k)) { $pa.Cpu[$k] } else { 0 }) }; [math]::Round($v / ($pb.T - $pa.T), 3) }
+  }
   $cores = -1; $jobCores = -1; $top = ''
   if ($a -and $b -and $b.T -gt $a.T) {
     $dt = $b.T - $a.T; $tot = 0.0; $jt = 0.0; $d = @{}
@@ -96,15 +106,16 @@ function Measure-Container([string]$name, [string[]]$runArgs, [string]$b64, [str
   $log = & $podman logs $name 2>&1 | Out-String
   & $podman rm -f $name *> $null
   $whole = 0.0; foreach ($v in $cpu.Values) { $whole += $v }
-  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = [regex]::Match($log, 'CG [^\n]*').Value; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
+  [pscustomobject]@{ Cores = $cores; JobCores = $jobCores; Top = $top; Pieces = ($pieces -join ' '); StubCpu = $whole; RunscCpu = $r1 - $r0; Log = $log; Job = [regex]::Match($log, 'CG [^\n]*').Value; Wall = $sw.Elapsed.TotalSeconds; Stubs = $cpu.Count; Samples = $snaps.Count }
 }
 
-# N busy processes for 14 s under --cpus C: the container gets min(C, N) cores, within 10 %.
+# N busy processes for 26 s under --cpus C: the container gets min(C, N) cores, within 10 %, over 18 s (5 to 23 s after the start).
+# The window was 6 s: 4 processes under 0.5 cores gave 0.496 to 0.551 there (node engine-cpu-cap-4-overshoot); the 3 s pieces show the spread.
 foreach ($procs in 1, 4) {
   foreach ($c in 0.5, 1.5) {
-    $m = Measure-Container 'wl-cpu' @('--cpus', "$c") $cpuB64 "$procs 14" 5 11
+    $m = Measure-Container 'wl-cpu' @('--cpus', "$c") $cpuB64 "$procs 26" 5 23
     $want = [math]::Min($c, $procs)
-    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU, $([math]::Round($m.JobCores, 3)) of it in a job (want $want +-10%; $($m.Stubs) stubs, $($m.Samples) samples, top [$($m.Top)], runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
+    Check "cpu-cap-$procs-$c" ($m.Cores -ge 0 -and [math]::Abs($m.Cores - $want) -le 0.1 * $want) "--cpus $c with $procs busy processes: $([math]::Round($m.Cores, 3)) cores of stub CPU, $([math]::Round($m.JobCores, 3)) of it in a job (want $want +-10%; 3 s pieces [$($m.Pieces)]; $($m.Stubs) stubs, $($m.Samples) samples, top [$($m.Top)], runsc.exe CPU $([math]::Round($m.RunscCpu, 1)) s, $nvcpu vCPUs); $($m.Log.Trim()); cpu.stat [$($m.Job)]"
   }
 }
 

@@ -144,6 +144,13 @@ for i in $(seq 30); do o=$("$PODMAN" run --rm "$ALP" true 2>&1) || { bad=$((bad 
 [ $bad = 0 ] && ok=1 || ok=0
 chk keyring-no-quota $ok "250 podman exec and 30 podman run --rm: $bad failed${first:+; first: $first}"
 
+# --- keyrings in the Sentry: 250 processes each join a new session keyring and exit; Linux frees each keyring when its last
+# process is gone, so none fails (node sentry-keyring-release; the Sentry kept them all and the 201st failed with EDQUOT).
+o=$(run_py keyjoin.py 250)
+set -- $(echo "$o" | sed -n 's/^KEYJOIN //p')
+[ "${1:-}" = 250 ] && [ "${2:-}" = 0 ] && ok=1 || ok=0
+chk keyring-session-release $ok "250 joins of a new session keyring, one process each: $(echo "$o" | tr '\n' ' ')"
+
 # --- CPU caps (gated on not exceeding the cap; how close they come is printed). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
 # idle rate measured before the container starts is subtracted.
 tck=$(getconf CLK_TCK); uidn=$(id -u)
@@ -170,7 +177,7 @@ cpu_run() { # name, procs, cpus ("" for uncapped)
   idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   local bb; bb=$(b64f cpuwork.py)
-  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $procs 14; grep -E 'usage_usec|nr_throttled|throttled_usec' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
+  "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $procs 14; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
   t0=$(now_ns)
   sleep_until "$t0" 5; a=$(ticks); t1=$(now_ns)
   sleep_until "$t0" 11; b=$(ticks); t2=$(now_ns)
@@ -181,9 +188,9 @@ cpu_run() { # name, procs, cpus ("" for uncapped)
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
   local d="${c:+--cpus $c }with $procs busy processes: $cores cores of host CPU over ${dt} s (idle $idle subtracted, want $want); $log; host nproc $(nproc)"
-  # Gated: a cap is never exceeded (10 % for the sampling). On Linux the Sentry's tick throttle charges whole ticks, so a
-  # capped container gets less than its cap (run 47218246948: 0.40 and 0.33 cores for 0.5); that undershoot is printed only.
-  if [ -n "$c" ]; then fl "$cores <= $want * 1.1" && ok=1 || ok=0; chk "$name" $ok "$d (gate: at most 110 % of want)"; else info "$name" "$d"; fi
+  # Gated: a capped container gets its cap within 10 %, as on Linux and on the Windows engine (node engine-linux-cpu-cap-undershoot:
+  # the Sentry's tick throttle gave 0.40 and 0.33 cores for 0.5, run 47218246948).
+  if [ -n "$c" ]; then fl "$cores >= $want * 0.9 && $cores <= $want * 1.1" && ok=1 || ok=0; chk "$name" $ok "$d (gate: 90 to 110 % of want)"; else info "$name" "$d"; fi
 }
 for procs in 1 4; do
   for c in 0.5 1.5; do cpu_run "cpu-cap-$procs-$c" "$procs" "$c"; done

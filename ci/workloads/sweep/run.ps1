@@ -4,12 +4,15 @@
 # stock (the runner's own Podman, run.ps1 uses `podman` for this workload). Results are read into docs/feature-sweep.md.
 # Gated (node engine-restart-policy-on-start): restart policies across an engine restart, what podman-restart.service does on Linux.
 $Gated = @('restart-always-after-engine-restart', 'restart-unless-stopped-after-engine-restart', 'restart-no-policy-stays-stopped', 'restart-unless-stopped-user-stopped-stays-stopped')
+# Gated on the engines (small parity defects, 2026-12-15): startup healthchecks (pp:engine-startup-healthcheck), /dev/fuse
+# (pp:engine-win-device-fuse) and start events on a stream (pp:engine-events-dropped). On stock they stay info (the control).
+if ($Mode -ne 'stock') { $Gated += 'health-startup-status', 'health-startup-interval', 'device-fuse', 'device-fuse-open', 'events-start-delivered' }
 $img = 'docker.io/library/alpine:3.20'
 $webImg = 'docker.io/library/busybox:1.36'   # alpine's busybox has no httpd applet
 $udpImg = 'docker.io/library/python:3.12-alpine'
 $regImg = 'docker.io/library/registry:2'
 $htpImg = 'docker.io/library/httpd:2-alpine'
-$script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-rs', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hst', 'sw-udp', 'sw-web',
+$script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-rs', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hss', 'sw-hst', 'sw-udp', 'sw-web',
   'sw-podweb', 'sw-x', 'sw-log', 'sw-c1', 'sw-reg', 'sw-vol', 'sw-kube-web'
 
 function P([int]$sec, [string[]]$a) { Invoke-Timed $sec $a }
@@ -203,6 +206,57 @@ Sweep 'device-fuse' {
   $r = P 60 @('run', '--rm', '--device', '/dev/fuse', $img, 'ls', '-l', '/dev/fuse')
   Out-Of ($r.Rc -eq 0 -and $r.Out -match '^c') "exit $($r.Rc): $(Brief $r.Out 140)"
 }
+# The device must work, not only exist: opening /dev/fuse succeeds on Linux without a mount (a read then waits for one).
+Sweep 'device-fuse-open' {
+  $r = P 60 @('run', '--rm', '--device', '/dev/fuse', $img, 'sh', '-c', 'exec 3<>/dev/fuse && echo fuse-opened')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match 'fuse-opened') "exit $($r.Rc): $(Brief $r.Out 140)"
+}
+# Diagnosis (info): the engine's own /dev as a privileged container sees it (Podman adds every device of the engine's /dev).
+Sweep 'device-engine-dev' {
+  $r = P 60 @('run', '--rm', '--privileged', $img, 'sh', '-c', 'ls -l /dev | grep "^c" | awk "{print \$5 \$6 \$NF}" | tr "\n" " "')
+  Out-Of ($r.Rc -eq 0 -and $r.Out -match 'fuse') "exit $($r.Rc): $(Brief $r.Out 400)"
+}
+
+# ---------------------------------------------------------------- events: every container start reaches a podman events stream
+# Node engine-events-dropped. A stream reader runs from the start; three containers are exec'd in a loop (each exec writes events
+# to the same file, as healthcheck probes do) while 20 containers start one by one. Every start must arrive on the stream; the
+# events read back from the file afterwards (not streamed) say whether a missing one was written. Stock runs it on the file backend.
+Sweep 'events-start-delivered' {
+  $g = @(if ($Mode -eq 'stock') { '--events-backend', 'file' })
+  $evOut = Join-Path $tmp 'events.txt'; $evErr = Join-Path $tmp 'events.err'
+  $since = (Get-Date).ToUniversalTime().AddSeconds(-2).ToString('yyyy-MM-ddTHH:mm:ssZ')
+  $evArgs = $g + @('events', '--filter', 'type=container', '--filter', 'event=start', '--format', '{{.ID}}')
+  $reader = Start-Process -FilePath $podman -ArgumentList $evArgs -RedirectStandardOutput $evOut -RedirectStandardError $evErr -PassThru -NoNewWindow
+  Start-Sleep 3
+  foreach ($i in 1..3) { P 60 ($g + @('run', '-d', '--name', "sw-evx$i", $img, 'sleep', '600')) | Out-Null }
+  $stop = Join-Path $tmp 'ev-stop'
+  $load = foreach ($i in 1..3) {
+    Start-Job { param($p, $g, $n, $stop) $d = (Get-Date).AddSeconds(150); while ((Get-Date) -lt $d -and -not (Test-Path $stop)) { & $p @g exec $n true *> $null } } -ArgumentList $podman, $g, "sw-evx$i", $stop
+  }
+  $ids = @()
+  foreach ($i in 1..20) {
+    $o = P 60 ($g + @('run', '-d', '--name', "sw-ev$i", $img, 'true'))
+    if ($o.Rc -eq 0) { $ids += ($o.Out -split '\s+' | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Select-Object -Last 1) }
+  }
+  Start-Sleep 5
+  New-Item -ItemType File -Force $stop | Out-Null
+  $load | Wait-Job -Timeout 60 | Out-Null; $load | Remove-Job -Force
+  Start-Sleep 5
+  try { $reader | Stop-Process -Force -ErrorAction Stop } catch {}
+  $got = @(if (Test-Path $evOut) { Get-Content $evOut | Where-Object { $_ -match '^[0-9a-f]{64}$' } })
+  $other = @(if (Test-Path $evOut) { Get-Content $evOut | Where-Object { $_ -and $_ -notmatch '^[0-9a-f]{64}$' } }) + @(if (Test-Path $evErr) { Get-Content $evErr | Where-Object { $_ } })
+  $until = (Get-Date).ToUniversalTime().AddSeconds(1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+  Start-Sleep 2
+  $inFile = (P 60 ($g + @('events', '--since', $since, '--until', $until, '--filter', 'type=container', '--filter', 'event=start', '--format', '{{.ID}}'))).Out -split '\s+'
+  $miss = @($ids | Where-Object { $_ -notin $got })
+  $missWritten = @($miss | Where-Object { $_ -in $inFile }).Count
+  $execs = (P 60 ($g + @('events', '--since', $since, '--until', $until, '--filter', 'event=exec', '--format', '{{.ID}}'))).Out -split '\s+' | Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
+  $logger = (P 30 @('info', '--format', '{{.Host.EventLogger}}')).Out
+  foreach ($i in 1..20) { & $podman @g rm -f "sw-ev$i" *> $null }
+  foreach ($i in 1..3) { & $podman @g rm -f -t 0 "sw-evx$i" *> $null }
+  Remove-Item $stop -Force -ErrorAction SilentlyContinue
+  Out-Of ($ids.Count -eq 20 -and $miss.Count -eq 0) "logger $logger$(if ($g) { ' (file forced)' }); $($ids.Count) of 20 started, $($got.Count) start events streamed, $($miss.Count) missing ($missWritten of them in the file read back); $execs exec events meanwhile; other stream lines: $(Brief ($other -join ' | ') 300)"
+}
 
 # ---------------------------------------------------------------- checkpoint / restore (expected unsupported)
 Sweep 'checkpoint-restore' {
@@ -245,18 +299,39 @@ Sweep 'health-start-period' {
   if (-not $ok) { $m = P 30 @('healthcheck', 'run', 'sw-hsp'); $man = "; no scheduled run: podman healthcheck run exit $($m.Rc), status then $(Health 'sw-hsp')" }
   Out-Of ($early -eq 'starting' -and $ok) "failing check inside the start period: status $early (starting expected); after the check passes: $($box.h)$man"
 }
-Sweep 'health-startup-check' {
-  $r = P 60 @('run', '-d', '--name', 'sw-hst', '--health-startup-cmd', 'test -f /tmp/up', '--health-startup-interval', '2s', '--health-startup-retries', '30',
-    '--health-cmd', 'true', '--health-interval', '2s', $img, 'sleep', '600')
+# Startup healthcheck status, by hand (1 h intervals, so no scheduler interferes; stock runs the same): in Podman's healthcheck.go
+# (5.7 and 6.2) a failing startup check outside a start period counts toward the regular --health-retries, so the status goes
+# starting, starting, unhealthy with --health-retries 3, and healthy once the startup check passes.
+Sweep 'health-startup-status' {
+  $r = P 60 @('run', '-d', '--name', 'sw-hss', '--health-startup-cmd', 'test -f /tmp/up', '--health-startup-interval', '1h', '--health-startup-retries', '100',
+    '--health-cmd', 'true', '--health-interval', '1h', '--health-retries', '3', $img, 'sleep', '600')
   if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
-  Start-Sleep 10
-  $early = Health 'sw-hst'
+  $seq = @(Health 'sw-hss')
+  foreach ($i in 1..4) { P 30 @('healthcheck', 'run', 'sw-hss') | Out-Null; $seq += Health 'sw-hss' }
+  P 30 @('exec', 'sw-hss', 'touch', '/tmp/up') | Out-Null
+  foreach ($i in 1..2) { P 30 @('healthcheck', 'run', 'sw-hss') | Out-Null; $seq += Health 'sw-hss' }
+  $want = 'starting starting starting unhealthy unhealthy healthy healthy'
+  Out-Of (($seq -join ' ') -eq $want) "status at start, after 4 failing and 2 passing startup runs: $($seq -join ' ') (Podman's code: $want)"
+}
+# Startup healthcheck scheduling (engines; stock schedules with systemd timers, which do not run for this CI user): Podman runs the
+# startup check every --health-startup-interval until it passes, then the regular check every --health-interval.
+Sweep 'health-startup-interval' {
+  if ($Mode -eq 'stock') { return Out-Of $true 'not run: stock schedules healthchecks with systemd timers, which do not run in this CI session' }
+  $r = P 60 @('run', '-d', '--name', 'sw-hst', '--health-startup-cmd', 'test -f /tmp/up', '--health-startup-interval', '2s', '--health-startup-retries', '100',
+    '--health-cmd', 'true', '--health-interval', '60s', '--health-retries', '100', $img, 'sleep', '600')
+  if ($r.Rc -ne 0) { return Out-Of $false "run exit $($r.Rc): $(Brief $r.Out)" }
+  Start-Sleep 14
+  $streak = (& $podman inspect --format '{{.State.Health.FailingStreak}}' sw-hst 2>&1 | Out-String).Trim()
   P 30 @('exec', 'sw-hst', 'touch', '/tmp/up') | Out-Null
+  $sw = [Diagnostics.Stopwatch]::StartNew()
   $box = @{ h = '' }
   $ok = Wait-Until 40 { $box.h = Health 'sw-hst'; $box.h -eq 'healthy' }
-  $man = ''
-  if (-not $ok) { $m = P 30 @('healthcheck', 'run', 'sw-hst'); $man = "; no scheduled run: podman healthcheck run exit $($m.Rc), status then $(Health 'sw-hst')" }
-  Out-Of ($early -eq 'starting' -and $ok) "startup check failing: status $early (starting expected, the regular check must wait); after it passes: $($box.h)$man"
+  $up = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+  # Log entries (Podman keeps the last 5): the newest Start must not change within 12 s once the 60 s regular check took over.
+  $lastStart = { (& $podman inspect --format '{{range .State.Health.Log}}{{.Start}}|{{end}}' sw-hst 2>&1 | Out-String).Trim().TrimEnd('|').Split('|')[-1] }
+  $a = & $lastStart; Start-Sleep 12; $b = & $lastStart
+  $n = if ($streak -match '^\d+$') { [int]$streak } else { -1 }
+  Out-Of ($n -ge 3 -and $ok -and $up -le 10 -and $a -eq $b) "14 s of a failing startup check every 2 s: failing streak $streak (3 or more expected); healthy $up s after it passes (status $($box.h), 10 s at most); newest check $a, 12 s later $b (unchanged expected, regular interval 60 s)"
 }
 
 # ---------------------------------------------------------------- one running container for cp, exec, stats
