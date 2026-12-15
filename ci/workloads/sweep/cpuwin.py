@@ -1,5 +1,5 @@
 # N busy processes for 14 s; prints "CPUWIN <cores>": the cgroup's usage_usec (cpu.stat) from 5 to 11 s over that wall time.
-# On Linux the kernel's exact CPU time; on the engines the Sentry's tick-sampled count (node engine-linux-cpu-cap-undershoot).
+# On Linux the kernel's exact CPU time; on the engines the charged host CPU time (gvisor-windows ADR 0065).
 import os, sys, time
 
 def usage():

@@ -7,6 +7,9 @@ $Gated = @('restart-always-after-engine-restart', 'restart-unless-stopped-after-
 # Gated on the engines (small parity defects, 2026-12-15): startup healthchecks (pp:engine-startup-healthcheck), /dev/fuse
 # (pp:engine-win-device-fuse) and start events on a stream (pp:engine-events-dropped). On stock they stay info (the control).
 if ($Mode -ne 'stock') { $Gated += 'health-startup-status', 'health-startup-interval', 'device-fuse', 'device-fuse-open', 'events-start-delivered' }
+# Gated on the engines (pp:engine-cpu-stat-usage): a capped container's cpu.stat usage_usec is its CPU time within 10 %, not a tick
+# sample (gvisor-windows ADR 0065). Stock is the control.
+if ($Mode -ne 'stock') { foreach ($p in 1, 2, 4) { foreach ($c in '0.5', '1.5') { $Gated += "cpu-cap-cgroup-$p-$c" } } }
 $img = 'docker.io/library/alpine:3.20'
 $webImg = 'docker.io/library/busybox:1.36'   # alpine's busybox has no httpd applet
 $udpImg = 'docker.io/library/python:3.12-alpine'
@@ -217,8 +220,8 @@ Sweep 'device-engine-dev' {
   Out-Of ($r.Rc -eq 0 -and $r.Out -match 'fuse') "exit $($r.Rc): $(Brief $r.Out 400)"
 }
 
-# ---------------------------------------------------------------- CPU caps by the cgroup's own count (info; the control for
-# pp:engine-linux-cpu-cap-undershoot): on stock the kernel's exact CPU time of the container under --cpus, 1, 2 and 4 busy processes.
+# ---------------------------------------------------------------- CPU caps by the cgroup's own count (gated on the engines, see
+# $Gated): on stock the kernel's exact CPU time of the container under --cpus, 1, 2 and 4 busy processes.
 $cpuWinB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Content -Raw (Join-Path $WorkloadDir 'cpuwin.py')) -replace "`r", '')))
 foreach ($procs in 1, 2, 4) {
   foreach ($c in 0.5, 1.5) {
