@@ -191,7 +191,6 @@ flowchart TB
 - `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 - `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
-- `engine-win-ptrace`: ptrace does not work on Windows
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
 - `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy
 - `engine-win-device-fuse`: No fuse device on Windows
@@ -352,7 +351,7 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 55 nodes (40 done, 15 next)
+- [engine - engine](roadmap/tracks/engine.md): 55 nodes (40 done, 1 in progress, 14 next)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
