@@ -175,6 +175,7 @@ flowchart TB
 | Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
 | No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | Full store blocks container removal | ⚠ open | On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space. |
+| .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -198,6 +199,7 @@ flowchart TB
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
 - `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy
 - `engine-win-device-fuse`: No fuse device on Windows
+- `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
 
 **linux-ci**
 
@@ -238,7 +240,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-14.
+Generated on 2026-12-15.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -352,7 +354,7 @@ Generated on 2026-12-14.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 54 nodes (38 done, 16 next)
+- [engine - engine](roadmap/tracks/engine.md): 55 nodes (38 done, 17 next)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

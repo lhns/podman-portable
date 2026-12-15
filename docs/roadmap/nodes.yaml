@@ -2018,3 +2018,26 @@
   plain: v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
   notes: 'Tag v0.8.0 at 5b9691f (same engine and launcher sources as the gated 1945c67, gvisor-windows 563a8c9065); release.yml 49324155945. Gate runs in gvisor-windows results 3zh. Known issues: gw:platform-native-fs-base-lost-silent, pp:engine-linux-full-store-zero-free. Not included: restart-on-start, proxy-config (merge after).'
   confirmed: 2026-12-14
+
+- id: engine-win-dotnet-slow-start
+  title: .NET starts slowly on Windows
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/workloads-hard-apps.md
+  - https://github.com/lhns/podman-portable/actions/runs/49360965571
+  - https://github.com/lhns/podman-portable/actions/runs/49373810013
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - engine-win-jit-double-map
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine.
+  notes: 'First HTTP 200 of the ASP.NET sample (gvisor-windows ADR 0059 build): native 7.3 and 5.3 s, rewrite 5.2 and 4.8 s, rewrite-fxsave 5.3 and 7.3 s (workloads 49360965571, 49373810013); Linux engine 2.6 s. The order of the modes does not repeat between the two runs. Measured costs are defects. Next: collect the WINSTUB_ profile counts of a .NET start per mode (debug events by class, %fs base repairs, %fs debugger runs in shared JIT code, lazy-page fetch faults and walks of the assemblies), then cut what dominates.'
