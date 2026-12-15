@@ -1,6 +1,6 @@
 # 0023. Each container gets its own session keyring again
 
-- Status: Proposed (worker, 2026-12-15)
+- Status: Accepted (owner, 2026-12-15)
 - Date: 2026-12-15
 
 ## Context

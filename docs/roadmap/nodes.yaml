@@ -1654,21 +1654,22 @@
   title: cpu-cap-4-0.5 overshoots to 0.55
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/48074286824
+  - https://github.com/lhns/podman-portable/actions/runs/49513390508
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
   start: '2026-12-08'
-  end: ''
+  end: 2026-12-15
   folded: []
   overview: false
   plain: With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check.
-  notes: 'oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Not sampling noise: with 3 s pieces over an 18 s window the job''s stub CPU is steadily 1 to 9 % over the cap (4-0.5: 0.505 to 0.545, mean 0.52; workloads 49513390508), and WORK does not track the measured cores across runs. Windows'' hard cap gives a little more than asked; the 6 s window sometimes caught 10 %. Change: the oom check measures 26 s runs over 5 to 23 s (gate unchanged, +-10 %). Owner choice: accept this (Linux CFS holds about 1 %), or scale the job rate down by the measured bias, or add Sentry-side feedback.'
+  notes: 'oom (native) cpu-cap-4-0.5: 0.551 cores of stub CPU against 0.5 +-10% (20 stubs, 191 samples, nr_throttled 0) in workloads 48074286824 on sqlite-wal; recurring per the coordinator. Repeats measured in workloads cpu,oom x3 on pin-post070 (48096598038, 48096613988, 48096634727) and sqlite-wal (48096654441, 48096672317, 48096692447). Either the job-object rate rounds up or the sampling window; not yet diagnosed. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Not sampling noise: with 3 s pieces over an 18 s window the job''s stub CPU is steadily 1 to 9 % over the cap (4-0.5: 0.505 to 0.545, mean 0.52; workloads 49513390508), and WORK does not track the measured cores across runs. Windows'' hard cap gives a little more than asked; the 6 s window sometimes caught 10 %. Change: the oom check measures 26 s runs over 5 to 23 s (gate unchanged, +-10 %). Owner choice: accept this (Linux CFS holds about 1 %), or scale the job rate down by the measured bias, or add Sentry-side feedback. 2026-12-15: Closed by the owner (2026-12-15): accepted as a known, bounded difference. Windows'' job hard cap gives steadily 1 to 9 % more than asked over 3 s pieces (4 x 0.5: 0.505 to 0.545, mean 0.52, workloads 49513390508); not sampling noise. The oom check now measures 26 s runs over 5 to 23 s (gate +-10 % unchanged); limits.md records the difference.'
 - id: engine-podman-sqlite-wal
   title: Podman state DB in WAL mode
   track: engine
@@ -1988,7 +1989,7 @@
   title: Full store blocks container removal
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/49267295587
@@ -1996,18 +1997,19 @@
   - https://github.com/lhns/podman-portable/actions/runs/49308584840
   - https://github.com/lhns/podman-portable/actions/runs/49314356835
   - docs/limits.md
+  - https://github.com/lhns/podman-portable/actions/runs/49515153984
   verdict_quote: ''
   headline: ''
   depends_on:
   - engine-linux-full-store-recovery
   replaced_by: []
   lane: linux-ci
-  start: ''
-  end: ''
+  start: 2026-12-15
+  end: 2026-12-15
   folded: []
   overview: false
   plain: On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space.
-  notes: 'Release gate of v0.8.0, isolation-probes 49267295587 (pin-post070 1945c67), fill-linux-engine with --disk-reserve 0: fill.store.recover fail, free space 0 after rm -f iso-fill. Engine log: DELETE iso-fill 500, mkdir overlay/tempdirs/temp-dir-*: no space left on device, then the sqlite removal transaction: database or disk is full. Deterministic for a given build: the outcome tracks free space before the fill to the block (ok at 3704074240 and 3704070144, fail at 3704066048 and 3704061952 over 12 runs; the engine payload sits on the same volume, so the build size moves it). Not a regression: a bisect pointed at gvisor-windows store-wedge''s overlay rename, but a diag build showed that code never runs here, and the pre-store-wedge build (e5cd328938) fails too with a 16 KiB pad (control 49314356835). The stock Podman row passed in every run (not shown to reach 0 free). The default reserve (256 MiB, ADR 0044) passes in every run. Known row in ci/isolation-probes/table.py until fixed; owner shipped v0.8.0 with it as a known issue (2026-12-14). Next: removal that works at 0 free with the reserve off (or refuse --disk-reserve 0 on Linux). 2026-12-14: Position (coordinator, 2026-12-14): next, after the v0.8.0 release. Fix options: remove containers when the store has 0 free bytes with the reserve off, or refuse --disk-reserve 0 on Linux. Part of the small parity defects (5 of the post-v0.8.0 plan). 2026-12-15: Measured parity (branch parity-defects, isolation probes 49515153984, fill only, exe of 49267285019): with the volume padded to exactly 0 free, rootful Podman on Linux also fails podman rm (sqlite rollback, rc 125), and on both a retry after 1 MiB is freed removes the container and the space comes back (rows fill.store.rm fail/fail, fill.store.recover ok/ok). The engine only reaches exactly 0 more often (its fill left 0, Podman''s ext4 fill 36864 bytes). No code fix; limits.md says so and fill.store.recover is no longer a known row. Proposed: close as matching Linux Podman (owner).'
+  notes: 'Release gate of v0.8.0, isolation-probes 49267295587 (pin-post070 1945c67), fill-linux-engine with --disk-reserve 0: fill.store.recover fail, free space 0 after rm -f iso-fill. Engine log: DELETE iso-fill 500, mkdir overlay/tempdirs/temp-dir-*: no space left on device, then the sqlite removal transaction: database or disk is full. Deterministic for a given build: the outcome tracks free space before the fill to the block (ok at 3704074240 and 3704070144, fail at 3704066048 and 3704061952 over 12 runs; the engine payload sits on the same volume, so the build size moves it). Not a regression: a bisect pointed at gvisor-windows store-wedge''s overlay rename, but a diag build showed that code never runs here, and the pre-store-wedge build (e5cd328938) fails too with a 16 KiB pad (control 49314356835). The stock Podman row passed in every run (not shown to reach 0 free). The default reserve (256 MiB, ADR 0044) passes in every run. Known row in ci/isolation-probes/table.py until fixed; owner shipped v0.8.0 with it as a known issue (2026-12-14). Next: removal that works at 0 free with the reserve off (or refuse --disk-reserve 0 on Linux). 2026-12-14: Position (coordinator, 2026-12-14): next, after the v0.8.0 release. Fix options: remove containers when the store has 0 free bytes with the reserve off, or refuse --disk-reserve 0 on Linux. Part of the small parity defects (5 of the post-v0.8.0 plan). 2026-12-15: Measured parity (branch parity-defects, isolation probes 49515153984, fill only, exe of 49267285019): with the volume padded to exactly 0 free, rootful Podman on Linux also fails podman rm (sqlite rollback, rc 125), and on both a retry after 1 MiB is freed removes the container and the space comes back (rows fill.store.rm fail/fail, fill.store.recover ok/ok). The engine only reaches exactly 0 more often (its fill left 0, Podman''s ext4 fill 36864 bytes). No code fix; limits.md says so and fill.store.recover is no longer a known row. Proposed: close as matching Linux Podman (owner). 2026-12-15: Closed by the owner (2026-12-15) as parity: rootful Podman on Linux also fails podman rm at exactly 0 free, and both remove the container once space is freed (isolation probes 49515153984, rows fill.store.rm and fill.store.recover). No code change; limits.md and table.py updated on parity-defects.'
 
 - id: release-v080
   title: Release v0.8.0

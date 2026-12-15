@@ -56,11 +56,16 @@ schedule() { # id, source (event, reconcile)
       # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
       if [[ $st != true\ * ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
       if [[ -n $siv && -n $started && ${st#true } != "$started" ]]; then ok=0 cur=$siv; log "${id:0:12}: restarted, startup check again"; fi
+      # A scheduler that replaces one (the reconcile) keeps the regular interval if the startup check passed in this run of the
+      # container: .passed-<id> holds the StartedAt it passed in (Podman's inspect does not show StartupHCPassed).
+      if [[ -z $started && -n $siv && -e $dir/.passed-$id ]]; then p=; read -r p < "$dir/.passed-$id"; [[ $p == "${st#true }" ]] && cur=$iv; fi
       started=${st#true }
       out=$(podman healthcheck run "$id" 2>&1); rc=$?; n=$((n + 1))
       [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 200 | tr '\n' ' ')"
       last=$rc
-      if [[ -n $siv && $cur == "$siv" && $rc == 0 ]] && ((++ok >= need)); then cur=$iv; log "${id:0:12}: startup check passed, every $iv s now"; fi
+      if [[ -n $siv && $cur == "$siv" && $rc == 0 ]] && ((++ok >= need)); then
+        cur=$iv; printf '%s\n' "$started" > "$dir/.passed-$id"; log "${id:0:12}: startup check passed, every $iv s now"
+      fi
     done
     rm -rf "$dir/$id"
   ) &
@@ -95,7 +100,7 @@ reconcile() {
         fi
         schedule "$id" reconcile
       done
-      for p in "$dir"/.none-*; do [[ -e $p && -z ${seen[${p##*/.none-}]} ]] && rm -f "$p"; done
+      for p in "$dir"/.none-* "$dir"/.passed-*; do [[ -e $p && -z ${seen[${p##*/.*-}]} ]] && rm -f "$p"; done
     fi
     nap 5
   done
