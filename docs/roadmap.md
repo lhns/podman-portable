@@ -171,7 +171,7 @@ flowchart TB
 | Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
 | No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
-| cpu.stat usage_usec is a tick sample | ⚠ open | A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact. |
+| Container CPU usage is misreported under a CPU cap | ⚠ open | A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -199,7 +199,7 @@ flowchart TB
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
-- `engine-cpu-stat-usage`: cpu.stat usage_usec is a tick sample
+- `engine-cpu-stat-usage`: Container CPU usage is misreported under a CPU cap
 
 **owner**
 
