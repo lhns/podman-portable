@@ -2117,3 +2117,23 @@
   overview: false
   plain: Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running.
   notes: 'Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows).'
+
+- id: engine-linux-idle-sentry-cpu
+  title: Engine busy between containers
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/49664962074
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs.
+  notes: 'limits-linux of ci 49664962074 (gvisor-windows cpu-charge-cputime 4138b57d): the engine''s Sentry process used 0.04 cores in the 5 s idle sample before the cpu-cap rows, 0.13 before sys-cap-1-0.5 (after cpu-free-4) and 0.36 before sys-free-1 (after sys-cap); no stub process was busy (top idle lists). hcidle measures 0.016 to 0.021 cores for an idle engine with no recent work. Cause unknown: leftover work of the previous container (cleanup, cgroup removal, memory release), Go GC or the CPU clock ticker. Diagnosis: ci 49671066175 (branch idle-profile-diag, LIMITS_PROFILE_IDLE=1) takes a 5 s CPU profile and the stacks of the Sentry whenever an idle sample is above 0.06 cores.'
