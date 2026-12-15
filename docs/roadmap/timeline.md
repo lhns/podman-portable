@@ -69,7 +69,7 @@ gantt
     Podman state DB in WAL mode :engine_podman_sqlite_wal, 2026-12-08, 2026-12-09
     Double-mapped JIT code crashes :engine_win_jit_double_map, 2026-12-08, 2026-12-15
     .NET crashes in rewrite modes :engine_win_dotnet_rewrite_segv, 2026-12-08, 2026-12-15
-    ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-15
+    ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-16
     Replacing an in-use library panics :engine_dpkg_inuse_lib, 2026-12-08, 2026-12-09
     ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-15
     Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-10

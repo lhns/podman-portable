@@ -2,7 +2,7 @@
 
 Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes, 14 with the fix of gvisor-windows ADR 0059 (next release). Their checks that passed in two runs now gate. The real failures on Windows:
 - .NET and RabbitMQ crashed at start: their JIT code is double-mapped, and .NET's assemblies are PE files whose metadata was patched. Fixed by gvisor-windows ADR 0059 (branch jit-double-map, run 49373810013); see below.
-- ptrace does not work.
+- ptrace did not work: strace and gdb failed with `EIO`. Fixed by gvisor-windows ADR 0060 (pinned 265c48df72, run 49660273388); see below.
 - dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).
 - The `upx` tool from the UPX release, itself a UPX-packed binary, was killed at start in a `podman build` step on the pins of rounds 3 and 4 (lazy patching left a syscall unpatched: tripwire; the old pin segfaulted). With UPX support in gvisor-windows (ADR 0053, pinned) the goupx build, pack and run pass in all three modes (run 48096271154).
 - ClickHouse's server takes 2 to 5 minutes to start, against 3 s on the Linux engine.
@@ -47,7 +47,7 @@ Runs:
 | etcd 3.5 | pass | pass | pass | pass | pass |
 | monitoring (Prometheus self-scrape, Grafana health) | pass | pass | pass | pass | pass |
 | ruby (Sinatra, YJIT) | pass | pass | pass | pass | pass |
-| debuggers (strace, gdb) | **ptrace fails** (apt pass) | same | same | pass | pass |
+| debuggers (strace, gdb) | **ptrace fails** (apt pass). ADR 0060: pass | same | same | pass | pass |
 | firefox (Playwright image, JS-painted pixel) | pass | pass | pass | pass | pass |
 | goupx (Go + UPX built with `podman build`) | round 2 **Sentry panic** in apt; rounds 3 and 4 (no apt) **upx (UPX-packed) killed: tripwire on an unpatched syscall** (old pin: SIGSEGV), and the apt repro wedges the store; with ADR 0053 (run 48096271154) build, pack and run **pass** | same | same | round 2 **dpkg ENODEV** in the build; round 3 pass | pass |
 | outofscope: dind | dockerd up; a container fails (BPF_PROG_ATTACH) | same | same | same | ok |
@@ -57,7 +57,7 @@ Gating since round 2: every check of openresty, php, deno, kafka, mongodb (8.0),
 - `bun-serve`, `bun-cpu-loop`;
 - etcd `put-get`, `wal-fsync`, `clean-stop`;
 - `dotnet-info`;
-- `debuggers-apt`.
+- `debuggers-apt`; since ADR 0060 also `debuggers-strace`, `debuggers-strace-f`, `debuggers-gdb-run`, `debuggers-gdb-breakpoint`, `debuggers-gdb-step`.
 
 They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
 
@@ -78,9 +78,12 @@ They passed in all three Windows modes in rounds 1 and 2 with unchanged checks.
   - The Linux engine and stock pass.
   - `RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=+JMsingle true` (JIT code single-mapped) passes in all three modes, with the publish/get round trip. Same cause as .NET's native failure: double-mapped executable memory.
   - Round 1's stock failure was a script race (a root `rabbitmq-diagnostics` call wrote `.erlang.cookie` before the server did), fixed.
-- **ptrace on Windows: strace and gdb fail.**
-  - Modes: all three Windows modes. The Linux engine and stock pass, so this is a port gap.
-  - Exact error: `strace -f true` exits 1 after one trace line; gdb says `ptrace: Input/output error` and its program exits 127. The container has `--cap-add SYS_PTRACE --security-opt seccomp=unconfined`.
+- **ptrace on Windows: strace and gdb failed. Fixed: gvisor-windows ADR 0060 (pinned 265c48df72; on the pin, run 49660273388).**
+  - Cause: the platform refused to prepare an address space for ptrace (its patched syscalls cannot be undone), so PTRACE_TRACEME, ATTACH and SEIZE returned `EIO` (red 49499802830 on pin 2d121eaf50).
+  - Fix: the patches stay; a tracer's writes to code reach the copy that runs, an int3 stops after the int3 as on Linux, and a single step stops at the next guest instruction.
+  - Green 49502458666: `strace -f` (also across a fork and an exec), gdb run, `break write`, `print $rdi`, `bt`, three `stepi`, `finish` and `continue` run to a normal exit in all three modes, as on the Linux engine and stock. (That run's step check counted a `finish` message batch gdb does not print, and failed on stock too; it now counts the `stepi` stops: run 49505499912.) The strace and gdb checks gate.
+  - Not like Linux: a step onto a patched syscall site runs the whole patch (the `mov` and the syscall); hardware watchpoints do not work (gVisor ignores the debug registers, on the Linux engine too).
+  - Exact old error: `strace -f true` exited 1 after one trace line; gdb said `ptrace: Input/output error` and its program exited 127. The container has `--cap-add SYS_PTRACE --security-opt seccomp=unconfined`.
 - **dpkg replacing an in-use library.**
   - Trigger: `apt-get install xz-utils` in `golang:1.23.12-bookworm` upgrades liblzma5, which apt and dpkg have mapped.
   - Linux engine: dpkg fails with "unable to make backup link of './lib/x86_64-linux-gnu/liblzma.so.5.4.1' before installing new version: No such device", that is ENODEV from link().
