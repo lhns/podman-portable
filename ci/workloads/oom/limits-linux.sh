@@ -15,7 +15,7 @@ chk() { if [ "$2" = 1 ]; then res PASS "$1" "$3"; else res FAIL "$1" "$3"; fi; }
 fl() { awk "BEGIN { exit !($1) }"; }  # float test
 
 cleanup() {
-  for c in wl-oom-a wl-oom-stats wl-cpu wl-warn wl-key; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
+  for c in wl-oom-a wl-oom-stats wl-cpu wl-warn wl-key wl-noise; do "$PODMAN" rm -f "$c" >/dev/null 2>&1; done
   for v in wl-oom-vol wl-oom-pc; do "$PODMAN" volume rm -f "$v" >/dev/null 2>&1; done
   "$EXE" stop >/dev/null 2>&1
 }
@@ -209,6 +209,27 @@ done
 # System calls: the Sentry's time for them (and the stub's waiting) is host CPU too and must count against the cap.
 cpu_run "sys-cap-1-0.5" 1 0.5 syswork.py
 cpu_run "sys-free-1" 1 "" syswork.py
+
+# --- A capped busy container next to an uncapped loop of system calls: the neighbour's Sentry work is not the capped container's,
+# so neither its throttle charge nor its cpu.stat may include it (gvisor-windows ADR 0064, 0065; sweep 49596566466 showed 1.36 cores
+# of usage for --cpus 1.5 with 1 process while the engine was busy). cpuwin.py (the sweep's) reads usage_usec, user_usec and
+# system_usec of its own cgroup over 6 s; gated: usage and its user part within 90-110 % of want, no failed clock read.
+noisy_run() { # name, procs, cpus
+  local name=$1 procs=$2 c=$3 o v u s e want sb
+  "$PODMAN" rm -f wl-noise >/dev/null 2>&1
+  sb=$(b64f syswork.py)
+  "$PODMAN" run -d --name wl-noise "$PY" sh -c "echo $sb | base64 -d >/tmp/p.py && exec python -u /tmp/p.py 40" >/dev/null 2>&1
+  sleep 3
+  o=$(run_py cpuwin.py "$procs" --cpus "$c")
+  "$PODMAN" rm -f wl-noise >/dev/null 2>&1
+  set -- $(echo "$o" | sed -n 's/^CPUWIN \([0-9.]*\) user \([0-9.]*\) system \([0-9.]*\) errors \(.*\)$/\1 \2 \3 \4/p')
+  v=${1:--1} u=${2:--1} s=${3:--1} e=${4:--}
+  want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
+  fl "$v >= $want * 0.9 && $v <= $want * 1.1 && $u >= $want * 0.9 && $u <= $want * 1.1" && [ "$e" = 0 ] && ok=1 || ok=0
+  chk "$name" $ok "--cpus $c, $procs busy, next to an uncapped getppid loop: cpu.stat usage $v cores (user $u, system $s), clock errors $e (want $want; gate: usage and user 90-110 %); $(echo "$o" | tr '\n' ' ' | cut -c1-200)"
+}
+noisy_run "noisy-cap-1-0.5" 1 0.5
+noisy_run "noisy-cap-1-1.5" 1 1.5
 
 # --- report-only: what a 2 GB write and read on a volume leaves behind, host side and guest side
 snap() { # one line: host RSS of this uid's processes, their RssShmem, host Shmem/MemAvailable, guest Cached/Shmem/MemAvailable (MB)
