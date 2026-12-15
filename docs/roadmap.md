@@ -173,6 +173,7 @@ flowchart TB
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
 | Container CPU usage is misreported under a CPU cap | ⚠ open | A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact. |
 | Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
+| Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -195,6 +196,7 @@ flowchart TB
 - `engine-win-device-fuse`: No fuse device on Windows
 - `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
 - `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
+- `engine-win-api-hang-after-cp`: Engine API hung after podman cp
 
 **linux-ci**
 
@@ -353,7 +355,7 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 57 nodes (43 done, 14 next)
+- [engine - engine](roadmap/tracks/engine.md): 58 nodes (43 done, 15 next)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

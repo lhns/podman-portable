@@ -63,6 +63,7 @@ flowchart TB
     engine_win_dotnet_slow_start>"⚠ .NET starts slowly<br/>on Windows"]
     engine_cpu_stat_usage>"⚠ Container CPU usage<br/>is misreported under a<br/>CPU cap"]
     engine_win_healthcheck_probe_cost>"⚠ Slow healthcheck<br/>probes in rewrite<br/>modes"]
+    engine_win_api_hang_after_cp>"⚠ Engine API hung<br/>after podman cp"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -115,8 +116,8 @@ flowchart TB
     engine_linux_full_store_zero_free ~~~ engine_win_dotnet_slow_start
     engine_startup_healthcheck ~~~ engine_cpu_stat_usage
     engine_win_device_fuse ~~~ engine_win_healthcheck_probe_cost
-    engine_win_dotnet_slow_start ~~~ engine_win_healthcheck_probe_cost
-    engine_cpu_stat_usage ~~~ engine_win_healthcheck_probe_cost
+    engine_win_dotnet_slow_start ~~~ engine_win_api_hang_after_cp
+    engine_cpu_stat_usage ~~~ engine_win_api_hang_after_cp
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -142,7 +143,7 @@ flowchart TB
     class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_healthcheck_missed,engine_proxy_ca_registry_config,engine_events_dropped,engine_store_recheck,engine_cpu_cap_4_overshoot,engine_win_jit_double_map,engine_win_dotnet_rewrite_segv,engine_dpkg_inuse_lib,engine_linux_pull_unpack_eperm,engine_win_lazy_text_missed_syscall,engine_win_store_stale_tempdir,engine_linux_full_store_zero_free succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence,engine_restart_policy_on_start,engine_podman_sqlite_wal unrated
     class engine_limits_linux_measured mixed
-    class engine_linux_cpu_cap_undershoot,engine_rootless_report,engine_userns_auto,engine_win_ptrace,engine_win_clickhouse_slow_start,engine_startup_healthcheck,engine_win_dotnet_slow_start,engine_cpu_stat_usage,engine_win_healthcheck_probe_cost finding
+    class engine_linux_cpu_cap_undershoot,engine_rootless_report,engine_userns_auto,engine_win_ptrace,engine_win_clickhouse_slow_start,engine_startup_healthcheck,engine_win_dotnet_slow_start,engine_cpu_stat_usage,engine_win_healthcheck_probe_cost,engine_win_api_hang_after_cp finding
     class engine_textcache_256_memory_check,engine_win_device_fuse next
 ```
 <!-- END GENERATED: track-engine -->
@@ -209,6 +210,7 @@ flowchart TB
 | `engine-win-dotnet-slow-start` | .NET starts slowly on Windows | defect | windows-ci | next | unrated |  |  | engine-win-jit-double-map |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/49360965571; https://github.com/lhns/podman-portable/actions/runs/49373810013 |
 | `engine-cpu-stat-usage` | Container CPU usage is misreported under a CPU cap | defect | linux-ci | next | unrated |  |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/49571703257 |
 | `engine-win-healthcheck-probe-cost` | Slow healthcheck probes in rewrite modes | defect | windows-ci | next | unrated |  |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/49571703257 |
+| `engine-win-api-hang-after-cp` | Engine API hung after podman cp | defect | windows-ci | next | unrated |  |  |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/49596566466 |
 
 ### Details per node
 
@@ -271,6 +273,7 @@ flowchart TB
 | `engine-win-dotnet-slow-start` | .NET starts slowly on Windows |  |  | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. | First HTTP 200 of the ASP.NET sample (gvisor-windows ADR 0059 build): native 7.3 and 5.3 s, rewrite 5.2 and 4.8 s, rewrite-fxsave 5.3 and 7.3 s (workloads 49360965571, 49373810013); Linux engine 2.6 s. The order of the modes does not repeat between the two runs. Measured costs are defects. Next: collect the WINSTUB_ profile counts of a .NET start per mode (debug events by class, %fs base repairs, %fs debugger runs in shared JIT code, lazy-page fetch faults and walks of the assemblies), then cut what dominates. |  |  |  |  |
 | `engine-cpu-stat-usage` | Container CPU usage is misreported under a CPU cap |  |  | A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact. | Found by the sweep rows cpu-cap-cgroup-* (info; workloads 49571703257): usage_usec over 6 s against --cpus. Stock 5.7: 0.496 to 1.5, exact. Windows engine (job caps): 0.93 for 0.5 with one process, 2.5 for 0.5 with four (the job holds them at 0.51, oom cpu-cap-4-0.5). Linux engine: 0.507 and 0.522 for 1 and 2 processes at 0.5, 0.247 with four. usage_usec comes from the Sentry's sampled task CPU clocks (a tick per task in a running state), not from the job's or the host's accounting. 2026-12-15: Fix: usage of capped cgroups from the same clocks (Linux: the ADR 0064 charge; Windows: the job object's accounted CPU plus a Sentry share), gvisor-windows ADR 0065 (proposed), merged into parity-defects. Uncapped containers keep tick samples. Linux limits-linux 49588839220: usage_usec of every capped 14 s run 7.0 to 7.1 s at 0.5 and 14.7 to 21.0 s at 1.5 (exact). Sweep rows cpu-cap-cgroup-* gated on the engines; red 49587481088, green pending 49596566466. |  |  |  |  |
 | `engine-win-healthcheck-probe-cost` | Slow healthcheck probes in rewrite modes |  |  | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. | Derived from sweep health-startup-interval (workloads 49571703257, startup check every 2 s, failing streak after 14 s; a probe cycle is the 2 s wait plus the probe): Linux engine 5 probes (cycle about 2.8 s, probe about 0.8 s), native 5 (about 0.8 s), rewrite-fxsave 3 (cycle about 4.7 s, probe about 2.7 s), rewrite 2 (cycle about 7 s, probe up to 5 s). Podman's timer also counts from a probe's end, but its probe is one healthcheck run on a host kernel. Not measured directly yet: the engine log's probe lines carry timestamps; a per-probe timing in the sweep would size it. Cost per probe is CPU in the engine as well (hcidle 3 health-checked containers: 0.04 to 0.09 cores). 2026-12-15: Rewrite rerun 49578224351 gave 4 probes in 14 s (cycle about 3.5 s) where 49571703257 gave 2: the cost varies by runner from about 1.5 to 5 s per probe in rewrite. |  |  |  |  |
+| `engine-win-api-hang-after-cp` | Engine API hung after podman cp |  |  | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. | Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows). |  |  |  |  |
 
 ### Folded items per node
 

@@ -109,5 +109,5 @@ gantt
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-cpu-stat-usage`, `engine-win-healthcheck-probe-cost`
+Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-cpu-stat-usage`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`
 <!-- END GENERATED: timeline -->
