@@ -352,11 +352,7 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-<<<<<<< HEAD
-- [engine - engine](roadmap/tracks/engine.md): 55 nodes (40 done, 1 in progress, 14 next)
-=======
-- [engine - engine](roadmap/tracks/engine.md): 56 nodes (40 done, 15 next, 1 parked)
->>>>>>> origin/pin-post070
+- [engine - engine](roadmap/tracks/engine.md): 56 nodes (40 done, 1 in progress, 14 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
