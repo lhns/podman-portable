@@ -43,8 +43,8 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 
 Windows engine unless a line says otherwise; measured in the `hard` workloads ([workloads-hard-apps.md](workloads-hard-apps.md), latest run 48414034201 on pin-post070).
 
-- .NET (ASP.NET sample) crashes at start (exit 139) in all modes. Workaround: native mode with `-e DOTNET_EnableWriteXorExecute=0`; the rewrite modes still crash. `pp:engine-win-jit-double-map`, `pp:engine-win-dotnet-rewrite-segv`.
-- RabbitMQ crashes at start. Workaround: `-e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+JMsingle true"`. `pp:engine-win-jit-double-map`.
+- .NET (ASP.NET sample) crashes at start (exit 139) in all modes up to v0.8.0. Fixed for the next release (gvisor-windows ADR 0059; workloads 49373810013). Workaround until then: native mode with `-e DOTNET_EnableWriteXorExecute=0`. `pp:engine-win-jit-double-map`, `pp:engine-win-dotnet-rewrite-segv`.
+- RabbitMQ crashes at start up to v0.8.0. Fixed for the next release (same fix). Workaround until then: `-e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="+JMsingle true"`. `pp:engine-win-jit-double-map`.
 - `gdb` and `strace` fail because ptrace does not work. `pp:engine-win-ptrace`.
 - ClickHouse's server takes 2 to 5 minutes to start (3 s on the Linux engine). Slow, not broken. `pp:engine-win-clickhouse-slow-start`.
 

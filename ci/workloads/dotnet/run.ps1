@@ -1,6 +1,7 @@
 # .NET (CoreCLR tiered JIT) with the ASP.NET sample app: GET /, dotnet --info, clean stop.
-# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md).
-$Gated = @('dotnet-info')
+# Gating: the checks that passed in all three Windows modes in two runs (docs/workloads-hard-apps.md); the app
+# and its stop since the JIT's double mapping and the PE metadata are fixed (gvisor-windows ADR 0059).
+$Gated = @('dotnet-info', 'dotnet-aspnet-home', 'dotnet-clean-stop')
 $img = 'mcr.microsoft.com/dotnet/samples:aspnetapp@sha256:2b829a1c64032e17d0fd4ba55d18d0553b7a1e0d0b740f1aa2df8d3021008db6'
 $ctr = 'wl-dotnet'; $info = 'wl-dotnet-info'
 function Log-Tail([string]$name) { ((& $podman logs --tail 3 $name 2>&1 | Out-String).Trim() -replace '\s*[\r\n]+\s*', ' / ') }

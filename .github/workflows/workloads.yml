@@ -130,8 +130,10 @@ jobs:
         continue-on-error: true
         env: {RUNSC_EXTRA: '${{ inputs.runsc_extra }}'}
         run: |
+          # A value that starts with - must be joined to its parameter name, or pwsh -File takes it for a parameter.
+          $extra = @(if ($env:RUNSC_EXTRA) { "-RunscExtra:$env:RUNSC_EXTRA" })
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}','-RunscExtra',$env:RUNSC_EXTRA `
+            -Arguments (@('-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}') + $extra) `
             -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
       - name: Verdict
         shell: pwsh
@@ -308,7 +310,7 @@ jobs:
             sudo useradd -m -s /bin/bash ci; sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
             sudo -u ci -H env -i HOME=/home/ci USER=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/usr/bin:/bin bash -c '
               mkdir -p ~/share
-              timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload "${{ matrix.workload }}" -Mode linux -Exe /opt/wl/bin/podman-portable -Out /opt/wl/out -Share ~/share -RunscExtra "${{ inputs.runsc_extra }}"'
+              timeout 3000 pwsh -NoProfile -File /opt/wl/workloads/run.ps1 -Workload "${{ matrix.workload }}" -Mode linux -Exe /opt/wl/bin/podman-portable -Out /opt/wl/out -Share ~/share ${{ inputs.runsc_extra && format('"-RunscExtra:{0}"', inputs.runsc_extra) || '' }}'
           fi
           sudo chmod -R a+rX /opt/wl/out || true
       - name: Verdict
