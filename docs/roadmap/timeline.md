@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-15. Open bars end on that date.
+Generated on 2026-12-16. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -19,9 +19,9 @@ gantt
     Smaller first-run unpack :launcher_first_run_unpack, 2026-11-28, 2026-11-29
     Easy upgrades :launcher_easy_upgrades, 2026-11-29, 2026-11-29
     Auto-start keeps the share :launcher_autostart_keeps_share, 2026-12-01, 2026-12-02
-    Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-15
-    Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-15
-    Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-15
+    Cap the engine memory :launcher_engine_memory_cap, 2026-12-08, 2026-12-16
+    Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-16
+    Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-16
     Linux install before first start :launcher_linux_install_fresh_home, 2026-12-08, 2026-12-09
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
@@ -52,26 +52,26 @@ gantt
     Keep disk room for the engine :engine_disk_reserve, 2026-12-03, 2026-12-03
     docker run -i sometimes never ended :engine_run_stdin_hang, 2026-12-03, 2026-12-03
     Execs failed after about 200 :engine_keyring_quota, 2026-12-04, 2026-12-04
-    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-15
+    Linux CPU caps undershoot :engine_linux_cpu_cap_undershoot, 2026-12-04, 2026-12-16
     Healthcheck scheduler missed a container :engine_healthcheck_missed, 2026-12-05, 2026-12-05
     Proxy, CA and registry settings :engine_proxy_ca_registry_config, 2026-12-08, 2026-12-14
     Restart policies on engine start :engine_restart_policy_on_start, 2026-12-08, 2026-12-14
     Events dropped by podman events :engine_events_dropped, 2026-12-08, 2026-12-15
-    Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-15
-    Make --userns=auto work :engine_userns_auto, 2026-12-08, 2026-12-15
-    GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-15
-    Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-15
-    Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-15
+    Linux engine reports wrong mode :engine_rootless_report, 2026-12-08, 2026-12-16
+    Make --userns=auto work :engine_userns_auto, 2026-12-08, 2026-12-16
+    GPU and devices in scope? :engine_gpu_decision, 2026-12-08, 2026-12-16
+    Per-container network egress policy? :engine_egress_policy_decision, 2026-12-08, 2026-12-16
+    Quadlet and systemd out of scope? :engine_systemd_decision, 2026-12-08, 2026-12-16
     AppContainer stubs through podman-porta… :engine_appcontainer_default_evidence, 2026-12-07, 2026-12-08
-    Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-15
+    Check text cache 256 MB against soak :engine_textcache_256_memory_check, 2026-12-08, 2026-12-16
     Re-check image store after outside chan… :engine_store_recheck, 2026-12-08, 2026-12-08
     cpu-cap-4-0.5 overshoots to 0.55 :engine_cpu_cap_4_overshoot, 2026-12-08, 2026-12-15
     Podman state DB in WAL mode :engine_podman_sqlite_wal, 2026-12-08, 2026-12-09
     Double-mapped JIT code crashes :engine_win_jit_double_map, 2026-12-08, 2026-12-15
     .NET crashes in rewrite modes :engine_win_dotnet_rewrite_segv, 2026-12-08, 2026-12-15
-    ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-15
+    ptrace does not work on Windows :engine_win_ptrace, 2026-12-08, 2026-12-16
     Replacing an in-use library panics :engine_dpkg_inuse_lib, 2026-12-08, 2026-12-09
-    ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-15
+    ClickHouse server starts slowly :engine_win_clickhouse_slow_start, 2026-12-08, 2026-12-16
     Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-10
     Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-09
     Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
@@ -101,13 +101,13 @@ gantt
     Containers out of memory :ci_wl_oom, 2026-12-02, 2026-12-02
     AVX and AVX-512 code :ci_wl_cpu, 2026-12-02, 2026-12-02
     Isolation probes against Linux Podman :ci_isolation_probes, 2026-12-02, 2026-12-02
-    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-15
-    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-15
+    Sleep and resume with containers running :ci_owner_sleep_resume, 2026-12-02, 2026-12-16
+    agent-workspace menus on a real terminal :ci_owner_agent_workspace_menus, 2026-12-02, 2026-12-16
     Long run with limits set :ci_soak_with_limits, 2026-12-03, 2026-12-04
     Sweep untested Podman features :ci_cli_surface_sweep, 2026-12-08, 2026-12-10
     Reproduce pulls behind a proxy :ci_proxy_repro, 2026-12-08, 2026-12-14
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-cpu-stat-usage`, `engine-win-healthcheck-probe-cost`
+Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-cpu-stat-usage`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`
 <!-- END GENERATED: timeline -->
