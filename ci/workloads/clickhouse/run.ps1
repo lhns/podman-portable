@@ -71,7 +71,7 @@ if (Pull $img) {
     if ($l.Rc -eq 124) { Result 'clickhouse-select-1' $false 'skipped: clickhouse local hung' }
     else {
       Server 'clickhouse' @($img)
-      $sc = Join-Path $Out 'seccomp-noptrace.json'
+      $sc = Join-Path $Share 'seccomp-noptrace.json'   # (the engine opens the profile: it must be under the share)
       '{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["ptrace"],"action":"SCMP_ACT_ERRNO","errnoRet":1}]}' | Set-Content -Encoding ascii $sc
       Server 'clickhouse-noptrace' @('--security-opt', "seccomp=$sc", $img)
     }
