@@ -193,7 +193,9 @@ profile_idle() { # name: 5 s CPU profile of the engine's Sentry, and its gorouti
 cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default) or syswork.py, one process of system calls]
   local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} extra=() w1 w2 t1 t2 a b cores idle dt want log stat pa
   [ -n "$c" ] && extra=(--cpus "$c")
-  pa="$procs 14"; [ "$py" = syswork.py ] && pa=14
+  # 26 s runs measured over 5 to 23 s, as the Windows check: over 6 s a capped burst at an edge moved the reading by up to 10 %
+  # (cpu-cap-2-0.5: 0.510 to 0.553 over six runs whose charge was exactly 0.50; ci 49687547921).
+  pa="$procs 26"; [ "$py" = syswork.py ] && pa=26
   local i0 i1 ti0 ti1
   local sd; sd=$(mktemp -d)
   # Idle baseline: the engine keeps working for a while after the previous row (its Sentry used 0.13 to 0.36 cores in the 5 s
@@ -214,7 +216,7 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   # Each /proc scan takes a while on a busy host (up to 0.6 s with 4 busy processes on 4 vCPUs) and reads processes one after
   # another; its time is the scan's midpoint, not its end (ci 49677247142: cpu-cap-4-1.5 read 1.688 over a 5.35 s window).
   sleep_until "$t0" 5; s0=$(now_ns); a=$(ticks "$sd/a"); t1=$(( (s0 + $(now_ns)) / 2 ))
-  sleep_until "$t0" 11; s0=$(now_ns); b=$(ticks "$sd/b"); t2=$(( (s0 + $(now_ns)) / 2 ))
+  sleep_until "$t0" 23; s0=$(now_ns); b=$(ticks "$sd/b"); t2=$(( (s0 + $(now_ns)) / 2 ))
   dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
   cores=$(awk -v d=$(( b - a )) -v t="$tck" -v dt="$dt" -v idle="$idle" 'BEGIN { printf "%.3f", d / t / dt - idle }')
   wait_exit wl-cpu 60
