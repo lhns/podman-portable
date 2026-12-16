@@ -45,6 +45,17 @@ Check 'pids-limit-enforced' ($n -ge 0 -and $n -lt 20) "$n of 50 background sleep
 $o = Run-Py "$WorkloadDir\keyjoin.py" @() @('250')
 Check 'keyring-session-release' ($o -match 'KEYJOIN 250 0\b') "250 joins of a new session keyring, one process each: $($o.Trim())"
 
+# --- no zombies in the engine (node engine-zombie-conmon): conmon double-forks, so each container's and exec session's conmon ends
+# as a child of the engine's pid 1, which must reap it (ADR 0024: catatonit; Podman as pid 1 left one zombie per container and exec).
+& $podman rm -f wl-zomb *> $null
+& $podman run -d --name wl-zomb $alp sleep 600 *> $null
+for ($i = 0; $i -lt 20; $i++) { & $podman exec wl-zomb true *> $null; & $podman run --rm $alp true *> $null }
+& $podman rm -f -t 0 wl-zomb *> $null
+Start-Sleep 5
+$o = (Run-Sh $alp "$WorkloadDir\zombies.sh" @('--pid', 'host') | Out-String).Trim()
+$z = if ($o -match 'ZOMBIES (\d+) (\d+)') { [int]$Matches[1] } else { -1 }
+Check 'engine-no-zombies' ($z -eq 0) "after 20 podman exec and 20 podman run --rm (and the containers above): $z zombies in the engine (want 0); $o"
+
 # --- cpu (gvisor-windows ADR 0038: a Windows job per cgroup over the stub processes). A container's CPU is measured as the
 # CPU time of the winstub-*.exe processes since it started, sampled every 100 ms (a stub that ends keeps its last
 # value), over a window inside the busy time. cpuwork.py N SECS runs N busy processes; WORK counts their loop rounds.
