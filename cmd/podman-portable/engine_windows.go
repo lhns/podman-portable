@@ -65,6 +65,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	os.WriteFile(in.path("share"), []byte(share), 0o644)                  // for the next auto-start (autoStartOptions)
 	os.WriteFile(in.path("share-handles"), []byte(o.shareHandles), 0o644) // likewise
 	os.WriteFile(in.path("disk-reserve"), []byte(o.diskReserve), 0o644)   // likewise
+	os.WriteFile(in.path("text-cache-mb"), []byte(o.textCache), 0o644)    // likewise
 	warnIfInTemp(in.data)
 	env, configDir, hostCADir, err := engineConfig(in)
 	if err != nil {
@@ -101,12 +102,12 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	defer errF.Close()
 	cmd := exec.Command(runsc, runscArgs(bundle, in.id, in.pipe, in.sock, extra)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, outF, errF // no handle of ours is inherited
-	cmd.Env = os.Environ()                              // WINSTUB_* and the like pass through
+	cmd.Env = runscEnv(os.Environ(), o.textCache)       // WINSTUB_* and the like pass through
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return 1, err
 	}
-	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, ShareHandles: o.shareHandles, DiskReserve: o.diskReserve, Runsc: runsc, Version: stateVersion(o)}
+	st := engineState{PID: cmd.Process.Pid, ID: in.id, Pipe: in.pipe, Sock: in.sock, Driver: o.driver, Share: share, ShareHandles: o.shareHandles, DiskReserve: o.diskReserve, TextCache: o.textCache, Runsc: runsc, Version: stateVersion(o)}
 	sj, _ := json.Marshal(st)
 	if err := os.WriteFile(in.path("engine.json"), sj, 0o644); err != nil {
 		return 1, err
@@ -159,4 +160,19 @@ func cmdStatus(home string) (int, error) {
 	}
 	printConnect(in, s)
 	return 0, nil
+}
+
+// runscEnv is the environment of runsc.exe: env, with WINSTUB_TEXTCACHE_MB set to textCache when that is not "" (it fixes the
+// patched-code cache and turns its growth off, gvisor-windows ADR 0066). "" leaves env as it is, the user's own value included.
+func runscEnv(env []string, textCache string) []string {
+	if textCache == "" {
+		return env
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if !strings.HasPrefix(strings.ToUpper(e), "WINSTUB_TEXTCACHE_MB=") { // Windows names are case-insensitive
+			out = append(out, e)
+		}
+	}
+	return append(out, "WINSTUB_TEXTCACHE_MB="+textCache)
 }

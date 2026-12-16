@@ -24,5 +24,7 @@ start options:
   --storage-driver D     overlay (default) or vfs; the data folder keeps the driver it was made with
   --disk-reserve MIB     free space the engine keeps on the volumes of the data folder and the share (default 256, 0 = off):
                          containers get ENOSPC with that much left, so the engine can still record exit codes and answer
-  --timeout SECONDS      how long start waits for the engine (default 300)
+  --text-cache-mb MB     fix the engine's cache of patched code at MB (64..8192); by default it starts at 384 MB, grows for
+                         large programs such as ClickHouse (up to 1 GiB or a tenth of the memory) and shrinks back when idle
+  --timeout SECONDS     how long start waits for the engine (default 300)
 `

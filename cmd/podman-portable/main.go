@@ -42,6 +42,21 @@ func checkDiskReserve(s string) error {
 	return nil
 }
 
+// checkTextCache checks --text-cache-mb: "" (adaptive, gvisor-windows ADR 0066) or an integer of MB from 64 to 8192, on
+// Windows only (the cache is the Windows engine's).
+func checkTextCache(s string) error {
+	if s == "" {
+		return nil
+	}
+	if runtime.GOOS != "windows" {
+		return fmt.Errorf("--text-cache-mb is for Windows only")
+	}
+	if n, err := strconv.ParseUint(s, 10, 32); err != nil || strconv.FormatUint(n, 10) != s || n < 64 || n > 8192 {
+		return fmt.Errorf("--text-cache-mb must be a number of MB from 64 to 8192")
+	}
+	return nil
+}
+
 // reserveBytes is the reserve of a --disk-reserve value in bytes ("" is the default); it assumes checkDiskReserve passed.
 func reserveBytes(s string) int64 {
 	if s == "" {
@@ -60,7 +75,9 @@ type options struct {
 	// shareHandles is --share-handles: short (default, also "") or parked (ADR 0014, gvisor-windows ADR 0036).
 	shareHandles string
 	// diskReserve is --disk-reserve in MiB; "" is the default (defaultReserveMiB).
-	diskReserve    string
+	diskReserve string
+	// textCache is --text-cache-mb: "" leaves the engine's patched-code cache adaptive (gvisor-windows ADR 0066).
+	textCache      string
 	timeout, lines int
 	follow, purge  bool
 	force          bool
@@ -94,6 +111,7 @@ func main() {
 	fs.StringVar(&o.share, "share", "", "shared folder")
 	fs.StringVar(&o.shareHandles, "share-handles", "", "short or parked (Windows)")
 	fs.StringVar(&o.diskReserve, "disk-reserve", "", "MiB kept free for the engine (default 256, 0 = off)")
+	fs.StringVar(&o.textCache, "text-cache-mb", "", "MB of patched-code cache, 64..8192 (default adaptive, Windows)")
 	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
 	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
 	fs.IntVar(&o.lines, "n", 50, "log lines")
@@ -110,6 +128,9 @@ func main() {
 		fatal(err)
 	}
 	if err := checkDiskReserve(o.diskReserve); err != nil {
+		fatal(err)
+	}
+	if err := checkTextCache(o.textCache); err != nil {
 		fatal(err)
 	}
 	home, err := homeDir()

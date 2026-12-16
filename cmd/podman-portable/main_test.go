@@ -33,6 +33,26 @@ func TestCheckDiskReserve(t *testing.T) {
 	}
 }
 
+// --text-cache-mb takes "" or an integer of MB from 64 to 8192 on Windows; elsewhere any value is refused.
+func TestCheckTextCache(t *testing.T) {
+	if err := checkTextCache(""); err != nil {
+		t.Errorf("no --text-cache-mb: %v", err)
+	}
+	for _, ok := range []string{"64", "384", "8192"} {
+		if err := checkTextCache(ok); (err == nil) != (runtime.GOOS == "windows") {
+			t.Errorf("--text-cache-mb %s on %s: %v", ok, runtime.GOOS, err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	for _, bad := range []string{"0", "63", "8193", "-1", "1.5", "abc", "1G", " 5", "+500", "0512"} {
+		if checkTextCache(bad) == nil {
+			t.Errorf("--text-cache-mb %q was accepted", bad)
+		}
+	}
+}
+
 // --share-handles takes short or parked on Windows and nothing else; elsewhere it is refused.
 func TestCheckShareHandles(t *testing.T) {
 	if err := checkShareHandles(""); err != nil {
