@@ -1,8 +1,10 @@
 # ClickHouse (C++ with runtime-compiled/vectorized code paths): MergeTree table, 100000 rows inserted, count and sum compared.
-# The server runs twice: with its default config (the clickhouse-* checks), and with skip_binary_checksum_checks
-# (clickhouse-skipsum-*). The server hashes its loaded code at start and exits with code 246 when it differs from the
-# hash stored in the binary; on Windows the loaded code holds the engine's syscall patches (gvisor-windows node
-# platform-guest-reads-patched-code). The default row shows that defect; the second keeps the start time measurable.
+# The server runs twice: as the image starts it (the clickhouse-* checks), and with ptrace refused by a seccomp profile
+# (clickhouse-noptrace-*). The server hashes its loaded code at start; on a mismatch with the hash stored in the binary it
+# calls ptrace(PTRACE_TRACEME) and exits with code 246 unless that fails (a debugger's breakpoints). On Windows the
+# loaded code holds the engine's syscall patches (gvisor-windows node platform-guest-reads-patched-code), and since
+# gvisor-windows ADR 0060 PTRACE_TRACEME succeeds. The first row shows that defect; the second keeps the start
+# measurable. (skip_binary_checksum_checks does not stop the exit in 24.8: run 49708194709.)
 $Gated = @()
 $img = 'docker.io/clickhouse/clickhouse-server:24.8.14.39@sha256:1ffa82edee000a42c09313bd9f1293d94c570aee74babc1b3ca9983a35fa597b'
 $ctr = 'wl-clickhouse'
@@ -69,9 +71,9 @@ if (Pull $img) {
     if ($l.Rc -eq 124) { Result 'clickhouse-select-1' $false 'skipped: clickhouse local hung' }
     else {
       Server 'clickhouse' @($img)
-      # The same with the check of the loaded code off: a config file written before the image's entrypoint runs.
-      $x = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('<clickhouse><skip_binary_checksum_checks>true</skip_binary_checksum_checks></clickhouse>'))
-      Server 'clickhouse-skipsum' @('-e', "X=$x", '--entrypoint', 'sh', $img, '-c', 'printf %s $X | base64 -d > /etc/clickhouse-server/config.d/zz-skip-checksum.xml; exec /entrypoint.sh')
+      $sc = Join-Path $Out 'seccomp-noptrace.json'
+      '{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["ptrace"],"action":"SCMP_ACT_ERRNO","errnoRet":1}]}' | Set-Content -Encoding ascii $sc
+      Server 'clickhouse-noptrace' @('--security-opt', "seccomp=$sc", $img)
     }
   } finally {
     & $podman rm -f $ctr *> $null
