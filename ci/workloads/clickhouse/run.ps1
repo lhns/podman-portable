@@ -28,6 +28,8 @@ function Err-Tail {
 }
 # Server <prefix> <run args...>: the server started, SELECT 1 within 300 s, the MergeTree steps, a clean stop.
 function Server([string]$p, [string[]]$runArgs) {
+  # A container of its own per row: a server stuck as running (gw:runsc-container-running-after-exit) blocks only its row.
+  $script:ctr = "wl-$p"
   & $podman rm -f $ctr *> $null
   $o = & $podman run -d --name $ctr --ulimit nofile=262144:262144 @runArgs 2>&1 | Out-String
   $rc = $LASTEXITCODE
@@ -75,11 +77,11 @@ if (Pull $img) {
       Server 'clickhouse' @($img)
       # The profile of docs/limits.md (Podman's default with ptrace refused), copied into the share: the engine opens it.
       $sc = Join-Path $Share 'seccomp-noptrace.json'
-      Copy-Item (Join-Path $PSScriptRoot '..\..\..\docs\seccomp-noptrace.json') $sc -Force
+      Copy-Item ([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', 'docs', 'seccomp-noptrace.json')) $sc -Force
       Server 'clickhouse-noptrace' @('--security-opt', "seccomp=$sc", $img)
     }
   } finally {
-    & $podman rm -f $ctr *> $null
+    & $podman rm -f wl-clickhouse wl-clickhouse-noptrace *> $null
     Remove-Images @($img)
   }
 }
