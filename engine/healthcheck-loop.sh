@@ -43,10 +43,15 @@ schedule() { # id, source (event, reconcile)
     n=0 last=
     while :; do
       nap "$iv"
+      t0=${EPOCHREALTIME/./}
       st=$(podman inspect --format '{{.State.Running}}' "$id" 2>&1); rc=$?
+      t1=${EPOCHREALTIME/./}
       # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
       if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
       out=$(podman healthcheck run "$id" 2>&1); rc=$?; n=$((n + 1))
+      t2=${EPOCHREALTIME/./}
+      # What a probe costs (node engine-win-healthcheck-probe-cost): the first 5 probes and every 50th.
+      ((n <= 5 || n % 50 == 0)) && log "${id:0:12}: probe $n timing inspect $(((t1 - t0) / 1000)) ms, healthcheck run $(((t2 - t1) / 1000)) ms"
       [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 200 | tr '\n' ' ')"
       last=$rc
     done
