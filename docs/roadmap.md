@@ -159,7 +159,6 @@ flowchart TB
 | Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
 | Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
-| Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
 | Make --userns=auto work | ⚠ open | podman run --userns=auto works instead of failing. |
 | GPU and devices in scope? | ○ next | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. |
@@ -170,7 +169,6 @@ flowchart TB
 | Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
 | No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
-| Container CPU usage is misreported under a CPU cap | ⚠ open | A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact. |
 | Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
@@ -200,10 +198,8 @@ flowchart TB
 
 **linux-ci**
 
-- `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
-- `engine-cpu-stat-usage`: Container CPU usage is misreported under a CPU cap
 - `engine-linux-idle-sentry-cpu`: Engine busy between containers
 
 **owner**
@@ -243,7 +239,7 @@ Generated on 2026-12-16.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 66 done</summary>
+<details><summary><b>Dec 2026</b>: 68 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -311,6 +307,8 @@ Generated on 2026-12-16.
 - `engine-linux-full-store-zero-free`: Full store blocks container removal (✔ fixed). On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space.
 - `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes (✔ fixed). The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping.
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes (✔ fixed). Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once.
+- `engine-cpu-stat-usage`: Container CPU usage is misreported under a CPU cap (✔ fixed). A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact.
+- `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot (✔ fixed). On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 
 </details>
@@ -357,7 +355,7 @@ Generated on 2026-12-16.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 60 nodes (44 done, 15 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 60 nodes (46 done, 13 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

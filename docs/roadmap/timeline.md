@@ -76,6 +76,7 @@ gantt
     Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-09
     Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
     Full store blocks container removal :engine_linux_full_store_zero_free, 2026-12-15, 2026-12-15
+    Container CPU usage is misreported unde… :engine_cpu_stat_usage, 2026-12-16, 2026-12-16
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
@@ -109,5 +110,5 @@ gantt
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-cpu-stat-usage`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`
+Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`
 <!-- END GENERATED: timeline -->

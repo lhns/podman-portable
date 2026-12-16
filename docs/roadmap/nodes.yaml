@@ -1247,10 +1247,12 @@
   title: Linux CPU caps undershoot
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/47218246948
+  - https://github.com/lhns/podman-portable/actions/runs/49705966911
+  - https://github.com/lhns/podman-portable/actions/runs/49705985406
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -1258,11 +1260,11 @@
   replaced_by: []
   lane: linux-ci
   start: '2026-12-04'
-  end: ''
+  end: 2026-12-16
   folded: []
   overview: false
   plain: On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
-  notes: 'The Sentry''s tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks'' measured CPU time instead; it is a change in gvisor-windows'' Linux path and has no ADR yet. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Cause: the tick throttle charged a whole tick to each task running at a tick, also to tasks that had just woken at a period''s start or when the ticker resumed (red, gated both ways now: ci 49513379262 limits-linux, 0.392 / 0.292 / 0.959 cores for 0.5 / 0.5x4 / 1.5x4). Fix: gvisor-windows parity-defects 2140a9a64c (ADR 0061, proposed): each tick charges the time each task ran since the last one, measured at its state changes. Green pending (ci 49516087527). 2026-12-15: With ADR 0061 (ci 49516087527): one process gets its cap (0.529 for 0.5); four still get less (0.445 for 0.5, 1.311 for 1.5; before 0.292 and 0.959), because four tasks bursting on 4 vCPUs are on a CPU about 87 % of the wall time they are charged. limits-linux gates both ways and is red on those two rows. Owner choice: record the residual undershoot as bounded, or a spike on charging host CPU time (systrap stub process clocks; new ADR). 2026-12-15: Sizing (ci 49571733759, ADR 0061 only): 1 process 0.533 and 1.047; 2 processes 0.552 (over 110 %) and 1.483; 4 processes 0.467 and 1.352 (rows marked KNOWN below 90 %). Stock Podman 5.7 by its cgroup''s own count: 0.496 and 1.5 with 4 processes, exact (sweep cpu-cap-cgroup-*, 49571703257). Spike: charge host CPU time (stub processes'' CPU clocks plus a share of the Sentry''s), branch cpu-charge-cputime, ADR 0064 proposed, ci 49577729230 running. 2026-12-15: Fix: charge host CPU time (systrap stub processes'' CPU clocks plus a share of the Sentry''s own), gvisor-windows ADR 0064 (proposed), merged into parity-defects (4de5535f73). ci 49588839220, all rows gated 90-110 % both ways again: 0.504 / 1.048 (1 process), 0.539 / 1.541 (2), 0.509 / 1.517 (4), syscall loop under 0.5: 0.499; clock errors 0. Uncapped rows not slower than ADR 0061 alone (49586126570, another runner); hcidle-linux pairs pending. 2026-12-16: Green on the final code, gvisor-windows parity-defects 2b753eff31 (= cpu-charge-cputime; ADR 0064 proposed): limits-linux ci 49705966911, 26 s runs over 18 s after a quiet idle sample, all gated 90-110 %: 1 process 0.509 / 1.043, 2 0.516 / 1.554, 4 0.512 / 1.521, getppid loop 0.496, noisy rows 0.497 / 0.997. Speed: linux-ab 49705985406 (8 rounds, one runner) B/A 0.985, 1.035, 1.019, sys-free 0.997; Windows merge gate 49696858956 PASS; appmem equal. Ready to close once ADR 0064 is accepted and the batch is merged.'
+  notes: 'The Sentry''s tick throttle (gvisor-windows cgroup2fs/cpu_throttle.go) charges a whole clock tick to each task running in it, so several or partly idle tasks are overcharged. A fix charges the tasks'' measured CPU time instead; it is a change in gvisor-windows'' Linux path and has no ADR yet. 2026-12-14: Order (owner, 2026-12-10): 5 of the post-v0.8.0 plan (small parity defects). 2026-12-15: Cause: the tick throttle charged a whole tick to each task running at a tick, also to tasks that had just woken at a period''s start or when the ticker resumed (red, gated both ways now: ci 49513379262 limits-linux, 0.392 / 0.292 / 0.959 cores for 0.5 / 0.5x4 / 1.5x4). Fix: gvisor-windows parity-defects 2140a9a64c (ADR 0061, proposed): each tick charges the time each task ran since the last one, measured at its state changes. Green pending (ci 49516087527). 2026-12-15: With ADR 0061 (ci 49516087527): one process gets its cap (0.529 for 0.5); four still get less (0.445 for 0.5, 1.311 for 1.5; before 0.292 and 0.959), because four tasks bursting on 4 vCPUs are on a CPU about 87 % of the wall time they are charged. limits-linux gates both ways and is red on those two rows. Owner choice: record the residual undershoot as bounded, or a spike on charging host CPU time (systrap stub process clocks; new ADR). 2026-12-15: Sizing (ci 49571733759, ADR 0061 only): 1 process 0.533 and 1.047; 2 processes 0.552 (over 110 %) and 1.483; 4 processes 0.467 and 1.352 (rows marked KNOWN below 90 %). Stock Podman 5.7 by its cgroup''s own count: 0.496 and 1.5 with 4 processes, exact (sweep cpu-cap-cgroup-*, 49571703257). Spike: charge host CPU time (stub processes'' CPU clocks plus a share of the Sentry''s), branch cpu-charge-cputime, ADR 0064 proposed, ci 49577729230 running. 2026-12-15: Fix: charge host CPU time (systrap stub processes'' CPU clocks plus a share of the Sentry''s own), gvisor-windows ADR 0064 (proposed), merged into parity-defects (4de5535f73). ci 49588839220, all rows gated 90-110 % both ways again: 0.504 / 1.048 (1 process), 0.539 / 1.541 (2), 0.509 / 1.517 (4), syscall loop under 0.5: 0.499; clock errors 0. Uncapped rows not slower than ADR 0061 alone (49586126570, another runner); hcidle-linux pairs pending. 2026-12-16: Green on the final code, gvisor-windows parity-defects 2b753eff31 (= cpu-charge-cputime; ADR 0064 proposed): limits-linux ci 49705966911, 26 s runs over 18 s after a quiet idle sample, all gated 90-110 %: 1 process 0.509 / 1.043, 2 0.516 / 1.554, 4 0.512 / 1.521, getppid loop 0.496, noisy rows 0.497 / 0.997. Speed: linux-ab 49705985406 (8 rounds, one runner) B/A 0.985, 1.035, 1.019, sys-free 0.997; Windows merge gate 49696858956 PASS; appmem equal. Ready to close once ADR 0064 is accepted and the batch is merged. 2026-12-16: Closed 2026-12-16 with the parity-defects batch (gvisor-windows 8c17d0e85a, ADR 0061 and 0064 accepted by the owner): the Sentry charges a capped container its host CPU time; limits-linux 49705966911 gated 90-110 % both ways: 1 process 0.509 / 1.043, 2 0.516 / 1.554, 4 0.512 / 1.521, getppid loop 0.496, noisy rows 0.497 / 0.997 (was 0.29 to 0.47 for 0.5). No speed cost: linux-ab 49705985406 B/A 0.985 to 1.035, merge gate 49696858956 PASS.'
 - id: engine-healthcheck-missed
   title: Healthcheck scheduler missed a container
   track: engine
@@ -2066,21 +2068,22 @@
   title: Container CPU usage is misreported under a CPU cap
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/49571703257
+  - https://github.com/lhns/podman-portable/actions/runs/49696886967
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: linux-ci
-  start: ''
-  end: ''
+  start: 2026-12-16
+  end: 2026-12-16
   folded: []
   overview: false
   plain: 'A container''s CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact.'
-  notes: 'Found by the sweep rows cpu-cap-cgroup-* (info; workloads 49571703257): usage_usec over 6 s against --cpus. Stock 5.7: 0.496 to 1.5, exact. Windows engine (job caps): 0.93 for 0.5 with one process, 2.5 for 0.5 with four (the job holds them at 0.51, oom cpu-cap-4-0.5). Linux engine: 0.507 and 0.522 for 1 and 2 processes at 0.5, 0.247 with four. usage_usec comes from the Sentry''s sampled task CPU clocks (a tick per task in a running state), not from the job''s or the host''s accounting. 2026-12-15: Fix: usage of capped cgroups from the same clocks (Linux: the ADR 0064 charge; Windows: the job object''s accounted CPU plus a Sentry share), gvisor-windows ADR 0065 (proposed), merged into parity-defects. Uncapped containers keep tick samples. Linux limits-linux 49588839220: usage_usec of every capped 14 s run 7.0 to 7.1 s at 0.5 and 14.7 to 21.0 s at 1.5 (exact). Sweep rows cpu-cap-cgroup-* gated on the engines; red 49587481088, green pending 49596566466. 2026-12-16: Green on the final code (ADR 0065 proposed): sweep cpu-cap-cgroup rows gated on all engines, workloads 49696886967: Linux 0.497 to 0.516 at 0.5 and 1.496 to 1.498 at 1.5; Windows modes 0.475 to 0.536 at 0.5, 0.958 to 0.974 for 1 wanted, 1.51 to 1.602 at 1.5 (was 0.93 to 2.50). Stock 0.5 / 1.5 exact. Ready to close with the batch.'
+  notes: 'Found by the sweep rows cpu-cap-cgroup-* (info; workloads 49571703257): usage_usec over 6 s against --cpus. Stock 5.7: 0.496 to 1.5, exact. Windows engine (job caps): 0.93 for 0.5 with one process, 2.5 for 0.5 with four (the job holds them at 0.51, oom cpu-cap-4-0.5). Linux engine: 0.507 and 0.522 for 1 and 2 processes at 0.5, 0.247 with four. usage_usec comes from the Sentry''s sampled task CPU clocks (a tick per task in a running state), not from the job''s or the host''s accounting. 2026-12-15: Fix: usage of capped cgroups from the same clocks (Linux: the ADR 0064 charge; Windows: the job object''s accounted CPU plus a Sentry share), gvisor-windows ADR 0065 (proposed), merged into parity-defects. Uncapped containers keep tick samples. Linux limits-linux 49588839220: usage_usec of every capped 14 s run 7.0 to 7.1 s at 0.5 and 14.7 to 21.0 s at 1.5 (exact). Sweep rows cpu-cap-cgroup-* gated on the engines; red 49587481088, green pending 49596566466. 2026-12-16: Green on the final code (ADR 0065 proposed): sweep cpu-cap-cgroup rows gated on all engines, workloads 49696886967: Linux 0.497 to 0.516 at 0.5 and 1.496 to 1.498 at 1.5; Windows modes 0.475 to 0.536 at 0.5, 0.958 to 0.974 for 1 wanted, 1.51 to 1.602 at 1.5 (was 0.93 to 2.50). Stock 0.5 / 1.5 exact. Ready to close with the batch. 2026-12-16: Closed 2026-12-16 with the parity-defects batch (ADR 0065 accepted by the owner): a capped container''s cpu.stat usage comes from the same host clocks; sweep cpu-cap-cgroup rows gated on every engine (workloads 49696886967): Linux 0.497 to 0.516 at 0.5, Windows 0.475 to 0.536 at 0.5 and 1.51 to 1.602 at 1.5 (was up to 2.5); stock exact.'
 
 - id: engine-win-healthcheck-probe-cost
   title: Slow healthcheck probes in rewrite modes
