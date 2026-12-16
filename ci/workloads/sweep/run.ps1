@@ -240,10 +240,10 @@ $cpuWinB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(((Get-Cont
 foreach ($procs in 1, 2, 4) {
   foreach ($c in 0.5, 1.5) {
     Sweep "cpu-cap-cgroup-$procs-$c" {
-      $r = P 90 @('run', '--rm', '--cpus', "$c", $udpImg, 'sh', '-c', "echo $cpuWinB64 | base64 -d >/tmp/w.py && python -u /tmp/w.py $procs")
+      $r = P 120 @('run', '--rm', '--cpus', "$c", $udpImg, 'sh', '-c', "echo $cpuWinB64 | base64 -d >/tmp/w.py && python -u /tmp/w.py $procs")
       $v = if ($r.Out -match 'CPUWIN ([\d.]+)') { [double]$Matches[1] } else { -1 }
       $want = [math]::Min($c, $procs)
-      Out-Of ($v -ge 0.9 * $want -and $v -le 1.1 * $want) "--cpus $c, $procs busy: $v cores by cpu.stat usage_usec over 6 s (want $want); exit $($r.Rc) $(Brief $r.Out 200)"
+      Out-Of ($v -ge 0.9 * $want -and $v -le 1.1 * $want) "--cpus $c, $procs busy: $v cores by cpu.stat usage_usec over 18 s (want $want); exit $($r.Rc) $(Brief $r.Out 200)"
     }
   }
 }

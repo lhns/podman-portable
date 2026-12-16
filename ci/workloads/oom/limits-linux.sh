@@ -250,7 +250,7 @@ cpu_run "sys-free-1" 1 "" syswork.py
 # --- A capped busy container next to an uncapped loop of system calls: the neighbour's Sentry work is not the capped container's,
 # so neither its throttle charge nor its cpu.stat may include it (gvisor-windows ADR 0064, 0065; sweep 49596566466 showed 1.36 cores
 # of usage for --cpus 1.5 with 1 process while the engine was busy). cpuwin.py (the sweep's) reads usage_usec, user_usec and
-# system_usec of its own cgroup over 6 s; gated: usage and its user part within 90-110 % of want, no failed clock read.
+# system_usec of its own cgroup over 18 s; gated: usage and its user part within 90-110 % of want, no failed clock read.
 noisy_run() { # name, procs, cpus
   local name=$1 procs=$2 c=$3 o v u s e want sb
   "$PODMAN" rm -f wl-noise >/dev/null 2>&1
