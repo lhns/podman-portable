@@ -229,7 +229,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-16.
+Generated on 2026-12-17.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month

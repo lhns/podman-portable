@@ -117,7 +117,7 @@ func mayBind(args []string) bool {
 	return false
 }
 
-// autoStartOptions are those of the engine's last start: its storage driver, its share and the share's handles (--share-handles) and the disk reserve, so that a client call after a stop
+// autoStartOptions are those of the engine's last start: its storage driver, its share and the share's handles (--share-handles) the disk reserve and the text cache (--text-cache-mb), so that a client call after a stop
 // or a reboot starts the engine the user started (a compose file's bind mounts need the share). A share folder that is gone
 // is left out with a note.
 func autoStartOptions(in *instance) *options {
@@ -134,6 +134,7 @@ func autoStartOptions(in *instance) *options {
 	}
 	o.shareHandles = in.setting("share-handles")
 	o.diskReserve = in.setting("disk-reserve")
+	o.textCache = in.setting("text-cache-mb")
 	return o
 }
 

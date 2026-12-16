@@ -140,3 +140,14 @@ func TestEngineSpecConfigAndProxy(t *testing.T) {
 		t.Errorf("the ro mounts must not carry reserve: %s", s)
 	}
 }
+
+// --text-cache-mb sets WINSTUB_TEXTCACHE_MB for runsc, replacing the user's own; empty leaves the environment alone.
+func TestRunscEnvTextCache(t *testing.T) {
+	base := []string{"A=1", "winstub_textcache_mb=999"}
+	if got := runscEnv(base, ""); strings.Join(got, ";") != "A=1;winstub_textcache_mb=999" {
+		t.Errorf("no option: %v", got)
+	}
+	if got := runscEnv(base, "512"); strings.Join(got, ";") != "A=1;WINSTUB_TEXTCACHE_MB=512" {
+		t.Errorf("--text-cache-mb 512: %v", got)
+	}
+}

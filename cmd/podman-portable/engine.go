@@ -25,8 +25,10 @@ type engineState struct {
 	ShareHandles string `json:"shareHandles,omitempty"`
 	// DiskReserve is --disk-reserve of the start; "" (also an engine.json of an older build) is the default.
 	DiskReserve string `json:"diskReserve,omitempty"`
-	Runsc       string `json:"runsc"`
-	Version     string `json:"version"`
+	// TextCache is --text-cache-mb of the start; "" (also an engine.json of an older build) is adaptive.
+	TextCache string `json:"textCache,omitempty"`
+	Runsc     string `json:"runsc"`
+	Version   string `json:"version"`
 	// Linux: the supervisor (PID) relays Sock into the sandbox with runsc exec; Flags are runsc's global flags.
 	Flags []string `json:"flags,omitempty"`
 }
