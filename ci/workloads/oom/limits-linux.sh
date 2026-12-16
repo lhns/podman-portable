@@ -190,8 +190,8 @@ profile_idle() { # name: 5 s CPU profile of the engine's Sentry, and its gorouti
   timeout 30 "$runsc" "${fl_[@]}" debug --stacks "$id" >"$OUT/idle-$1.stacks.txt" 2>>"$OUT/idle-$1.err"
   info "idle-profile-$1" "Sentry busy between rows (idle sample $idle cores): profile $(stat -c %s "$OUT/idle-$1.cpu.pprof" 2>/dev/null || echo none) bytes, stacks $(wc -l <"$OUT/idle-$1.stacks.txt" 2>/dev/null) lines"
 }
-cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default) or syswork.py, one process of system calls]
-  local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} extra=() w1 w2 t1 t2 a b cores idle dt want log stat pa
+cpu_once() { # name, procs, cpus, script: one measured row; sets cores, want, log, d, busy (the engine's own work during it)
+  local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} extra=() w1 w2 t1 t2 a b idle dt stat pa
   [ -n "$c" ] && extra=(--cpus "$c")
   # 26 s runs measured over 5 to 23 s, as the Windows check: over 6 s a capped burst at an edge moved the reading by up to 10 %
   # (cpu-cap-2-0.5: 0.510 to 0.553 over six runs whose charge was exactly 0.50; ci 49687547921).
@@ -226,7 +226,24 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   want=$procs; [ -n "$c" ] && want=$(awk -v c="$c" -v p="$procs" 'BEGIN { print (c < p) ? c : p }')
   local what="$procs busy processes"; [ "$py" = syswork.py ] && what="a loop of system calls (getppid)"
   local top="top idle [$(top_delta "$sd/i0" "$sd/i1" 3)] top run [$(top_delta "$sd/a" "$sd/b" "$dt")]"; rm -rf "$sd"
-  local d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted after ${settle} s of settling, want $want); $log; $top; host nproc $(nproc)"
+  # The engine's own work during the row: Sentry CPU the Sentry spent on other tasks (charge_k_sentry_seen minus _to_capped, from
+  # the container's start to its end) over the row's 26 s, above the idle rate. The reading itself stays a host measurement; this
+  # only says whether the host was quiet enough to read it (ci 49788156022: 0.155 cores of engine work, 1.182 for 1).
+  busy=$(echo "$log" | awk -v idle="$idle" '{ n = 0; for (i = 1; i < NF; i++) { if ($i == "charge_k_sentry_seen_usec") seen[n] = $(i + 1); if ($i == "charge_k_sentry_to_capped_usec") { cap[n] = $(i + 1); n++ } } }
+    END { if (n < 2) { print "-"; exit } printf "%.3f", ((seen[n - 1] - seen[0]) - (cap[n - 1] - cap[0])) / 26e6 - idle }')
+  d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted after ${settle} s of settling, want $want; engine work beside it $busy cores); $log; $top; host nproc $(nproc)"
+}
+retried=0
+cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default) or syswork.py, one process of system calls]
+  local name=$1 procs=$2 c=$3 py=${4:-cpuwork.py} cores want log d busy try
+  # A capped row is void when the engine did more than 0.05 cores of its own work beside it; it is measured again after waiting for
+  # quiet, up to 3 times, and fails if it is still void (a constantly busy engine is a defect too). Retries are counted.
+  for try in 1 2 3; do
+    cpu_once "$name" "$procs" "$c" "$py"
+    [ -z "$c" ] || [ "$busy" = - ] || fl "$busy <= 0.05" && break
+    [ "$try" = 3 ] && break
+    retried=$((retried + 1)); info "$name-void-$try" "engine work beside the row $busy cores (over 0.05), measured again: $d"
+  done
   # Gated: a capped container gets its cap within 10 %, as on Linux and on the Windows engine, with one or several busy processes
   # and with system calls (node engine-linux-cpu-cap-undershoot: the tick throttle gave 0.40 and 0.33 cores for 0.5, run 47218246948;
   # charging run time, ADR 0061, 0.445 with four processes). The charge has to come from host CPU clocks (gvisor-windows ADR 0064):
@@ -236,7 +253,8 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
     local app errs
     app=$(echo "$log" | sed -n 's/.*charge_app_usec \([0-9]*\).*/\1/p'); errs=$(echo "$log" | sed -n 's/.*charge_clock_errors \([0-9]*\).*/\1/p')
     fl "$cores >= $want * 0.9 && $cores <= $want * 1.1" && [ "${app:-0}" -gt 0 ] && [ "${errs:-1}" = 0 ] && ok=1 || ok=0
-    chk "$name" $ok "$d (gate: 90 to 110 % of want, charge_app_usec above 0, charge_clock_errors 0)"
+    { [ "$busy" = - ] || fl "$busy <= 0.05"; } || ok=0
+    chk "$name" $ok "$d (gate: 90 to 110 % of want, charge_app_usec above 0, charge_clock_errors 0, engine work beside it at most 0.05 cores after up to 3 tries)"
   fi
 }
 for procs in 1 2 4; do
@@ -246,6 +264,7 @@ done
 # System calls: the Sentry's time for them (and the stub's waiting) is host CPU too and must count against the cap.
 cpu_run "sys-cap-1-0.5" 1 0.5 syswork.py
 cpu_run "sys-free-1" 1 "" syswork.py
+info cpu-rows-retried "$retried capped cpu rows were measured again because the engine was busy beside them"
 
 # --- A capped busy container next to an uncapped loop of system calls: the neighbour's Sentry work is not the capped container's,
 # so neither its throttle charge nor its cpu.stat may include it (gvisor-windows ADR 0064, 0065; sweep 49596566466 showed 1.36 cores
