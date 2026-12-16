@@ -199,9 +199,9 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   # Idle baseline: the engine keeps working for a while after the previous row (its Sentry used 0.13 to 0.36 cores in the 5 s
   # before sys-cap-1-0.5, ci 49664962074), which a single sample subtracts at random. Wait until a 3 s sample is quiet (at most
   # 0.06 cores, up to 60 s) and subtract that one.
-  local settle=0
+  local settle=0 s0
   while :; do
-    ti0=$(now_ns); i0=$(ticks "$sd/i0"); sleep 3; i1=$(ticks "$sd/i1"); ti1=$(now_ns)
+    s0=$(now_ns); i0=$(ticks "$sd/i0"); ti0=$(( (s0 + $(now_ns)) / 2 )); sleep 3; s0=$(now_ns); i1=$(ticks "$sd/i1"); ti1=$(( (s0 + $(now_ns)) / 2 ))
     idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
     settle=$((settle + 3))
     if [ "${LIMITS_PROFILE_IDLE:-}" = 1 ] && [ "$settle" = 3 ] && ! fl "$idle <= 0.06"; then profile_idle "$name"; fi
@@ -211,8 +211,10 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   local bb; bb=$(b64f "$py")
   "$PODMAN" run -d --name wl-cpu "${extra[@]}" "$PY" sh -c "echo START \$(grep charge_k_ /sys/fs/cgroup/cpu.stat | tr '\n' ' '); echo $bb | base64 -d >/tmp/p.py && python -u /tmp/p.py $pa; grep -E 'usage_usec|nr_periods|nr_throttled|throttled_usec|charge_' /sys/fs/cgroup/cpu.stat" >/dev/null 2>&1
   t0=$(now_ns)
-  sleep_until "$t0" 5; a=$(ticks "$sd/a"); t1=$(now_ns)
-  sleep_until "$t0" 11; b=$(ticks "$sd/b"); t2=$(now_ns)
+  # Each /proc scan takes a while on a busy host (up to 0.6 s with 4 busy processes on 4 vCPUs) and reads processes one after
+  # another; its time is the scan's midpoint, not its end (ci 49677247142: cpu-cap-4-1.5 read 1.688 over a 5.35 s window).
+  sleep_until "$t0" 5; s0=$(now_ns); a=$(ticks "$sd/a"); t1=$(( (s0 + $(now_ns)) / 2 ))
+  sleep_until "$t0" 11; s0=$(now_ns); b=$(ticks "$sd/b"); t2=$(( (s0 + $(now_ns)) / 2 ))
   dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
   cores=$(awk -v d=$(( b - a )) -v t="$tck" -v dt="$dt" -v idle="$idle" 'BEGIN { printf "%.3f", d / t / dt - idle }')
   wait_exit wl-cpu 60
