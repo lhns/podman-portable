@@ -171,6 +171,7 @@ flowchart TB
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
+| Zombie conmon in the engine | ⚠ open | Every container and exec left a dead process in the engine for its whole life, on Linux and Windows. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -353,7 +354,7 @@ Generated on 2026-12-16.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 60 nodes (48 done, 11 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 61 nodes (48 done, 1 in progress, 11 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

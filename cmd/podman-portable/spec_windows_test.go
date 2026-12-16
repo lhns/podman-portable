@@ -19,7 +19,7 @@ func TestEngineSpec(t *testing.T) {
 		`"destination":"/var/lib/containers"`, `"source":"C:\\d\\storage"`, `"case-sensitive"`,
 		`"destination":"/mnt/d/work"`, `"source":"D:\\work"`,
 		`"fileMode":438`, `"dev.gvisor.windows.rootfs-options":"file-mode=0755,dir-mode=0755"`,
-		`rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; podman-portable-config; mkdir -p /run/podman`, `ln -sf /run/podman/podman.sock /var/run/docker.sock`, `podman-restart-on-start \u0026 podman-healthcheck-loop \u0026 exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"`,
+		`rm -f /usr/bin/fuse-overlayfs /usr/sbin/fuse-overlayfs; podman-portable-config; mkdir -p /run/podman`, `ln -sf /run/podman/podman.sock /var/run/docker.sock`, `podman-restart-on-start \u0026 podman-healthcheck-loop \u0026 c=$(command -v catatonit) || c=/usr/libexec/podman/catatonit; exec \"$c\" -- podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"`,
 		`STORAGE_DRIVER=overlay`, `CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf`, `CAP_CHECKPOINT_RESTORE`,
 		`"hostname":"podman-x"`,
 	} {

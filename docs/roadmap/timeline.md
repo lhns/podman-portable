@@ -79,6 +79,7 @@ gantt
     No fuse device on Windows :engine_win_device_fuse, 2026-12-16, 2026-12-16
     Full store blocks container removal :engine_linux_full_store_zero_free, 2026-12-15, 2026-12-15
     Container CPU usage is misreported unde… :engine_cpu_stat_usage, 2026-12-16, 2026-12-16
+    Zombie conmon in the engine :active, engine_zombie_conmon, 2026-12-16, 2026-12-16
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
