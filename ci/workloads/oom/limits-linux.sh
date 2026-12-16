@@ -200,14 +200,15 @@ cpu_run() { # name, procs, cpus ("" for uncapped), [script: cpuwork.py (default)
   local sd; sd=$(mktemp -d)
   # Idle baseline: the engine keeps working for a while after the previous row (its Sentry used 0.13 to 0.36 cores in the 5 s
   # before sys-cap-1-0.5, ci 49664962074), which a single sample subtracts at random. Wait until a 3 s sample is quiet (at most
-  # 0.06 cores, up to 60 s) and subtract that one.
+  # 0.06 cores, up to 180 s: after the keyring section's 280 starts and execs the engine stayed busy over 60 s, ci 49696830087) and
+  # subtract that one.
   local settle=0 s0
   while :; do
     s0=$(now_ns); i0=$(ticks "$sd/i0"); ti0=$(( (s0 + $(now_ns)) / 2 )); sleep 3; s0=$(now_ns); i1=$(ticks "$sd/i1"); ti1=$(( (s0 + $(now_ns)) / 2 ))
     idle=$(awk -v d=$(( i1 - i0 )) -v t="$tck" -v ns=$(( ti1 - ti0 )) 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }')
     settle=$((settle + 3))
     if [ "${LIMITS_PROFILE_IDLE:-}" = 1 ] && [ "$settle" = 3 ] && ! fl "$idle <= 0.06"; then profile_idle "$name"; fi
-    if fl "$idle <= 0.06" || [ "$settle" -ge 60 ]; then break; fi
+    if fl "$idle <= 0.06" || [ "$settle" -ge 180 ]; then break; fi
   done
   "$PODMAN" rm -f wl-cpu >/dev/null 2>&1
   local bb; bb=$(b64f "$py")
