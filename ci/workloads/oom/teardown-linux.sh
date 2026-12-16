@@ -3,18 +3,20 @@
 # alpine true` and per `podman exec <c> true`, from the burst's start until the host is quiet again, and how long that tail lasts.
 # The same method for podman-portable's Linux engine (EXE set: started here, all its processes run as this user) and for stock
 # rootless Podman (EXE unset: `podman` on PATH, its podman, conmon, crun, pasta and container processes run as this user).
-# CPU is utime+stime of this uid's processes (/proc); quiet is a 3 s sample at most 0.06 cores. The idle rate measured before a
-# burst is subtracted over the burst and its tail.
+# CPU is the usage_usec of the cgroup $CG (cpu.stat; the workflow runs this script in a unit in the user's slice, so it covers the
+# script, the clients, the engine and stock's conmon and containers, ended processes included: a /proc scan misses short-lived
+# processes, which is all of stock's). Quiet is a 3 s sample at most 0.06 cores. The idle rate measured before a burst is
+# subtracted over the burst and its tail. A /proc scan of this uid's processes still names the long-lived ones that used most.
 # Prints "TD <label> <row> <value>" lines and, per burst, a "TD <label> top-<burst> ..." line with the processes that used most.
-# Env: PODMAN (the client), LABEL, OUT (folder), EXE (podman-portable's launcher, or unset for stock), N_RUN (30), N_EXEC (100),
+# Env: PODMAN (the client), LABEL, OUT (folder), CG (cgroup folder), EXE (podman-portable's launcher, or unset for stock), N_RUN (30), N_EXEC (100),
 # PROFILE=1 (engine only: after the measurements, one more run burst whose tail is profiled with runsc debug into $OUT).
 set -u
-: "${PODMAN:?}" "${LABEL:?}" "${OUT:?}"
+: "${PODMAN:?}" "${LABEL:?}" "${OUT:?}" "${CG:?}"
 N_RUN=${N_RUN:-30} N_EXEC=${N_EXEC:-100}
 ALP=mirror.gcr.io/library/alpine:3.20
 mkdir -p "$OUT"
 tck=$(getconf CLK_TCK)
-td() { echo "TD $LABEL $*" | tee -a "$OUT/teardown.txt"; }
+td() { echo "TD $LABEL $*" | tee -a "$OUT/teardown-$LABEL.txt"; }
 ticks() { # [snapshot file]: utime+stime (clock ticks) of this uid's processes; with a file, "pid comm ticks" per process there
   local s=0 p l c f=${1:-}
   [ -n "$f" ] && : > "$f"
@@ -36,38 +38,52 @@ top_delta() { # snapshot a, snapshot b, total ticks: the 8 processes that used m
     END { printf "0 ended=%.2f\n", (tot - s) / t }' "$1" "$2" | sort -rn | head -9 | cut -d' ' -f2- | tr '\n' ' '
 }
 now_ns() { date +%s%N; }
-rate() { awk -v d="$1" -v t="$tck" -v ns="$2" 'BEGIN { printf "%.4f", d / t / (ns / 1e9) }'; }
+usage() { awk '$1 == "usage_usec" { print $2 }' "$CG/cpu.stat"; }  # microseconds
+rate() { awk -v d="$1" -v ns="$2" 'BEGIN { printf "%.4f", d / 1e6 / (ns / 1e9) }'; }
 # quiet [max s]: waits until a 3 s sample is at most 0.06 cores; sets idle (that sample's rate) and waited (s).
 quiet() {
   local max=${1:-240} a b t0 t1
   waited=0
   while :; do
-    t0=$(now_ns); a=$(ticks); sleep 3; b=$(ticks); t1=$(now_ns)
+    t0=$(now_ns); a=$(usage); sleep 3; b=$(usage); t1=$(now_ns)
     idle=$(rate $(( b - a )) $(( t1 - t0 ))); waited=$((waited + 3))
     if awk -v r="$idle" 'BEGIN { exit !(r <= 0.06) }' || [ "$waited" -ge "$max" ]; then return; fi
   done
 }
 # burst <name> <count> <command...>: runs the command count times, then waits for quiet; prints the CPU per operation above the
-# idle rate measured before, the burst's wall time, the tail after it until quiet, and the top processes.
+# idle rate measured before, the burst's wall time, the tail after it until quiet, and the top processes. With DELAYED=<s>, it
+# also waits until <s> after the burst's end and then for quiet again, and prints that total as <name>-full-cpu-per-op (exec
+# sessions' conmon runs its exit command only after exit_command_delay, 300 s by default).
 burst() {
   local name=$1 n=$2; shift 2
-  local base t0 t1 t2 a b fails=0 i snap=$(mktemp -d)
+  local base t0 t1 t2 a b ua ub fails=0 i snap=$(mktemp -d) err=""
   quiet; base=$idle
-  t0=$(now_ns); a=$(ticks "$snap/a")
-  for i in $(seq "$n"); do "$@" >/dev/null 2>&1 || fails=$((fails + 1)); done
+  t0=$(now_ns); ua=$(usage); a=$(ticks "$snap/a")
+  for i in $(seq "$n"); do
+    if ! o=$("$@" 2>&1); then fails=$((fails + 1)); [ -n "$err" ] || err=$(echo "$o" | tail -3 | tr '\n' ' ' | cut -c1-300); fi
+  done
   t1=$(now_ns)
   quiet; t2=$(now_ns)
   # The quiet sample's 3 s are part of the tail, the end is its end.
-  b=$(ticks "$snap/b")
+  ub=$(usage); b=$(ticks "$snap/b")
   local per tail wall
-  per=$(awk -v d=$(( b - a )) -v t="$tck" -v ns=$(( t2 - t0 )) -v base="$base" -v n="$n" 'BEGIN { printf "%.3f", (d / t - base * ns / 1e9) / n }')
+  per=$(awk -v d=$(( ub - ua )) -v ns=$(( t2 - t0 )) -v base="$base" -v n="$n" 'BEGIN { printf "%.3f", (d / 1e6 - base * ns / 1e9) / n }')
   wall=$(awk -v ns=$(( t1 - t0 )) 'BEGIN { printf "%.1f", ns / 1e9 }')
   tail=$(awk -v ns=$(( t2 - t1 )) 'BEGIN { printf "%.0f", ns / 1e9 - 3 }')
   td "$name-cpu-per-op $per"
   td "$name-burst-wall-s $wall"
   td "$name-tail-s $tail"
   td "$name-failures $fails"
+  [ -n "$err" ] && td "first-failure-$name $err"
   td "top-$name idle-before $base; $(top_delta "$snap/a" "$snap/b" $(( b - a )))"
+  if [ -n "${DELAYED:-}" ]; then
+    local r=$(( DELAYED - (t2 - t1) / 1000000000 ))
+    [ "$r" -gt 0 ] && sleep "$r"
+    quiet; local t3 u3; t3=$(now_ns); u3=$(usage)
+    per=$(awk -v d=$(( u3 - ua )) -v ns=$(( t3 - t0 )) -v base="$base" -v n="$n" 'BEGIN { printf "%.3f", (d / 1e6 - base * ns / 1e9) / n }')
+    td "$name-full-cpu-per-op $per"
+    td "$name-full-span-s $(awk -v ns=$(( t3 - t0 )) 'BEGIN { printf "%.0f", ns / 1e9 }')"
+  fi
   rm -rf "$snap"
 }
 
@@ -76,7 +92,8 @@ if [ -n "${EXE:-}" ]; then
   sock=$("$EXE" status | sed -n 's/.*DOCKER_HOST=unix:\/\/\([^ ]*\).*/\1/p' | head -1)
   export CONTAINER_HOST=unix://$sock
 fi
-for _ in 1 2 3; do timeout 300 "$PODMAN" pull -q "$ALP" >/dev/null 2>&1 && break; sleep 10; done
+td "cgroup $CG $(grep -c . /proc/self/cgroup) $(cat /proc/self/cgroup)"
+for _ in 1 2 3; do o=$(timeout 300 "$PODMAN" pull -q "$ALP" 2>&1) && break; td "pull-failed $(echo "$o" | tail -2 | tr '\n' ' ')"; sleep 10; done
 # Warm-up: the first runs pay for image layers, the network and caches.
 for _ in 1 2 3; do timeout 120 "$PODMAN" run --rm "$ALP" true >/dev/null 2>&1; done
 
@@ -85,8 +102,14 @@ burst run "$N_RUN" timeout 120 "$PODMAN" run --rm "$ALP" true
 "$PODMAN" rm -f td-x >/dev/null 2>&1
 "$PODMAN" run -d --name td-x "$ALP" sleep 100000 >/dev/null 2>&1
 burst exec-1 1 timeout 120 "$PODMAN" exec td-x true
-burst exec "$N_EXEC" timeout 120 "$PODMAN" exec td-x true
+DELAYED=${EXEC_DELAYED:-} burst exec "$N_EXEC" timeout 120 "$PODMAN" exec td-x true
 "$PODMAN" rm -f -t 0 td-x >/dev/null 2>&1
+if [ -n "${EXE:-}" ]; then
+  # Processes in the engine: conmon left as zombies (the podman service is the guest's pid 1) and exec conmons still waiting.
+  z=$("$PODMAN" run --rm --pid host "$ALP" sh -c 'n=0; c=0; for f in /proc/[0-9]*/stat; do s=$(cut -d" " -f3 "$f" 2>/dev/null); [ "$s" = Z ] && n=$((n + 1)); c=$((c + 1)); done; echo "$n $c"' 2>&1)
+  td "engine-zombies $(echo "$z" | cut -d' ' -f1)"
+  td "engine-processes $(echo "$z" | cut -d' ' -f2)"
+fi
 
 if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
   # Where the engine's CPU goes in the tail: one more burst, then a 10 s CPU profile and the goroutines of the Sentry right after it.
