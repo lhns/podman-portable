@@ -52,15 +52,32 @@ schedule() { # id, source (event, reconcile)
     [[ -n $siv ]] && cur=$siv
     while :; do
       nap "$cur"
-      st=$(podman inspect --format '{{.State.Running}} {{.State.StartedAt}}' "$id" 2>&1); rc=$?
-      # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
-      if [[ $st != true\ * ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
-      if [[ -n $siv && -n $started && ${st#true } != "$started" ]]; then ok=0 cur=$siv; log "${id:0:12}: restarted, startup check again"; fi
-      # A scheduler that replaces one (the reconcile) keeps the regular interval if the startup check passed in this run of the
-      # container: .passed-<id> holds the StartedAt it passed in (Podman's inspect does not show StartupHCPassed).
-      if [[ -z $started && -n $siv && -e $dir/.passed-$id ]]; then p=; read -r p < "$dir/.passed-$id"; [[ $p == "${st#true }" ]] && cur=$iv; fi
-      started=${st#true }
+      # A container with a startup check is inspected before each probe (a restart starts the startup check over: StartedAt).
+      # Without one, the probe is one podman process: healthcheck run exits 0 (healthy) or 1 (unhealthy, starting, or stopped
+      # while it ran), and only another code (125: not running, removed, paused, no healthcheck) is checked with inspect
+      # (Podman 6.2.0 cmd/podman/healthcheck/run.go, libpod/healthcheck.go: a container that is not running fails before the
+      # exec, with no effect on its health log). An inspect before every probe was a third of its cost (hcidle 49771775924:
+      # 94 of 247 ms native, 123 of 376 ms rewrite, 141 of 419 ms rewrite-fxsave).
+      t0=${EPOCHREALTIME/./}
+      if [[ -n $siv ]]; then
+        st=$(podman inspect --format '{{.State.Running}} {{.State.StartedAt}}' "$id" 2>&1); rc=$?
+        # Stopped, removed, or an inspect error: end here; the reconcile starts a new scheduler if the container runs.
+        if [[ $st != true\ * ]]; then log "${id:0:12}: scheduler stops after $n probes: running=[$(echo "$st" | head -c 200 | tr '\n' ' ')] rc=$rc"; break; fi
+        if [[ -n $started && ${st#true } != "$started" ]]; then ok=0 cur=$siv; log "${id:0:12}: restarted, startup check again"; fi
+        # A scheduler that replaces one (the reconcile) keeps the regular interval if the startup check passed in this run of the
+        # container: .passed-<id> holds the StartedAt it passed in (Podman's inspect does not show StartupHCPassed).
+        if [[ -z $started && -e $dir/.passed-$id ]]; then p=; read -r p < "$dir/.passed-$id"; [[ $p == "${st#true }" ]] && cur=$iv; fi
+        started=${st#true }
+      fi
+      t1=${EPOCHREALTIME/./}
       out=$(podman healthcheck run "$id" 2>&1); rc=$?; n=$((n + 1))
+      t2=${EPOCHREALTIME/./}
+      if [[ -z $siv && $rc != 0 && $rc != 1 ]]; then
+        st=$(podman inspect --format '{{.State.Running}}' "$id" 2>&1)
+        if [[ $st != true ]]; then log "${id:0:12}: scheduler stops after $((n - 1)) probes: probe rc=$rc, running=[$(echo "$st" | head -c 200 | tr '\n' ' ')]"; break; fi
+      fi
+      # What a probe costs (node engine-win-healthcheck-probe-cost): the first 5 probes and every 50th.
+      ((n <= 5 || n % 50 == 0)) && log "${id:0:12}: probe $n timing inspect $(((t1 - t0) / 1000)) ms, healthcheck run $(((t2 - t1) / 1000)) ms"
       [[ $rc != "$last" ]] && log "${id:0:12}: probe $n rc=$rc $(echo "$out" | head -c 200 | tr '\n' ' ')"
       last=$rc
       if [[ -n $siv && $cur == "$siv" && $rc == 0 ]] && ((++ok >= need)); then
