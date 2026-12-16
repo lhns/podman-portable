@@ -1,5 +1,6 @@
-# N busy processes for 14 s; prints "CPUWIN <cores> user <cores> system <cores> errors <n>": the cgroup's usage_usec (cpu.stat)
-# from 5 to 11 s over that wall time, its user_usec and system_usec parts, and charge_clock_errors (engines only; - if absent).
+# N busy processes for 26 s; prints "CPUWIN <cores> user <cores> system <cores> errors <n>": the cgroup's usage_usec (cpu.stat)
+# from 5 to 23 s over that wall time (18 s: over 6 s Windows' job cap read 0.559 for 0.5 with 4 processes, its known
+# overshoot of 1 to 9 % per 3 s, sweep 49779287791), its user_usec and system_usec parts, and charge_clock_errors (engines only; - if absent).
 # On Linux the kernel's exact CPU time; on the engines the charged host CPU time (gvisor-windows ADR 0065).
 import os, sys, time
 
@@ -15,14 +16,14 @@ n = int(sys.argv[1])
 t0 = time.monotonic()
 for _ in range(n):
     if os.fork() == 0:
-        end = t0 + 14
+        end = t0 + 26
         while time.monotonic() < end:
             for _ in range(1000):
                 pass
         os._exit(0)
 time.sleep(max(0, t0 + 5 - time.monotonic()))
 a, ta = stat(), time.monotonic()
-time.sleep(6)
+time.sleep(18)
 b, tb = stat(), time.monotonic()
 for _ in range(n):
     os.wait()
