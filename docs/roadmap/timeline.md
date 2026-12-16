@@ -75,6 +75,8 @@ gantt
     Linux engine layer unpack EPERM :engine_linux_pull_unpack_eperm, 2026-12-08, 2026-12-10
     Lazy patching misses UPX syscall :engine_win_lazy_text_missed_syscall, 2026-12-08, 2026-12-09
     Failed dpkg run wedges the store :engine_win_store_stale_tempdir, 2026-12-08, 2026-12-09
+    Startup healthchecks mark the container… :engine_startup_healthcheck, 2026-12-16, 2026-12-16
+    No fuse device on Windows :engine_win_device_fuse, 2026-12-16, 2026-12-16
     Full store blocks container removal :engine_linux_full_store_zero_free, 2026-12-15, 2026-12-15
     Container CPU usage is misreported unde… :engine_cpu_stat_usage, 2026-12-16, 2026-12-16
     section release - release
@@ -110,5 +112,5 @@ gantt
     Harder apps as workloads :ci_wl_hard_apps, 2026-12-08, 2026-12-08
 ```
 
-Not shown (no `start`): `engine-startup-healthcheck`, `engine-win-device-fuse`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`
+Not shown (no `start`): `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`
 <!-- END GENERATED: timeline -->

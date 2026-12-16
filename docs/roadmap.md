@@ -166,8 +166,6 @@ flowchart TB
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
-| Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
-| No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
 | Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
@@ -190,8 +188,6 @@ flowchart TB
 - `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
-- `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy
-- `engine-win-device-fuse`: No fuse device on Windows
 - `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
 - `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
 - `engine-win-api-hang-after-cp`: Engine API hung after podman cp
@@ -239,7 +235,7 @@ Generated on 2026-12-16.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 68 done</summary>
+<details><summary><b>Dec 2026</b>: 70 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -309,6 +305,8 @@ Generated on 2026-12-16.
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes (✔ fixed). Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once.
 - `engine-cpu-stat-usage`: Container CPU usage is misreported under a CPU cap (✔ fixed). A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact.
 - `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot (✔ fixed). On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
+- `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy (✔ fixed). With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes.
+- `engine-win-device-fuse`: No fuse device on Windows (✔ done · unrated). podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 
 </details>
@@ -355,7 +353,7 @@ Generated on 2026-12-16.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 60 nodes (46 done, 13 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 60 nodes (48 done, 11 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->
