@@ -25,9 +25,6 @@ ACCEPTED['reserve.share.api.run'] = 'the reserve keeps run working; the ext4-res
 
 # Known defects, not by design: a difference in the listed columns only is shown as known, not a gap, until the node is done.
 KNOWN = {}
-# With --disk-reserve 0, a store filled to exactly 0 free leaves the filling container unremovable on the Linux engine (c/storage's
-# temp dir and sqlite need a block); whether a run hits 0 depends on the starting free space to the block (pad control 49314356835).
-KNOWN['fill.store.recover'] = ({'linux-engine'}, 'reserve off: a store filled to exactly 0 free blocks the container removal (pp:engine-linux-full-store-zero-free)')
 
 data, details = {}, {}
 for root, _, files in os.walk(sys.argv[1]):

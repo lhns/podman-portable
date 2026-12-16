@@ -159,20 +159,17 @@ flowchart TB
 | Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
 | Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
-| Linux CPU caps undershoot | ⚠ open | On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact. |
-| Events dropped by podman events | ⚠ open | podman events sometimes misses container start events, so tools that follow events could miss state changes. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
 | Make --userns=auto work | ⚠ open | podman run --userns=auto works instead of failing. |
 | GPU and devices in scope? | ○ next | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. |
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
-| cpu-cap-4-0.5 overshoots to 0.55 | ⚠ open | With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
-| Startup healthchecks mark the container unhealthy | ⚠ open | With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes. |
-| No fuse device on Windows | ○ next | podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through. |
-| Full store blocks container removal | ⚠ open | On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
+| Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
+| Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
+| Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -190,19 +187,16 @@ flowchart TB
 - `launcher-engine-memory-cap`: Cap the engine memory
 - `launcher-multiple-shares`: Several shared folders
 - `engine-textcache-256-memory-check`: Check text cache 256 MB against soak
-- `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55
 - `engine-win-clickhouse-slow-start`: ClickHouse server starts slowly
-- `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy
-- `engine-win-device-fuse`: No fuse device on Windows
 - `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
+- `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
+- `engine-win-api-hang-after-cp`: Engine API hung after podman cp
 
 **linux-ci**
 
-- `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot
-- `engine-events-dropped`: Events dropped by podman events
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
-- `engine-linux-full-store-zero-free`: Full store blocks container removal
+- `engine-linux-idle-sentry-cpu`: Engine busy between containers
 
 **owner**
 
@@ -235,13 +229,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-15.
+Generated on 2026-12-16.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 63 done</summary>
+<details><summary><b>Dec 2026</b>: 70 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -304,8 +298,15 @@ Generated on 2026-12-15.
 - `engine-restart-policy-on-start`: Restart policies on engine start (✔ done · unrated). Containers started with --restart=always or unless-stopped come back after the engine restarts, as with podman-restart.service on Linux.
 - `release-docs-refresh`: Refresh the isolation and workload docs (✔ done · unrated). The workloads and isolation pages say what the latest runs show, and the README lists the known differences.
 - `release-v080`: Release v0.8.0 (✔ done · mixed). v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes.
+- `engine-cpu-cap-4-overshoot`: cpu-cap-4-0.5 overshoots to 0.55 (✔ fixed). With --cpus 0.5 and four busy processes a container sometimes gets 0.55 cores, just over the 10% tolerance of the oom workload's check.
+- `engine-events-dropped`: Events dropped by podman events (✔ fixed). podman events sometimes misses container start events, so tools that follow events could miss state changes.
+- `engine-linux-full-store-zero-free`: Full store blocks container removal (✔ fixed). On the Linux engine with the disk reserve off, a container that fills the store volume to exactly zero free bytes cannot be removed, so the space never comes back; the default reserve avoids it. Whether a run ends at exactly zero is fixed for a given build and flips within one block of starting free space.
 - `engine-win-dotnet-rewrite-segv`: .NET crashes in rewrite modes (✔ fixed). The ASP.NET sample still crashes at start in the rewrite modes with W^X and tiered compilation off, so a second cause is there besides the double mapping.
 - `engine-win-jit-double-map`: Double-mapped JIT code crashes (✔ fixed). Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once.
+- `engine-cpu-stat-usage`: Container CPU usage is misreported under a CPU cap (✔ fixed). A container's CPU usage in cpu.stat (and so podman stats CPU %) is off under --cpus: on Windows about twice what it gets, on the Linux engine half with four busy processes; stock Linux is exact.
+- `engine-linux-cpu-cap-undershoot`: Linux CPU caps undershoot (✔ fixed). On the Linux engine a container with --cpus gets 60 to 80 % of its cap (0.30 to 0.41 cores for 0.5); Windows is exact.
+- `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy (✔ fixed). With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes.
+- `engine-win-device-fuse`: No fuse device on Windows (✔ done · unrated). podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 
 </details>
@@ -352,7 +353,7 @@ Generated on 2026-12-15.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 56 nodes (41 done, 14 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 60 nodes (48 done, 11 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

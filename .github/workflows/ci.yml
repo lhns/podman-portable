@@ -525,7 +525,7 @@ jobs:
           sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
           curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
           sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
-          sudo cp -r ci/workloads/oom /opt/ci/oom
+          sudo cp -r ci/workloads/oom /opt/ci/oom; sudo cp ci/workloads/sweep/cpuwin.py /opt/ci/oom/
           sudo install -d -m777 /opt/ci/out
           sudo chmod -R a+rX /opt/ci
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || echo "no AppArmor userns restriction on this image"

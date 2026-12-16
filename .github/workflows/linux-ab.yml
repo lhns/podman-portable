@@ -1,0 +1,65 @@
+# Uncapped speed of two Linux engine exes on one runner, interleaved (A B B A ...): ci/workloads/oom/speed-linux.sh per round.
+# For an engine change whose speed must not move (e.g. gvisor-windows ADR 0064); runs on different runners do not compare.
+name: linux-ab
+# Started by a push to a branch linux-ab/<name> whose ci/linux-ab.env sets RUN_A, RUN_B (ci runs with the Linux exes) and ROUNDS
+# (a workflow only on a side branch cannot be dispatched by hand).
+on:
+  push:
+    branches: ['linux-ab/**']
+permissions:
+  contents: read
+  actions: read
+env:
+  PODMAN_VERSION: "6.2.0"
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inputs
+        run: cat ci/linux-ab.env >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl-a, merge-multiple: true, run-id: '${{ env.RUN_A }}', github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl-b, merge-multiple: true, run-id: '${{ env.RUN_B }}', github-token: '${{ github.token }}'}
+      - name: Exes, client and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ab/bin /opt/ab/tools
+          sudo install -m755 "$(find dl-a -type f -name 'podman-portable-*linux-amd64' | head -1)" /opt/ab/bin/a
+          sudo install -m755 "$(find dl-b -type f -name 'podman-portable-*linux-amd64' | head -1)" /opt/ab/bin/b
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ab/tools/podman
+          sudo cp -r ci/workloads/oom /opt/ab/oom && sudo chmod -R a+rX /opt/ab
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+      - name: Interleaved rounds
+        run: |
+          set -u
+          for i in $(seq $ROUNDS); do
+            if [ $((i % 2)) = 1 ]; then order="a b"; else order="b a"; fi
+            for x in $order; do
+              # Each exe keeps its own data folder, so neither sees the other's version.
+              sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" XDG_DATA_HOME=/home/ci/data-$x \
+                PATH=/opt/ab/tools:/usr/local/bin:/usr/bin:/bin EXE=/opt/ab/bin/$x PODMAN=/opt/ab/tools/podman LABEL=$x \
+                bash /opt/ab/oom/speed-linux.sh | tee -a ab.txt
+            done
+          done
+          python3 - <<'EOF'
+          import collections, statistics
+          v = collections.defaultdict(list)
+          for l in open('ab.txt'):
+              p = l.split()
+              if len(p) == 4 and p[0] == 'AB' and p[3].isdigit():
+                  v[(p[2], p[1])].append(int(p[3]))
+          with open('summary.md', 'w') as f:
+              f.write('| row | A values | B values | B/A of medians |\n|---|---|---|---|\n')
+              for row in sorted({r for r, _ in v}):
+                  a, b = v[(row, 'a')], v[(row, 'b')]
+                  r = statistics.median(b) / statistics.median(a) if a and b else float('nan')
+                  f.write(f'| {row} | {a} | {b} | {r:.3f} |\n')
+          print(open('summary.md').read())
+          EOF
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"

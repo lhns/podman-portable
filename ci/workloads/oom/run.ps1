@@ -45,7 +45,10 @@ if ((Pull $py) -and (Pull $alp)) {
 
   # --- what the guest thinks it has
   $mi = (& $podman run --rm $alp sh -c 'grep -E "^(MemTotal|MemAvailable)" /proc/meminfo' 2>&1 | Out-String) -replace '\s+', ' '
-  Skip 'guest-meminfo' $mi.Trim()
+  # MemTotal is the host's physical memory, as runsc reports it on Linux (node sentry-meminfo-windows: it was a fixed 2 GB).
+  $phys = [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+  $gt = if ($mi -match 'MemTotal: (\d+) kB') { [double]$Matches[1] * 1KB } else { -1 }
+  Check 'guest-meminfo' ($gt -gt 0 -and [math]::Abs($gt - $phys) -le 0.05 * $phys) "$($mi.Trim()); host physical memory $([math]::Round($phys / 1MB)) MB (MemTotal within 5 % expected)"
   Skip 'host-memory' "host free $(Get-FreeMb) MB at start, runsc working set $((Get-Runsc).Ws) MB"
 
   # --- (a) --memory 256m
