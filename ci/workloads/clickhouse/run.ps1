@@ -4,7 +4,7 @@
 # calls ptrace(PTRACE_TRACEME) and exits with code 246 unless that fails (a debugger's breakpoints). On Windows the
 # loaded code holds the engine's syscall patches (gvisor-windows node platform-guest-reads-patched-code), and since
 # gvisor-windows ADR 0060 PTRACE_TRACEME succeeds. The first row shows that defect; the second keeps the start
-# measurable. (skip_binary_checksum_checks does not stop the exit in 24.8: run 49708194709.)
+# measurable. (skip_binary_checksum_checks does not stop the exit in 24.8: run 49708194709.) The profile is docs/seccomp-noptrace.json.
 $Gated = @()
 $img = 'docker.io/clickhouse/clickhouse-server:24.8.14.39@sha256:1ffa82edee000a42c09313bd9f1293d94c570aee74babc1b3ca9983a35fa597b'
 $ctr = 'wl-clickhouse'
@@ -42,7 +42,9 @@ function Server([string]$p, [string[]]$runArgs) {
     $more = "; ps: [$($p1 -replace '\s*[\r\n]+\s*', ' / ')] 10 s later: [$($p2 -replace '\s*[\r\n]+\s*', ' / ')]; err log: [$(Err-Tail)]"
   }
   $st = Ctr-State $ctr
-  Result "$p-select-1" $up "$(if ($rc -eq 0) { "after $secs s: [$($box.out)]" } else { "run failed rc ${rc}: $($o.Trim())" }); container $st [$(Log-Tail $ctr)]$more"
+  # Known on Windows: the server hashes its loaded code, which holds the engine's patches, and exits with code 246.
+  $known = if ($p -eq 'clickhouse' -and $Mode -notin 'linux', 'stock' -and -not $up) { 'known: gw:platform-guest-reads-patched-code (workaround: docs/limits.md); ' } else { '' }
+  Result "$p-select-1" $up "$known$(if ($rc -eq 0) { "after $secs s: [$($box.out)]" } else { "run failed rc ${rc}: $($o.Trim())" }); container $st [$(Log-Tail $ctr)]$more"
   if ($up) {
     $steps = @(
       @('create', 'CREATE TABLE wl (n UInt64) ENGINE = MergeTree ORDER BY n'),
@@ -71,8 +73,9 @@ if (Pull $img) {
     if ($l.Rc -eq 124) { Result 'clickhouse-select-1' $false 'skipped: clickhouse local hung' }
     else {
       Server 'clickhouse' @($img)
-      $sc = Join-Path $Share 'seccomp-noptrace.json'   # (the engine opens the profile: it must be under the share)
-      '{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["ptrace"],"action":"SCMP_ACT_ERRNO","errnoRet":1}]}' | Set-Content -Encoding ascii $sc
+      # The profile of docs/limits.md (Podman's default with ptrace refused), copied into the share: the engine opens it.
+      $sc = Join-Path $Share 'seccomp-noptrace.json'
+      Copy-Item (Join-Path $PSScriptRoot '..\..\..\docs\seccomp-noptrace.json') $sc -Force
       Server 'clickhouse-noptrace' @('--security-opt', "seccomp=$sc", $img)
     }
   } finally {
