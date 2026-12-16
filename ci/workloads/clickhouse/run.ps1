@@ -34,7 +34,8 @@ function Server([string]$p, [string[]]$runArgs) {
   $o = & $podman run -d --name $ctr --ulimit nofile=262144:262144 @runArgs 2>&1 | Out-String
   $rc = $LASTEXITCODE
   $t = Get-Date; $box = @{ out = '' }
-  $up = $rc -eq 0 -and (Wait-Until 300 { $c = Ch 'SELECT 1'; $box.out = $c.Out; $c.Rc -eq 0 -and $c.Out -eq '1' })
+  # 600 s: with the patched-text cache wiped at each exec of the 510 MB binary the start took 155 to 313 s (workloads 49842229390).
+  $up = $rc -eq 0 -and (Wait-Until 600 { $c = Ch 'SELECT 1'; $box.out = $c.Out; $c.Rc -eq 0 -and $c.Out -eq '1' })
   $secs = [int]((Get-Date) - $t).TotalSeconds
   $more = ''
   if ($rc -eq 0 -and -not $up) {
@@ -77,7 +78,10 @@ if (Pull $img) {
       Server 'clickhouse' @($img)
       # The profile of docs/limits.md (Podman's default with ptrace refused), copied into the share: the engine opens it.
       $sc = Join-Path $Share 'seccomp-noptrace.json'
-      Copy-Item ([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', 'docs', 'seccomp-noptrace.json')) $sc -Force
+      # (the Linux jobs run a copy of ci/workloads alone: the checkout's docs folder then)
+      $doc = [IO.Path]::Combine($PSScriptRoot, '..', '..', '..', 'docs', 'seccomp-noptrace.json')
+      if (-not (Test-Path $doc) -and $env:GITHUB_WORKSPACE) { $doc = [IO.Path]::Combine($env:GITHUB_WORKSPACE, 'docs', 'seccomp-noptrace.json') }
+      Copy-Item $doc $sc -Force
       Server 'clickhouse-noptrace' @('--security-opt', "seccomp=$sc", $img)
     }
   } finally {
