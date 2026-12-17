@@ -9,7 +9,8 @@
 # subtracted over the burst and its tail. A /proc scan of this uid's processes still names the long-lived ones that used most.
 # Prints "TD <label> <row> <value>" lines and, per burst, a "TD <label> top-<burst> ..." line with the processes that used most.
 # Env: PODMAN (the client), LABEL, OUT (folder), CG (cgroup folder), EXE (podman-portable's launcher, or unset for stock), N_RUN (30), N_EXEC (100),
-# PROFILE=1 (engine only: after the measurements, one more run burst whose tail is profiled with runsc debug into $OUT).
+# PROFILE=1: the cost of single programs (host: podman, conmon, crun; engine: the same via runsc exec), and for the engine a
+# 30 s Sentry CPU profile across a burst of runs, a 20 s one across execs, and the programs execve'd per run and exec (strace).
 set -u
 : "${PODMAN:?}" "${LABEL:?}" "${OUT:?}" "${CG:?}"
 N_RUN=${N_RUN:-30} N_EXEC=${N_EXEC:-100}
@@ -111,19 +112,58 @@ if [ -n "${EXE:-}" ]; then
   td "engine-processes $(echo "$z" | cut -d' ' -f2)"
 fi
 
+# cost <name> <count> <command...>: CPU-s per call of a command, from quiet to quiet (the idle rate subtracted).
+cost() {
+  local name=$1 n=$2; shift 2
+  local base t0 t1 u0 u1 i
+  quiet; base=$idle; t0=$(now_ns); u0=$(usage)
+  for i in $(seq "$n"); do "$@" >/dev/null 2>&1; done
+  quiet; t1=$(now_ns); u1=$(usage)
+  td "cost-$name $(awk -v d=$(( u1 - u0 )) -v ns=$(( t1 - t0 )) -v base="$base" -v n="$n" 'BEGIN { printf "%.3f", (d / 1e6 - base * ns / 1e9) / n }')"
+}
+if [ "${PROFILE:-}" = 1 ] && [ -z "${EXE:-}" ]; then
+  # Single processes on the host, for the engine's costs below.
+  for c in "podman --version" "conmon --version" "crun --version" "true"; do cost "host-${c%% *}" 10 $c; done
+fi
 if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
-  # Where the engine's CPU goes in the tail: one more burst, then a 10 s CPU profile and the goroutines of the Sentry right after it.
   st="${XDG_DATA_HOME:-$HOME/.local/share}/podman-portable/instances/default/engine.json"
   runsc=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runsc"])' "$st" 2>/dev/null)
   id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$st" 2>/dev/null)
   mapfile -t fl_ < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("flags") or []))' "$st" 2>/dev/null)
+  rs() { "$runsc" "${fl_[@]}" "$@"; }
+  # Single processes in the engine (runsc exec; its own cost is the "true" row): a Go program (podman), conmon, crun.
+  for c in "true" "podman --version" "conmon --version" "crun --version" "podman ps -a -q"; do cost "engine-${c// /_}" 10 rs exec "$id" $c; done
+  # Where the Sentry's CPU goes across a burst of runs: a 30 s CPU profile while 30 podman run --rm run (and their tails).
   quiet
-  for i in $(seq 10); do timeout 120 "$PODMAN" run --rm "$ALP" true >/dev/null 2>&1; done
-  timeout 30 "$runsc" "${fl_[@]}" debug --stacks "$id" >"$OUT/tail-$LABEL.stacks.txt" 2>"$OUT/tail-$LABEL.err"
-  timeout 40 "$runsc" "${fl_[@]}" debug --profile-cpu="$OUT/tail-$LABEL.cpu.pprof" --duration=10s "$id" >/dev/null 2>>"$OUT/tail-$LABEL.err"
-  td "profile $(stat -c %s "$OUT/tail-$LABEL.cpu.pprof" 2>/dev/null || echo none) bytes, stacks $(wc -l <"$OUT/tail-$LABEL.stacks.txt" 2>/dev/null) lines"
-  # The guest's processes at that moment (the engine's podman service, conmon, cleanup processes).
-  "$PODMAN" run --rm --pid host "$ALP" ps -o pid,ppid,time,args >"$OUT/tail-$LABEL.ps.txt" 2>&1 || true
+  rs debug --profile-cpu="$OUT/burst-$LABEL.cpu.pprof" --duration=30s "$id" >/dev/null 2>"$OUT/burst-$LABEL.err" &
+  pp=$!; sleep 1
+  t0=$(now_ns); n=0
+  while [ $(( ($(now_ns) - t0) / 1000000000 )) -lt 26 ]; do timeout 120 "$PODMAN" run --rm "$ALP" true >/dev/null 2>&1; n=$((n + 1)); done
+  wait $pp
+  td "profile-runs $n runs in the 30 s profile, $(stat -c %s "$OUT/burst-$LABEL.cpu.pprof" 2>/dev/null || echo none) bytes"
+  quiet
+  rs debug --profile-cpu="$OUT/execs-$LABEL.cpu.pprof" --duration=20s "$id" >/dev/null 2>>"$OUT/burst-$LABEL.err" &
+  pp=$!; sleep 1
+  "$PODMAN" rm -f td-y >/dev/null 2>&1; "$PODMAN" run -d --name td-y "$ALP" sleep 100000 >/dev/null 2>&1
+  t0=$(now_ns); n=0
+  while [ $(( ($(now_ns) - t0) / 1000000000 )) -lt 17 ]; do timeout 120 "$PODMAN" exec td-y true >/dev/null 2>&1; n=$((n + 1)); done
+  wait $pp
+  td "profile-execs $n execs in the 20 s profile, $(stat -c %s "$OUT/execs-$LABEL.cpu.pprof" 2>/dev/null || echo none) bytes"
+  # Which programs the engine starts per operation: execve traced in the Sentry (its log is the engine's stderr) for 5 runs and
+  # 5 execs, between marker containers.
+  quiet
+  rs debug --strace=execve,execveat "$id" >/dev/null 2>&1
+  "$PODMAN" run --rm "$ALP" echo TD-MARK-RUNS >/dev/null 2>&1
+  for i in 1 2 3 4 5; do timeout 120 "$PODMAN" run --rm "$ALP" true >/dev/null 2>&1; done
+  sleep 5
+  "$PODMAN" run --rm "$ALP" echo TD-MARK-EXECS >/dev/null 2>&1
+  for i in 1 2 3 4 5; do timeout 120 "$PODMAN" exec td-y true >/dev/null 2>&1; done
+  sleep 5
+  "$PODMAN" run --rm "$ALP" echo TD-MARK-END >/dev/null 2>&1
+  rs debug --strace=off "$id" >/dev/null 2>&1
+  "$PODMAN" rm -f -t 0 td-y >/dev/null 2>&1
+  cp "${XDG_DATA_HOME:-$HOME/.local/share}"/podman-portable/instances/default/logs/engine-*.err "$OUT/" 2>/dev/null
+  td "strace-lines $(cat "$OUT"/engine-*.err 2>/dev/null | grep -c 'execve')"
 fi
 [ -n "${EXE:-}" ] && "$EXE" stop >/dev/null 2>&1
 exit 0

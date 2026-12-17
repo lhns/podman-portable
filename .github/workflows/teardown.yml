@@ -2,7 +2,7 @@
 # ...): ci/workloads/oom/teardown-linux.sh per round (node engine-linux-idle-sentry-cpu). Info only.
 name: teardown
 # Started by a push to a branch teardown/<name> whose ci/teardown.env sets RUN (a ci run with the Linux exe), ROUNDS, PROFILE
-# (1: the engine's last round profiles the Sentry in the tail) and EXEC_DELAYED (seconds: also measure the exec burst until its
+# (1: the last round measures single programs on both sides and profiles the engine, see teardown-linux.sh) and EXEC_DELAYED (seconds: also measure the exec burst until its
 # delayed exit commands are done, e.g. 330; empty: not).
 # The engine runs as user ce, stock rootless Podman as user cs, each in a systemd unit in its user's slice, whose cgroup CPU
 # (ended processes included) is the measure.
@@ -47,7 +47,7 @@ jobs:
           for i in $(seq $ROUNDS); do
             if [ $((i % 2)) = 1 ]; then order="engine stock"; else order="stock engine"; fi
             for x in $order; do
-              prof=0; [ "$x" = engine ] && [ "$i" = "$ROUNDS" ] && prof=${PROFILE:-0}
+              prof=0; [ "$i" = "$ROUNDS" ] && prof=${PROFILE:-0}
               if [ $x = engine ]; then
                 u=ce; extra="-E EXE=/opt/td/bin/podman-portable -E PODMAN=/opt/td/tools/podman -E PATH=/opt/td/tools:/usr/bin:/bin"
                 [ "$prof" = 1 ] && extra="$extra -E RUNSC_EXTRA_FLAGS=--profile"
