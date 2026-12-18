@@ -154,6 +154,16 @@ set -- $(echo "$o" | sed -n 's/^KEYJOIN //p')
 [ "${1:-}" = 250 ] && [ "${2:-}" = 0 ] && ok=1 || ok=0
 chk keyring-session-release $ok "250 joins of a new session keyring, one process each: $(echo "$o" | tr '\n' ' ')"
 
+# --- no zombies in the engine after the containers and execs above (node engine-zombie-conmon): conmon double-forks, so each
+# container's and exec session's conmon ends as a child of the engine's pid 1, which must reap it (ADR 0024: catatonit; Podman as
+# pid 1 left one zombie per container and exec). Exec sessions' conmon lives 300 s after the exec (exit_command_delay), so only
+# zombies count, not live processes.
+sleep 5
+o=$(run_sh zombies.sh --pid host)
+set -- $(echo "$o" | sed -n 's/^ZOMBIES \([0-9]*\) \([0-9]*\).*/\1 \2/p')
+[ "${1:-x}" = 0 ] && ok=1 || ok=0
+chk engine-no-zombies $ok "after 250 podman exec, about 290 podman run --rm and 250 processes in one container: ${1:--} zombies of ${2:--} processes in the engine (want 0); $(echo "$o" | tr '\n' ' ')"
+
 # --- CPU caps (gated within 10 % of the cap; uncapped rows are printed only). Host CPU is the utime+stime of all processes of this uid (the engine's own included), so the
 # idle rate measured before the container starts is subtracted.
 tck=$(getconf CLK_TCK); uidn=$(id -u)

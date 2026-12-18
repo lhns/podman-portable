@@ -23,6 +23,12 @@ var caps = []string{
 	"CAP_PERFMON", "CAP_BPF", "CAP_CHECKPOINT_RESTORE",
 }
 
+// engineServiceExec ends the engine's shell: the Podman API service under catatonit, which as the engine's pid 1 reaps the
+// processes reparented to it. Podman reaps only its own children (and the helpers its servicereaper is told of), and conmon
+// double-forks, so with Podman as pid 1 every container and exec session left a zombie conmon (ADR 0024). engine/build-image.sh
+// checks that the image has catatonit.
+const engineServiceExec = "c=$(command -v catatonit) || c=/usr/libexec/podman/catatonit; exec \"$c\" -- podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"
+
 // Paths inside the engine where the launcher's folders are mounted read-only (ADR 0022); engine/engine-config.sh reads them.
 const (
 	engineConfigDir = "/run/podman-portable/config"

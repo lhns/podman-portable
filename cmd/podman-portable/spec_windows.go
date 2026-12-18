@@ -75,7 +75,7 @@ func engineSpec(id, root, storage, share, shareHandles, driver string, reserve i
 		"process": m{
 			"terminal": false,
 			"user":     m{"uid": 0, "gid": 0},
-			"args":     []string{"sh", "-c", prefix + "podman-portable-config; mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-restart-on-start & podman-healthcheck-loop & exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"},
+			"args":     []string{"sh", "-c", prefix + "podman-portable-config; mkdir -p /run/podman /run/containers/storage /var/run; ln -sf /run/podman/podman.sock /var/run/docker.sock; podman-restart-on-start & podman-healthcheck-loop & " + engineServiceExec},
 			"env": append([]string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "TERM=xterm", "container=podman",
 				"CONTAINERS_STORAGE_CONF=/etc/containers/storage.conf",
 				// The image bakes storage.conf; the driver comes from here (STORAGE_DRIVER overrides the file).

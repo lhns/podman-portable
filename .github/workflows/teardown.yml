@@ -1,0 +1,86 @@
+# Teardown cost of a container, podman-portable's Linux engine against stock rootless Podman on one runner, interleaved (E S S E
+# ...): ci/workloads/oom/teardown-linux.sh per round (node engine-linux-idle-sentry-cpu). Info only.
+name: teardown
+# Started by a push to a branch teardown/<name> whose ci/teardown.env sets RUN (a ci run with the Linux exe), ROUNDS, PROFILE
+# (1: the last round measures single programs on both sides and profiles the engine, see teardown-linux.sh) and EXEC_DELAYED (seconds: also measure the exec burst until its
+# delayed exit commands are done, e.g. 330; empty: not).
+# The engine runs as user ce, stock rootless Podman as user cs, each in a systemd unit in its user's slice, whose cgroup CPU
+# (ended processes included) is the measure.
+on:
+  push:
+    branches: ['teardown/**']
+permissions:
+  contents: read
+  actions: read
+env:
+  PODMAN_VERSION: "6.2.0"
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inputs
+        run: cat ci/teardown.env >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'podman-portable-*-linux-amd64', path: dl, merge-multiple: true, run-id: '${{ env.RUN }}', github-token: '${{ github.token }}'}
+      - name: Exe, clients and a fresh user with a systemd user manager (stock rootless Podman needs it)
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/td/bin /opt/td/tools
+          sudo install -m755 "$(find dl -type f -name 'podman-portable-*linux-amd64' | head -1)" /opt/td/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/td/tools/podman
+          command -v podman >/dev/null || sudo apt-get install -y -qq podman uidmap passt >/dev/null
+          podman --version
+          sudo cp -r ci/workloads/oom /opt/td/oom && sudo chmod -R a+rX /opt/td
+          sudo install -d -m777 /opt/td/out
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          for u in ce cs; do
+            sudo useradd -m -s /bin/bash $u; sudo loginctl enable-linger $u
+            uid=$(id -u $u); for i in $(seq 20); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+            ls -d /sys/fs/cgroup/user.slice/user-$uid.slice
+          done
+      - name: Interleaved rounds
+        run: |
+          set -u
+          for i in $(seq $ROUNDS); do
+            if [ $((i % 2)) = 1 ]; then order="engine stock"; else order="stock engine"; fi
+            for x in $order; do
+              prof=0; [ "$i" = "$ROUNDS" ] && prof=${PROFILE:-0}
+              if [ $x = engine ]; then
+                u=ce; extra="-E EXE=/opt/td/bin/podman-portable -E PODMAN=/opt/td/tools/podman -E PATH=/opt/td/tools:/usr/bin:/bin"
+                [ "$prof" = 1 ] && extra="$extra -E RUNSC_EXTRA_FLAGS=--profile"
+              else
+                u=cs; extra="-E PODMAN=/usr/bin/podman -E PATH=/usr/bin:/bin"
+              fi
+              uid=$(id -u $u)
+              sudo systemd-run --quiet --pipe --wait --collect --uid=$u --gid=$u --slice=user-$uid.slice -p WorkingDirectory=/home/$u \
+                -E HOME=/home/$u -E USER=$u -E LOGNAME=$u -E XDG_RUNTIME_DIR=/run/user/$uid -E DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
+                -E CG=/sys/fs/cgroup/user.slice/user-$uid.slice -E EXEC_DELAYED=${EXEC_DELAYED:-} \
+                $extra -E LABEL=$x -E OUT=/opt/td/out -E PROFILE=$prof bash /opt/td/oom/teardown-linux.sh 2>&1 | tee -a td.txt
+            done
+          done
+          python3 - <<'EOF'
+          import collections, statistics
+          v = collections.defaultdict(list)
+          for l in open('td.txt'):
+              p = l.split()
+              if len(p) == 4 and p[0] == 'TD':
+                  try: v[(p[2], p[1])].append(float(p[3]))
+                  except ValueError: pass
+          with open('summary.md', 'w') as f:
+              f.write('| row | engine | stock | engine/stock of medians |\n|---|---|---|---|\n')
+              for row in sorted({r for r, _ in v}):
+                  a, b = v[(row, 'engine')], v[(row, 'stock')]
+                  r = statistics.median(a) / statistics.median(b) if a and b and statistics.median(b) else float('nan')
+                  f.write(f'| {row} | {a} | {b} | {r:.2f} |\n')
+          print(open('summary.md').read())
+          EOF
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          grep '^TD .* top-' td.txt | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          cp td.txt summary.md /opt/td/out/
+          sudo chmod -R a+rX /opt/td/out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: teardown, path: /opt/td/out, retention-days: 14}
