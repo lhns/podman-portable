@@ -121,9 +121,58 @@ cost() {
   quiet; t1=$(now_ns); u1=$(usage)
   td "cost-$name $(awk -v d=$(( u1 - u0 )) -v ns=$(( t1 - t0 )) -v base="$base" -v n="$n" 'BEGIN { printf "%.3f", (d / 1e6 - base * ns / 1e9) / n }')"
 }
+# psnap <file>: "pid ppid comm utime stime" (clock ticks) of this uid's processes.
+psnap() {
+  local p l c
+  : > "$1"
+  for p in /proc/[0-9]*; do
+    [ -O "$p" ] || continue
+    l=$(cat "$p/stat" 2>/dev/null) || continue
+    c=${l#*(}; c=${c%%)*}; c=${c// /_}
+    l=${l##*) }; set -- $l
+    [ $# -ge 13 ] && echo "${p#/proc/} $2 $c ${12} ${13}" >> "$1"
+  done
+}
+# split <a> <b> <seconds>: CPU between two snapshots by kind, in cores: the Sentry (gvisor_sentry whose parent is not one), the
+# stubs (gvisor_sentry children of a gvisor_sentry: systrap's stub processes, which run the guest's code), the rest; user and
+# system time apart. Prints "sentry_user sentry_sys stub_user stub_sys other_user other_sys".
+split() {
+  awk -v t="$tck" -v dt="$3" 'NR == FNR { u[$1] = $4; s[$1] = $5; next }
+    { comm[$1] = $3; ppid[$1] = $2; du[$1] = $4 - ($1 in u ? u[$1] : 0); ds[$1] = $5 - ($1 in s ? s[$1] : 0) }
+    END { for (p in comm) { k = "other"; if (comm[p] == "gvisor_sentry") k = (comm[ppid[p]] == "gvisor_sentry") ? "stub" : "sentry"
+            U[k] += du[p]; S[k] += ds[p] }
+          printf "%.3f %.3f %.3f %.3f %.3f %.3f", U["sentry"] / t / dt, S["sentry"] / t / dt, U["stub"] / t / dt, S["stub"] / t / dt, U["other"] / t / dt, S["other"] / t / dt }' "$1" "$2"
+}
+cgsplit() { awk '$1 == "user_usec" { u = $2 } $1 == "system_usec" { s = $2 } END { print u, s }' "$CG/cpu.stat"; }
+# work_rate <name> <script> <args>: runs a work script for 14 s (in a container on the engine, natively on the host), measures the
+# CPU from 4 to 12 s and prints CPU-s per unit of its output count (WORK or CALLS per second over its 14 s), split by kind.
+work_rate() {
+  local name=$1 f=$2 a=$3 d snap t0 t1 t2 out cu0 cu1 n cores
+  d=$(cd "$(dirname "$0")" && pwd); snap=$(mktemp -d); out=$(mktemp)
+  quiet
+  if [ -n "${EXE:-}" ]; then
+    "$PODMAN" run --rm mirror.gcr.io/library/python:3.12-slim sh -c "echo $(tr -d '\r' < "$d/$f" | base64 -w0) | base64 -d >/tmp/p.py && exec python -u /tmp/p.py $a" >"$out" 2>&1 &
+  else
+    python3 -u "$d/$f" $a >"$out" 2>&1 &
+  fi
+  local pid=$!
+  t0=$(now_ns)
+  sleep 4; t1=$(now_ns); psnap "$snap/a"; cu0=$(cgsplit)
+  sleep 8; t2=$(now_ns); psnap "$snap/b"; cu1=$(cgsplit)
+  wait $pid
+  n=$(sed -n 's/^\(WORK\|CALLS\) //p' "$out" | head -1)
+  local dt; dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
+  set -- $cu0 $cu1
+  local cgu cgs; cgu=$(awk -v a="$1" -v b="$3" -v dt="$dt" 'BEGIN { printf "%.3f", (b - a) / 1e6 / dt }'); cgs=$(awk -v a="$2" -v b="$4" -v dt="$dt" 'BEGIN { printf "%.3f", (b - a) / 1e6 / dt }')
+  td "split-$name count ${n:-none} over 14 s; cores in the window: cgroup user $cgu system $cgs (idle $idle); by kind sentry_u sentry_s stub_u stub_s other_u other_s: $(split "$snap/a" "$snap/b" "$dt")"
+  td "per-unit-$name $(awk -v u="$cgu" -v s="$cgs" -v n="${n:-0}" -v idle="$idle" 'BEGIN { if (n > 0) printf "%.3g", (u + s - idle) / (n / 14); else print "none" }') CPU-s per unit (cgroup)"
+  rm -rf "$snap" "$out"
+}
 if [ "${PROFILE:-}" = 1 ] && [ -z "${EXE:-}" ]; then
   # Single processes on the host, for the engine's costs below.
   for c in "podman --version" "conmon --version" "crun --version" "true"; do cost "host-${c%% *}" 10 $c; done
+  work_rate cpu cpuwork.py "1 14"
+  work_rate sys syswork.py 14
 fi
 if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
   st="${XDG_DATA_HOME:-$HOME/.local/share}/podman-portable/instances/default/engine.json"
@@ -133,6 +182,16 @@ if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
   rs() { "$runsc" "${fl_[@]}" "$@"; }
   # Single processes in the engine (runsc exec; its own cost is the "true" row): a Go program (podman), conmon, crun.
   for c in "true" "podman --version" "conmon --version" "crun --version" "podman ps -a -q"; do cost "engine-${c// /_}" 10 rs exec "$id" $c; done
+  # The same programs split into Sentry and stub CPU (stubs are pooled, so they survive between snapshots).
+  for c in "podman --version" "crun --version"; do
+    quiet; sp=$(mktemp -d); psnap "$sp/a"; t0=$(now_ns)
+    for i in $(seq 10); do rs exec "$id" $c >/dev/null 2>&1; done
+    sleep 2; t1=$(now_ns); psnap "$sp/b"
+    td "split-engine-${c// /_} per call, CPU-s by kind sentry_u sentry_s stub_u stub_s other_u other_s: $(split "$sp/a" "$sp/b" 10)"
+    rm -rf "$sp"
+  done
+  work_rate cpu cpuwork.py "1 14"
+  work_rate sys syswork.py 14
   # Where the Sentry's CPU goes across a burst of runs: a 30 s CPU profile while 30 podman run --rm run (and their tails).
   quiet
   rs debug --profile-cpu="$OUT/burst-$LABEL.cpu.pprof" --duration=30s "$id" >/dev/null 2>"$OUT/burst-$LABEL.err" &
