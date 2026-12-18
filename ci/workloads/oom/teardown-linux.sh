@@ -149,10 +149,10 @@ if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
   while [ $(( ($(now_ns) - t0) / 1000000000 )) -lt 17 ]; do timeout 120 "$PODMAN" exec td-y true >/dev/null 2>&1; n=$((n + 1)); done
   wait $pp
   td "profile-execs $n execs in the 20 s profile, $(stat -c %s "$OUT/execs-$LABEL.cpu.pprof" 2>/dev/null || echo none) bytes"
-  # Which programs the engine starts per operation: execve traced in the Sentry (its log is the engine's stderr) for 5 runs and
-  # 5 execs, between marker containers.
+  # Which programs the engine starts per operation: execve traced in the Sentry for 5 runs and 5 execs, between marker containers
+  # (STRACE=1: runsc writes its debug log, --debug-log, into $OUT/rlog; the workflow sets it).
   quiet
-  rs debug --strace=execve,execveat "$id" >/dev/null 2>&1
+  [ "${STRACE:-}" = 1 ] && rs debug --strace=execve,execveat "$id" >/dev/null 2>&1
   "$PODMAN" run --rm "$ALP" echo TD-MARK-RUNS >/dev/null 2>&1
   for i in 1 2 3 4 5; do timeout 120 "$PODMAN" run --rm "$ALP" true >/dev/null 2>&1; done
   sleep 5
@@ -162,8 +162,7 @@ if [ -n "${EXE:-}" ] && [ "${PROFILE:-}" = 1 ]; then
   "$PODMAN" run --rm "$ALP" echo TD-MARK-END >/dev/null 2>&1
   rs debug --strace=off "$id" >/dev/null 2>&1
   "$PODMAN" rm -f -t 0 td-y >/dev/null 2>&1
-  cp "${XDG_DATA_HOME:-$HOME/.local/share}"/podman-portable/instances/default/logs/engine-*.err "$OUT/" 2>/dev/null
-  td "strace-lines $(cat "$OUT"/engine-*.err 2>/dev/null | grep -c 'execve')"
+  td "strace-lines $(cat "$OUT"/rlog/*boot* 2>/dev/null | grep -c ' execve(')"
 fi
 [ -n "${EXE:-}" ] && "$EXE" stop >/dev/null 2>&1
 exit 0

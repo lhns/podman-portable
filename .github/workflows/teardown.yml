@@ -4,6 +4,8 @@ name: teardown
 # Started by a push to a branch teardown/<name> whose ci/teardown.env sets RUN (a ci run with the Linux exe), ROUNDS, PROFILE
 # (1: the last round measures single programs on both sides and profiles the engine, see teardown-linux.sh) and EXEC_DELAYED (seconds: also measure the exec burst until its
 # delayed exit commands are done, e.g. 330; empty: not).
+# VARIANT_FLAGS (optional): runsc flags of a second engine variant measured in each round beside the first (label variant), for
+# a prototype; STRACE=1: the last round's engine also writes runsc's debug log and traces execve around 5 runs and 5 execs.
 # The engine runs as user ce, stock rootless Podman as user cs, each in a systemd unit in its user's slice, whose cgroup CPU
 # (ended processes included) is the measure.
 on:
@@ -34,7 +36,7 @@ jobs:
           command -v podman >/dev/null || sudo apt-get install -y -qq podman uidmap passt >/dev/null
           podman --version
           sudo cp -r ci/workloads/oom /opt/td/oom && sudo chmod -R a+rX /opt/td
-          sudo install -d -m777 /opt/td/out
+          sudo install -d -m777 /opt/td/out /opt/td/out/rlog
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           for u in ce cs; do
             sudo useradd -m -s /bin/bash $u; sudo loginctl enable-linger $u
@@ -46,19 +48,24 @@ jobs:
           set -u
           for i in $(seq $ROUNDS); do
             if [ $((i % 2)) = 1 ]; then order="engine stock"; else order="stock engine"; fi
+            [ -n "${VARIANT_FLAGS:-}" ] && { if [ $((i % 2)) = 1 ]; then order="$order variant"; else order="variant $order"; fi; }
             for x in $order; do
-              prof=0; [ "$i" = "$ROUNDS" ] && prof=${PROFILE:-0}
-              if [ $x = engine ]; then
-                u=ce; extra="-E EXE=/opt/td/bin/podman-portable -E PODMAN=/opt/td/tools/podman -E PATH=/opt/td/tools:/usr/bin:/bin"
-                [ "$prof" = 1 ] && extra="$extra -E RUNSC_EXTRA_FLAGS=--profile"
+              prof=0; [ "$i" = "$ROUNDS" ] && [ $x != variant ] && prof=${PROFILE:-0}
+              extra=()
+              if [ $x != stock ]; then
+                u=ce; extra=(-E EXE=/opt/td/bin/podman-portable -E PODMAN=/opt/td/tools/podman -E PATH=/opt/td/tools:/usr/bin:/bin)
+                fl=""; [ $x = variant ] && fl="$VARIANT_FLAGS"
+                [ "$prof" = 1 ] && fl="$fl --profile"
+                if [ "$prof" = 1 ] && [ $x = engine ] && [ "${STRACE:-}" = 1 ]; then fl="$fl --debug-log=/opt/td/out/rlog/"; extra+=(-E STRACE=1); fi
+                [ -n "$fl" ] && extra+=(-E "RUNSC_EXTRA_FLAGS=${fl# }")
               else
-                u=cs; extra="-E PODMAN=/usr/bin/podman -E PATH=/usr/bin:/bin"
+                u=cs; extra=(-E PODMAN=/usr/bin/podman -E PATH=/usr/bin:/bin)
               fi
               uid=$(id -u $u)
               sudo systemd-run --quiet --pipe --wait --collect --uid=$u --gid=$u --slice=user-$uid.slice -p WorkingDirectory=/home/$u \
                 -E HOME=/home/$u -E USER=$u -E LOGNAME=$u -E XDG_RUNTIME_DIR=/run/user/$uid -E DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
                 -E CG=/sys/fs/cgroup/user.slice/user-$uid.slice -E EXEC_DELAYED=${EXEC_DELAYED:-} \
-                $extra -E LABEL=$x -E OUT=/opt/td/out -E PROFILE=$prof bash /opt/td/oom/teardown-linux.sh 2>&1 | tee -a td.txt
+                "${extra[@]}" -E LABEL=$x -E OUT=/opt/td/out -E PROFILE=$prof bash /opt/td/oom/teardown-linux.sh 2>&1 | tee -a td.txt
             done
           done
           python3 - <<'EOF'
@@ -70,11 +77,12 @@ jobs:
                   try: v[(p[2], p[1])].append(float(p[3]))
                   except ValueError: pass
           with open('summary.md', 'w') as f:
-              f.write('| row | engine | stock | engine/stock of medians |\n|---|---|---|---|\n')
+              f.write('| row | engine | stock | variant | engine/stock | variant/engine (medians) |\n|---|---|---|---|---|---|\n')
+              med = lambda x: statistics.median(x) if x else float('nan')
               for row in sorted({r for r, _ in v}):
-                  a, b = v[(row, 'engine')], v[(row, 'stock')]
-                  r = statistics.median(a) / statistics.median(b) if a and b and statistics.median(b) else float('nan')
-                  f.write(f'| {row} | {a} | {b} | {r:.2f} |\n')
+                  a, b, c = v[(row, 'engine')], v[(row, 'stock')], v[(row, 'variant')]
+                  q = lambda x, y: x / y if y == y and y and x == x else float('nan')
+                  f.write(f'| {row} | {a} | {b} | {c} | {q(med(a), med(b)):.2f} | {q(med(c), med(a)):.2f} |\n')
           print(open('summary.md').read())
           EOF
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
