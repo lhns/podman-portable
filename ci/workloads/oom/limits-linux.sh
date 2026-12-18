@@ -238,9 +238,9 @@ cpu_once() { # name, procs, cpus, script: one measured row; sets cores, want, lo
   local top="top idle [$(top_delta "$sd/i0" "$sd/i1" 3)] top run [$(top_delta "$sd/a" "$sd/b" "$dt")]"; rm -rf "$sd"
   # The engine's own work during the row: Sentry CPU the Sentry spent on other tasks (charge_k_sentry_seen minus _to_capped, from
   # the container's start to its end) over the row's 26 s, above the idle rate. The reading itself stays a host measurement; this
-  # only says whether the host was quiet enough to read it (ci 49788156022: 0.155 cores of engine work, 1.182 for 1).
+  # only says whether the host was quiet enough to read it; "-" when the Sentry charged nothing to a cap (an uncapped row) (ci 49788156022: 0.155 cores of engine work, 1.182 for 1).
   busy=$(echo "$log" | awk -v idle="$idle" '{ n = 0; for (i = 1; i < NF; i++) { if ($i == "charge_k_sentry_seen_usec") seen[n] = $(i + 1); if ($i == "charge_k_sentry_to_capped_usec") { cap[n] = $(i + 1); n++ } } }
-    END { if (n < 2) { print "-"; exit } printf "%.3f", ((seen[n - 1] - seen[0]) - (cap[n - 1] - cap[0])) / 26e6 - idle }')
+    END { if (n < 2 || cap[n - 1] == cap[0]) { print "-"; exit } printf "%.3f", ((seen[n - 1] - seen[0]) - (cap[n - 1] - cap[0])) / 26e6 - idle }')
   d="${c:+--cpus $c }with $what: $cores cores of host CPU over ${dt} s (idle $idle subtracted after ${settle} s of settling, want $want; engine work beside it $busy cores); $log; $top; host nproc $(nproc)"
 }
 retried=0
