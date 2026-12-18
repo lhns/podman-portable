@@ -102,7 +102,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	defer errF.Close()
 	cmd := exec.Command(runsc, runscArgs(bundle, in.id, in.pipe, in.sock, extra)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, outF, errF // no handle of ours is inherited
-	cmd.Env = runscEnv(os.Environ(), o.textCache)       // WINSTUB_* and the like pass through
+	cmd.Env = runscEnv(os.Environ(), o.textCache, filepath.Join(home, "patchcache")) // WINSTUB_* and the like pass through
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return 1, err
@@ -163,16 +163,25 @@ func cmdStatus(home string) (int, error) {
 }
 
 // runscEnv is the environment of runsc.exe: env, with WINSTUB_TEXTCACHE_MB set to textCache when that is not "" (it fixes the
-// patched-code cache and turns its growth off, gvisor-windows ADR 0066). "" leaves env as it is, the user's own value included.
-func runscEnv(env []string, textCache string) []string {
-	if textCache == "" {
-		return env
-	}
-	out := make([]string, 0, len(env)+1)
+// patched-code cache and turns its growth off, gvisor-windows ADR 0066; "" leaves the user's own value), and
+// WINSTUB_TEXTCACHE_DIR set to cacheDir unless the user set it (the patched code kept on disk across engine starts,
+// gvisor-windows ADR 0067; an empty value turns that off). uninstall deletes cacheDir with the unpacked files.
+func runscEnv(env []string, textCache, cacheDir string) []string {
+	out := make([]string, 0, len(env)+2)
+	dirSet := false
 	for _, e := range env {
-		if !strings.HasPrefix(strings.ToUpper(e), "WINSTUB_TEXTCACHE_MB=") { // Windows names are case-insensitive
-			out = append(out, e)
+		u := strings.ToUpper(e) // (Windows names are case-insensitive)
+		if textCache != "" && strings.HasPrefix(u, "WINSTUB_TEXTCACHE_MB=") {
+			continue
 		}
+		dirSet = dirSet || strings.HasPrefix(u, "WINSTUB_TEXTCACHE_DIR=")
+		out = append(out, e)
 	}
-	return append(out, "WINSTUB_TEXTCACHE_MB="+textCache)
+	if textCache != "" {
+		out = append(out, "WINSTUB_TEXTCACHE_MB="+textCache)
+	}
+	if !dirSet {
+		out = append(out, "WINSTUB_TEXTCACHE_DIR="+cacheDir)
+	}
+	return out
 }

@@ -102,7 +102,21 @@ Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -
   Select-String -Pattern 'healthcheck-loop .*(reconcile|events:|scheduler .* is gone)' | Select-Object -Last 60 | ForEach-Object { "$($_.Line)".Substring(0, [Math]::Min(250, "$($_.Line)".Length)) }
 # A client call starts a stopped engine by itself; it must come up with the share of the last start.
 & $Exe stop
+# The patched code kept on disk (gvisor-windows ADR 0067, on by default): after the stop, the folder holds entries and only
+# this user and SYSTEM have access to it; no engine log says the cache is off.
+$pc = "$env:LOCALAPPDATA\podman-portable\patchcache"
+$pcBytes = (Get-ChildItem $pc -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Sum Length).Sum
+$acl = Get-Acl $pc -ErrorAction SilentlyContinue
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$sids = @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+$off = @(Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -ErrorAction SilentlyContinue | Select-String -Pattern 'text cache on disk .* is off')
+"patchcache: $([int]($pcBytes / 1MB)) MB, protected $($acl.AreAccessRulesProtected), sids $($sids -join ' '), off lines $($off.Count)"
+$off | Select-Object -First 3 | ForEach-Object { "$($_.Line)" }
+Extra 'text-cache-on-disk' ($pcBytes -gt 0 -and $acl.AreAccessRulesProtected -and $sids.Count -ge 1 -and
+  @($sids | Where-Object { $_ -ne $me -and $_ -ne 'S-1-5-18' }).Count -eq 0 -and $off.Count -eq 0)
+$t0 = Get-Date
 $o = & $docker run --rm -v "${cb}:/m" $pre cat /m/x.txt 2>&1 | Out-String; $o
+"autostart run after the stop (disk text cache warm) took $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
 Extra 'autostart-keeps-share' ($LASTEXITCODE -eq 0 -and $o -match 'bind-ok')
 # The engine's logs are collected by the workflow (ci/collect-engine-logs.ps1), also when this script is killed.
 & $Exe stop

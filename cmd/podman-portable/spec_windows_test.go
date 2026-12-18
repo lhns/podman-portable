@@ -141,13 +141,17 @@ func TestEngineSpecConfigAndProxy(t *testing.T) {
 	}
 }
 
-// --text-cache-mb sets WINSTUB_TEXTCACHE_MB for runsc, replacing the user's own; empty leaves the environment alone.
+// --text-cache-mb sets WINSTUB_TEXTCACHE_MB for runsc, replacing the user's own; empty leaves it alone. The cache on disk
+// is on by default, in the given folder, unless the user set WINSTUB_TEXTCACHE_DIR (an empty value turns it off).
 func TestRunscEnvTextCache(t *testing.T) {
 	base := []string{"A=1", "winstub_textcache_mb=999"}
-	if got := runscEnv(base, ""); strings.Join(got, ";") != "A=1;winstub_textcache_mb=999" {
+	if got := runscEnv(base, "", `C:\h\patchcache`); strings.Join(got, ";") != `A=1;winstub_textcache_mb=999;WINSTUB_TEXTCACHE_DIR=C:\h\patchcache` {
 		t.Errorf("no option: %v", got)
 	}
-	if got := runscEnv(base, "512"); strings.Join(got, ";") != "A=1;WINSTUB_TEXTCACHE_MB=512" {
+	if got := runscEnv(base, "512", `C:\h\patchcache`); strings.Join(got, ";") != `A=1;WINSTUB_TEXTCACHE_MB=512;WINSTUB_TEXTCACHE_DIR=C:\h\patchcache` {
 		t.Errorf("--text-cache-mb 512: %v", got)
+	}
+	if got := runscEnv([]string{"A=1", "winstub_textcache_dir="}, "", `C:\h\patchcache`); strings.Join(got, ";") != "A=1;winstub_textcache_dir=" {
+		t.Errorf("user's own WINSTUB_TEXTCACHE_DIR: %v", got)
 	}
 }
