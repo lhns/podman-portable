@@ -171,7 +171,6 @@ flowchart TB
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
-| Zombie conmon in the engine | ⚠ open | Every container and exec left a dead process in the engine for its whole life, on Linux and Windows. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -230,13 +229,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-17.
+Generated on 2026-12-18.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 70 done</summary>
+<details><summary><b>Dec 2026</b>: 71 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -309,6 +308,7 @@ Generated on 2026-12-17.
 - `engine-startup-healthcheck`: Startup healthchecks mark the container unhealthy (✔ fixed). With --health-startup-cmd, a container whose startup check still fails shows unhealthy, where Podman shows starting and holds the regular check back until the startup check passes.
 - `engine-win-device-fuse`: No fuse device on Windows (✔ done · unrated). podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
+- `engine-zombie-conmon`: Zombie conmon in the engine (✔ fixed). Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
 
 </details>
 
@@ -354,7 +354,7 @@ Generated on 2026-12-17.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 61 nodes (48 done, 1 in progress, 11 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 61 nodes (49 done, 11 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
 - [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
 <!-- END GENERATED: tracks -->

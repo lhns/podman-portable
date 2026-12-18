@@ -2171,17 +2171,19 @@
   title: Zombie conmon in the engine
   track: engine
   kind: defect
-  state: in-progress
+  state: done
   outcome: unrated
-  evidence: []
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/49861964832
+  - https://github.com/lhns/podman-portable/actions/runs/49952378350
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: linux-ci
   start: 2026-12-16
-  end: ''
+  end: 2026-12-18
   folded: []
   overview: false
   plain: Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
-  notes: 'Found by the teardown measurement (run 49855160080, ps in the engine): 45 zombie conmon after 46 containers. Podman is the engine''s pid 1 on both engines (spec_linux.go, spec_windows.go) and reaps only its own children (Podman v6.2.0: servicereaper waits only for pids registered with AddPID; no child subreaper), while conmon double-forks and ends as a child of pid 1. Stock: systemd (or systemd --user, a subreaper) reaps it. Fix on branch teardown-cost: catatonit as pid 1 (ADR 0024). Gate engine-no-zombies in limits-linux and the Windows oom workload; red ci 49861696594 (gate only).'
+  notes: 'Found by the teardown measurement (run 49855160080, ps in the engine): 45 zombie conmon after 46 containers. Podman is the engine''s pid 1 on both engines (spec_linux.go, spec_windows.go) and reaps only its own children (Podman v6.2.0: servicereaper waits only for pids registered with AddPID; no child subreaper), while conmon double-forks and ends as a child of pid 1. Stock: systemd (or systemd --user, a subreaper) reaps it. Fix on branch teardown-cost: catatonit as pid 1 (ADR 0024). Gate engine-no-zombies in limits-linux and the Windows oom workload; red ci 49861696594 (gate only). 2026-12-18: Closed 2026-12-18 (ADR 0024 accepted by the owner): catatonit is the engine''s pid 1 and reaps conmon. engine-no-zombies gated: Linux limits-linux 48 of 558 processes zombies before (ci 49861696594), 0 of 511 after (ci 49861964832); Windows oom native 33 of 80 before (workloads 49952370449), 0 of 48 after in native, rewrite and rewrite-fxsave (workloads 49952378350, sweep and oom all green).'

@@ -1,6 +1,6 @@
 # 0024. catatonit is the engine's pid 1, so conmon is reaped
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-18)
 - Date: 2026-12-16
 
 ## Context
