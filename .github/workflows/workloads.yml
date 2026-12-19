@@ -4,7 +4,7 @@ name: workloads
 on:
   workflow_dispatch:
     inputs:
-      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); hard (the harder apps: docs/workloads-hard-apps.md) or any of them by name; walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
+      workloads: {description: 'comma list: node, compose, mariadb, sqlite, chromium, testcontainers, soak, oom, cpu, probes (or all); hard (the harder apps: docs/workloads-hard-apps.md) or any of them by name; walflush (ADR 0018: flushes per run and an engine crash test; also part of all, runs besides a matrix workload); diagnoses only by name: execstress and execstress-nokeyring (exec and attach hangs), sqlitediag (with the Linux control job sqlite-linux), layerkill, hcidle (with hcidle-linux when linux_exe_run is set)', default: 'all'}
       modes: {description: 'comma list: native, rewrite, rewrite-fxsave; Linux jobs of the hard apps and sweep: linux (the Linux engine of linux_exe_run), stock (the runner''s Docker)', default: 'native,rewrite,rewrite-fxsave'}
       exe_run: {description: 'take the exe from this earlier run of ci or workloads instead of building it (run ID)', default: ''}
       gvisor_ref: {description: 'build runsc from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned); ignored when exe_run or exe_release is set', default: ''}
@@ -55,7 +55,7 @@ jobs:
           hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
           w = [y for x in w for y in (hard if x == 'hard' else [x])]
-          bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'sweep', 'walflush', 'walrace', 'walfirst']]
+          bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'sweep', 'execstress', 'execstress-nokeyring', 'walflush', 'walrace', 'walfirst']]
           if bad: raise SystemExit(f'unknown workloads {bad}')
           # walflush and walrace are jobs of their own (below), not matrix entries.
           w = [x for x in w if x not in ('walflush', 'walrace', 'walfirst')]
