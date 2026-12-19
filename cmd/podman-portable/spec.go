@@ -27,7 +27,8 @@ var caps = []string{
 // processes reparented to it. Podman reaps only its own children (and the helpers its servicereaper is told of), and conmon
 // double-forks, so with Podman as pid 1 every container and exec session left a zombie conmon (ADR 0024). engine/build-image.sh
 // checks that the image has catatonit.
-const engineServiceExec = "c=$(command -v catatonit) || c=/usr/libexec/podman/catatonit; exec \"$c\" -- podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"
+// DIAGNOSIS ARM (branch exec-hang-nocatatonit, not for merge): Podman as pid 1 again, as before ADR 0024.
+const engineServiceExec = "exec podman --log-level=info system service --time=0 unix:///run/podman/podman.sock"
 
 // Paths inside the engine where the launcher's folders are mounted read-only (ADR 0022); engine/engine-config.sh reads them.
 const (
