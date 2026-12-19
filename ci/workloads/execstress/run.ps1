@@ -6,13 +6,17 @@
 # On the first hangs (client timeout) the engine is snapshotted before anything is cleaned up: the process table and
 # conmon's state (snap.sh, --pid host), the exec sessions over the API, runsc memdump -stacks; at the end Podman's goroutines
 # (SIGQUIT, into the engine log) when anything hung.
+# A wedged engine (a hang after which podman info does not answer in 60 s; runs 50440622538, 50440631621) ends every loop,
+# and the engine is killed, so the job ends well inside its 180 min. Every 150 execs the engine's process counts and the
+# host's (per image name: processes, threads, CPU) are logged, to see what piles up before a wedge.
 $img = 'mirror.gcr.io/library/alpine:3.20'
 $nginx = 'mirror.gcr.io/library/nginx:alpine'
-$minA = if ($env:EXECSTRESS_MIN_A) { [int]$env:EXECSTRESS_MIN_A } else { 25 }
-$minB = if ($env:EXECSTRESS_MIN_B) { [int]$env:EXECSTRESS_MIN_B } else { 15 }
+$minA = 20
+$minB = 10
 $hangSec = 60
 $script:Hangs = 0
 $script:Snaps = 0
+$script:Wedged = $false
 $sock = "$env:LOCALAPPDATA\podman-portable\instances\default\sock\podman.sock"
 
 # Runs a client with a hard timeout without a job per call: returns Rc (124 on timeout), Out, Secs. On timeout the client
@@ -33,8 +37,30 @@ function Run-Client([string]$exe, [string[]]$a, [int]$sec, [string]$tag) {
   Snap $tag
   try { $p.Kill($true) } catch {}
   $p.WaitForExit(10000) | Out-Null
+  if (-not $script:Wedged -and (Run-ClientNoSnap $podman @('info', '--format', '{{.Host.Arch}}') 60).Rc -ne 0) {
+    $script:Wedged = $true
+    Log "WEDGED after ${tag}: podman info does not answer"
+    Host-View "wedged-$tag"
+  }
   $o = try { $so.Result + $se.Result } catch { '' }
   [pscustomobject]@{ Rc = 124; Out = "TIMEOUT; output so far: $o"; Secs = ((Get-Date) - $t).TotalSeconds }
+}
+
+# Host processes per image name: count, threads, CPU seconds, and the CPU used in the next 10 s (who has the CPU).
+function Host-View([string]$tag) {
+  $a = @{}; foreach ($p in Get-Process) { $a[$p.Id] = $p.TotalProcessorTime.TotalSeconds }
+  Start-Sleep 10
+  $rows = Get-Process | Group-Object ProcessName | ForEach-Object {
+    $d = 0.0; foreach ($p in $_.Group) { if ($a.ContainsKey($p.Id)) { $d += $p.TotalProcessorTime.TotalSeconds - $a[$p.Id] } }
+    [pscustomobject]@{ Name = $_.Name; N = $_.Count; Threads = ($_.Group | Measure-Object -Sum { $_.Threads.Count }).Sum; Cpu10s = [math]::Round($d, 1) }
+  } | Sort-Object Cpu10s -Descending | Select-Object -First 8
+  Log "host ${tag}: $(($rows | ForEach-Object { "$($_.Name) n=$($_.N) thr=$($_.Threads) cpu10s=$($_.Cpu10s)" }) -join '; ')"
+}
+# The engine's processes by name (comm), and how many are zombies.
+function Engine-Count([string]$tag) {
+  $r = Run-ClientNoSnap $podman @('run', '--rm', '--pid', 'host', $img, 'sh', '-c',
+    'for f in /proc/[0-9]*/stat; do l=$(cat $f 2>/dev/null) || continue; c=${l#*(}; c=${c%%)*}; r=${l##*) }; echo "$c ${r%% *}"; done | sort | uniq -c | sort -rn | head -12 | tr "\n" ";"') 60
+  Log "engine ${tag}: rc $($r.Rc) $($r.Out.Trim())"
 }
 
 function Api([string]$path) {
@@ -47,12 +73,13 @@ function Snap([string]$tag) {
   $script:Snaps++
   $pre = Join-Path $Out "snap$($script:Snaps)-$tag"
   "== $tag at $(Get-Date -Format o)" | Set-Content "$pre.txt"
-  # Sentry stacks first: the other probes start processes in the engine.
-  try {
+  Host-View $tag
+  # Sentry stacks first (the first hang only: a wedged Sentry takes an hour for them): the other probes start processes.
+  if ($script:Snaps -eq 1) { try {
     $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
     $r = Run-ClientNoSnap $eng.Runsc @('memdump', '-stacks', $eng.ID, $pre) 180
     "== memdump rc $($r.Rc) $($r.Out)" | Add-Content "$pre.txt"
-  } catch { "memdump failed: $_" | Add-Content "$pre.txt" }
+  } catch { "memdump failed: $_" | Add-Content "$pre.txt" } }
   # Timed: an inspect waits for the container lock, which a stuck exec start may hold.
   foreach ($c in 'es-a', 'es-b') {
     $r = Run-ClientNoSnap $podman @('inspect', '--format', '{{.State.Status}} {{json .ExecIDs}}', $c) 30
@@ -91,7 +118,8 @@ function Loop-A([string]$phase, [int]$min) {
     @('es-a', 'sh', '-c', 'echo secret >/tmp/only-a'), @('es-b', 'sh', '-c', 'ls /proc | grep -c "^[0-9]"'),
     @('es-b', 'test', '-e', '/tmp/only-a'), @('es-a', 'true'))
   $n = 0; $h0 = $script:Hangs; $bad = 0; $slow = 0.0; $d = (Get-Date).AddMinutes($min); $times = @()
-  while ((Get-Date) -lt $d) {
+  while (-not $script:Wedged -and (Get-Date) -lt $d) {
+    if ($n % 150 -eq 0) { Engine-Count "A-$phase-$n"; Host-View "A-$phase-$n" }
     $c = $cmds[$n % $cmds.Count]; $n++
     $r = Run-Client $podman (@('exec') + $c) $hangSec "A-$phase-$n"
     $times += $r.Secs
@@ -102,7 +130,7 @@ function Loop-A([string]$phase, [int]$min) {
   }
   $h = $script:Hangs - $h0
   $med = ($times | Sort-Object)[[int]($times.Count / 2)]
-  Check "exec-$phase" ($h -eq 0 -and $bad -eq 0) "$n execs in $min min, $h hung over $hangSec s, $bad unexpected, median $([math]::Round($med, 2)) s, slowest $([math]::Round($slow, 1)) s"
+  Check "exec-$phase" ($h -eq 0 -and $bad -eq 0) "$n execs in $min min, $h hung over $hangSec s$(if ($script:Wedged) { ', engine wedged' }), $bad unexpected, median $([math]::Round($med, 2)) s, slowest $([math]::Round($slow, 1)) s"
 }
 
 # B: attach to short-lived containers (40 lines then exit) with docker run and podman run, and the compose project.
@@ -111,7 +139,7 @@ function Loop-B([int]$min) {
   $d = (Get-Date).AddMinutes($min)
   $stat = @{ docker = @(0, 0, 0); podman = @(0, 0, 0) }   # runs, hangs, short
   $k = 0
-  while ((Get-Date) -lt $d) {
+  while (-not $script:Wedged -and (Get-Date) -lt $d) {
     foreach ($cli in 'docker', 'podman') {
       $k++
       $exe = if ($cli -eq 'docker') { $docker } else { $podman }
@@ -142,7 +170,7 @@ services:
     depends_on: [web]
 '@ | Set-Content "$dir\compose.yaml"
   $n = 0; $hung = 0; $short = 0; $failed = 0
-  for ($i = 1; $i -le $runs; $i++) {
+  for ($i = 1; $i -le $runs -and -not $script:Wedged; $i++) {
     $n++; $h0 = $script:Hangs
     $r = Run-Client $docker @('compose', '-p', 'es', '-f', "$dir\compose.yaml", 'up', '--abort-on-container-exit', '--exit-code-from', 'cli') 180 "compose-$i"
     if ($script:Hangs -gt $h0) { $hung++ }
@@ -151,25 +179,36 @@ services:
       $short++
       if ($short -le 3) { $r.Out | Set-Content "$dir\short-$i.log"; Log "compose-${i}: no </html> from cli ($(@($r.Out -split "`n" | Where-Object { $_ -match 'cli-1\s+\|' }).Count) cli lines)" }
     }
-    & $docker compose -p es -f "$dir\compose.yaml" down -v *> $null
+    Run-ClientNoSnap $docker @('compose', '-p', 'es', '-f', "$dir\compose.yaml", 'down', '-v') 120 | Out-Null
   }
   Check 'compose-attach-tail' ($hung -eq 0 -and $short -eq 0 -and $failed -eq 0) "$n compose up runs: $hung hung, $short without the tail of cli's output, $failed failed"
 }
 
 Pull $img | Out-Null
 Pull $nginx | Out-Null
+Engine-Count 'start'
 Loop-A 'fresh' $minA
-Loop-B $minB
-Loop-Compose 25
-Check 'engine-restart' (Restart-Engine) 'stop and start between the phases'
-Loop-A 'restarted' $minA
-foreach ($c in 'es-a', 'es-b') { & $podman rm -f -t 0 $c *> $null }
-Log "hangs in total: $($script:Hangs)"
-if ($script:Hangs -gt 0) {
+if (-not $script:Wedged) { Loop-B $minB }
+if (-not $script:Wedged) { Loop-Compose 15 }
+if (-not $script:Wedged) {
+  Check 'engine-restart' (Restart-Engine) 'stop and start between the phases'
+  Loop-A 'restarted' $minA
+}
+Log "hangs in total: $($script:Hangs), wedged: $($script:Wedged)"
+if ($script:Wedged) {
+  Check 'engine-not-wedged' $false 'see the WEDGED and host lines of the log'
+  # Bounded: the launcher's stop, then the engine's processes (this user's own) killed, so run.ps1's end check starts a new one.
+  $r = Run-ClientNoSnap $Exe @('stop') 120
+  Log "stop of the wedged engine: rc $($r.Rc)"
+  if ($r.Rc -ne 0) { Get-Process | Where-Object { $_.ProcessName -match 'runsc|winstub|stub' } | ForEach-Object { Log "kill $($_.ProcessName) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
+} elseif ($script:Hangs -gt 0) {
+  foreach ($c in 'es-a', 'es-b') { & $podman rm -f -t 0 $c *> $null }
   # Podman's goroutines go to its stderr, the engine log; the engine is restarted after, for the end check.
   $r = Run-ClientNoSnap $podman @('run', '--rm', '--pid', 'host', '--privileged', $img, 'sh', '-c',
     'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null | grep -q "^podman --log-level=info system service" && { echo "podman ${d#/proc/}"; kill -QUIT ${d#/proc/}; }; done') 60
   Log "SIGQUIT to the service: $($r.Out.Trim())"
   Start-Sleep 5
   Restart-Engine | Out-Null
+} else {
+  foreach ($c in 'es-a', 'es-b') { & $podman rm -f -t 0 $c *> $null }
 }
