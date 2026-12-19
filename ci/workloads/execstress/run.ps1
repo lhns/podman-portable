@@ -56,6 +56,21 @@ function Host-View([string]$tag) {
   } | Sort-Object Cpu10s -Descending | Select-Object -First 8
   Log "host ${tag}: $(($rows | ForEach-Object { "$($_.Name) n=$($_.N) thr=$($_.Threads) cpu10s=$($_.Cpu10s)" }) -join '; ')"
 }
+# The Sentry's cumulative GVISOR_PROFSTATS counters (runsc memdump, bounded), to prof-<n>-<tag>.txt: consecutive files give
+# what ran between them (text cache hits and misses, %fs sites patched and their time). The heap profile is not kept.
+$script:Profs = 0
+function Prof-Dump([string]$tag) {
+  if ($script:Wedged) { return }
+  $script:Profs++
+  $pre = Join-Path $Out ('prof-{0:d3}-{1}' -f $script:Profs, $tag)
+  try {
+    $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
+    $r = Run-ClientNoSnap $eng.Runsc @('memdump', $eng.ID, $pre) 60
+    Remove-Item "$pre.heap.pprof" -ErrorAction SilentlyContinue
+    $n = @(Get-Content "$pre.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match '^PROFSTATS' }).Count
+    Log "prof ${tag}: rc $($r.Rc), $n counter lines"
+  } catch { Log "prof ${tag} failed: $_" }
+}
 # The engine's processes by name (comm), and how many are zombies.
 function Engine-Count([string]$tag) {
   $r = Run-ClientNoSnap $podman @('run', '--rm', '--pid', 'host', $img, 'sh', '-c',
@@ -119,7 +134,7 @@ function Loop-A([string]$phase, [int]$min) {
     @('es-b', 'test', '-e', '/tmp/only-a'), @('es-a', 'true'))
   $n = 0; $h0 = $script:Hangs; $bad = 0; $slow = 0.0; $d = (Get-Date).AddMinutes($min); $times = @()
   while (-not $script:Wedged -and (Get-Date) -lt $d) {
-    if ($n % 150 -eq 0) { Engine-Count "A-$phase-$n"; Host-View "A-$phase-$n" }
+    if ($n % 150 -eq 0) { Engine-Count "A-$phase-$n"; Host-View "A-$phase-$n"; Prof-Dump "A-$phase-$n" }
     $c = $cmds[$n % $cmds.Count]; $n++
     $r = Run-Client $podman (@('exec') + $c) $hangSec "A-$phase-$n"
     $times += $r.Secs
@@ -187,12 +202,17 @@ services:
 Pull $img | Out-Null
 Pull $nginx | Out-Null
 Engine-Count 'start'
+Prof-Dump 'start'
 Loop-A 'fresh' $minA
+Prof-Dump 'after-A-fresh'
 if (-not $script:Wedged) { Loop-B $minB }
+Prof-Dump 'after-B'
 if (-not $script:Wedged) { Loop-Compose 15 }
 if (-not $script:Wedged) {
   Check 'engine-restart' (Restart-Engine) 'stop and start between the phases'
+  Prof-Dump 'restarted'
   Loop-A 'restarted' $minA
+  Prof-Dump 'after-A-restarted'
 }
 Log "hangs in total: $($script:Hangs), wedged: $($script:Wedged)"
 if ($script:Wedged) {

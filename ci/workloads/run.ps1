@@ -130,6 +130,8 @@ else {
   $t = Get-Date
   # The sweep can take a goroutine dump of a hung engine (runsc memdump -stacks needs this at start; node engine-win-api-hang-after-cp).
   if ($IsWindows -and ($Workload -eq 'sweep' -or $Workload -like 'execstress*')) { $env:RUNSC_MEM_DUMP = '1' }
+  # execstress: the Sentry's counters (text cache hits and misses, %fs patching), read with runsc memdump per phase.
+  if ($IsWindows -and $Workload -like 'execstress*') { $env:GVISOR_PROFSTATS = '1' }
   & $Exe start --share $Share @shareHandles
   $rc = $LASTEXITCODE
   Log "start took $([int]((Get-Date) - $t).TotalSeconds) s (exit $rc)"
