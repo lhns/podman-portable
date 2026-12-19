@@ -149,7 +149,7 @@ services:
     elseif ($r.Rc -ne 0) { $failed++; if ($failed -le 3) { Log "compose-$i exit $($r.Rc)" } }
     elseif ($r.Out -notmatch 'cli-1\s+\|\s+</html>') {
       $short++
-      if ($short -le 3) { $r.Out | Set-Content "$dir\short-$i.log"; Log "compose-$i: no </html> from cli ($(@($r.Out -split "`n" | Where-Object { $_ -match 'cli-1\s+\|' }).Count) cli lines)" }
+      if ($short -le 3) { $r.Out | Set-Content "$dir\short-$i.log"; Log "compose-${i}: no </html> from cli ($(@($r.Out -split "`n" | Where-Object { $_ -match 'cli-1\s+\|' }).Count) cli lines)" }
     }
     & $docker compose -p es -f "$dir\compose.yaml" down -v *> $null
   }
