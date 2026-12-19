@@ -220,7 +220,7 @@ if ($script:Wedged) {
   # Bounded: the launcher's stop, then the engine's processes (this user's own) killed, so run.ps1's end check starts a new one.
   $r = Run-ClientNoSnap $Exe @('stop') 120
   Log "stop of the wedged engine: rc $($r.Rc)"
-  if ($r.Rc -ne 0) { Get-Process | Where-Object { $_.ProcessName -match 'runsc|winstub|stub' } | ForEach-Object { Log "kill $($_.ProcessName) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
+  if ($r.Rc -ne 0) { Get-Process | Where-Object { $_.ProcessName -match '^(runsc|winstub-)' } | ForEach-Object { Log "kill $($_.ProcessName) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
 } elseif ($script:Hangs -gt 0) {
   foreach ($c in 'es-a', 'es-b') { & $podman rm -f -t 0 $c *> $null }
   # Podman's goroutines go to its stderr, the engine log; the engine is restarted after, for the end check.
