@@ -33,6 +33,7 @@ flowchart TB
     ci_cli_surface_sweep[/"✔ Sweep untested<br/>Podman features"/]
     ci_proxy_repro[/"✔ Reproduce pulls<br/>behind a proxy"/]
     ci_wl_hard_apps[/"✔ Harder apps as<br/>workloads"/]
+    ci_linux_clickhouse_noptrace_profile>"⚠ Stage ClickHouse<br/>seccomp profile on<br/>Linux"]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
     ci_app_check ~~~ ci_gaps
@@ -57,8 +58,8 @@ flowchart TB
     ci_owner_sleep_resume ~~~ ci_cli_surface_sweep
     ci_owner_agent_workspace_menus ~~~ ci_proxy_repro
     ci_soak_with_limits ~~~ ci_wl_hard_apps
-    ci_cli_surface_sweep ~~~ ci_wl_hard_apps
-    ci_proxy_repro ~~~ ci_wl_hard_apps
+    ci_cli_surface_sweep ~~~ ci_linux_clickhouse_noptrace_profile
+    ci_proxy_repro ~~~ ci_linux_clickhouse_noptrace_profile
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     ci_workloads --> ci_wl_node
@@ -90,6 +91,7 @@ flowchart TB
     class ci_workload_agent_workspace mixed
     class ci_owner_sleep_resume,ci_owner_agent_workspace_menus next
     class ci_soak_with_limits,ci_proxy_repro succ
+    class ci_linux_clickhouse_noptrace_profile finding
 ```
 <!-- END GENERATED: track-ci -->
 
@@ -122,6 +124,7 @@ flowchart TB
 | `ci-cli-surface-sweep` | Sweep untested Podman features | experiment | windows-ci | done | unrated | 2026-12-08 | 2026-12-10 |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman); workloads 48425349335, 48429064815, 48432496498 (sweep: native, rewrite, rewrite-fxsave, linux, stock); docs/feature-sweep.md |
 | `ci-proxy-repro` | Reproduce pulls behind a proxy | experiment | windows-ci | done | successful | 2026-12-08 | 2026-12-14 |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman); https://github.com/lhns/podman-portable/actions/runs/49185847099; https://github.com/lhns/podman-portable/actions/runs/48460409987 |
 | `ci-wl-hard-apps` | Harder apps as workloads | experiment | windows-ci | done | unrated | 2026-12-08 | 2026-12-08 | ci-workloads |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
+| `ci-linux-clickhouse-noptrace-profile` | Stage ClickHouse seccomp profile on Linux | defect | linux-ci | next | unrated |  |  |  |  |  |  |  |
 
 ### Details per node
 
@@ -151,6 +154,7 @@ flowchart TB
 | `ci-cli-surface-sweep` | Sweep untested Podman features |  |  | A CI sweep ran every Podman feature we had never run against both engines and stock Podman; only UDP and host-IP ports, startup healthcheck status, /dev/fuse on Windows and restart after an engine restart differ. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1. Features with no CI hit today (audit row 25, "unverified"): --restart within an engine life, podman secret, kube play, push/login/auth through the remote API, --network none, --internal egress, --dns, --add-host, --sysctl, -P and port ranges, --log-driver none/journald, --log-opt, detach keys, checkpoint/restore (CRIU absent in gVisor, likely fails), --device (/dev/fuse, /dev/net/tun), podman stats/top/cp columns, volume create --opt, --storage-opt size, --ipv6, --stop-signal/--stop-timeout/--sig-proxy, startup healthchecks (--health-startup-*) and --health-on-failure. Also covers -p x/udp (does run fail or carry on?) and -p with a host IP. Done when each feature has a probe row on both engines and the baseline. The sweep may re-rank the other nodes of this list; re-read them when it lands. 2026-12-09: The forwarder probe on 10.0.2.2:80 landed on its own as the isolation-probes fwd group (branch forwarder-auth; red on the unfixed engine in 48324212038). 2026-12-10: Landed on feature-sweep: workload sweep with 40 info checks, result table in docs/feature-sweep.md. Differences: -p x/udp refused and a host IP in -p ignored (both engines; known gw nodes), startup healthcheck status, /dev/fuse on Windows, restart policy after engine restart (known). Pod published ports, kube hostPort, secrets, registry auth and the rest match stock. Checkpoint is unsupported everywhere measured. The sweep does not re-rank the list: security quick wins stay first. |  |  |  |  |
 | `ci-proxy-repro` | Reproduce pulls behind a proxy | every control and guard passes and every feature row fails in all three Windows modes and on Linux |  | A CI job puts a proxy (and a TLS-inspecting CA) between the engine and a registry and shows that pulls fail today. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 1 (fail-first probe for engine-proxy-ca-registry-config). Read from code, unprobed: the engine environment is fixed (spec_windows.go process env, engine/build-image.sh), pulls dial with net.Dial, and /etc/containers lives on the read-only erofs root under a memory overlay. Done when a red job shows the pull failing behind the proxy. 2026-12-10: Harness on branch proxy-config: ci.yml jobs proxy (Windows, 3 modes) and proxy-linux; ci/proxytest (goproxy intercepting proxy, go-containerregistry registry), the engine's runsc blocked on TCP 80/443, a registry with its own CA reached via the user's NO_PROXY, a mirror via registries.conf.d. Red run on the unchanged code next. 2026-12-10: Red run 48460409987 on the unchanged code: proxy-linux controls pass and every feature row fails (pull-dockerio dials docker.io directly and is refused; no proxy env in containers or builds; registry CA and mirror not applied). Windows (3 modes): the feature rows fail the same way, but the controls failed too because the runner ended the proxy and registry with their setup step; the setup now runs in the checks' step. 2026-12-14: Clean red: ci 49185847099 on branch proxy-red (pin-post070 + only the harness of fd4479f; branch deleted afterwards). In all three Windows modes (jobs 151311514645, 151311514658, 151311514681) and on Linux (151311514822) every control and guard passes (proxy and registry reachable from the host, direct web blocked, seed, published port, client-with-proxy-env) and every feature row fails: pull-dockerio dials docker.io directly, registry-push-pull, mirror, container-proxy-env, container-fetch, build-run-proxy, restart. On Linux build-run-proxy failed for a harness reason (build folder not writable by the test user), fixed after. 2026-12-14: Closed with the clean red 49185847099 (proxy-red, harness only on pin-post070). The jobs proxy and proxy-linux stay in ci.yml as the feature's gate. |  |  |  |  |
 | `ci-wl-hard-apps` | Harder apps as workloads |  |  | Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate. | Workloads hard (dispatch workloads=hard; not in all). Round 1 47944546673, round 2 47952441481, old-pin control 47952446925 (same failures on f9723f2bc4), round 3 47964809096 (goupx without apt, its repro checks, the OpenSearch pull on the Linux engine). Checks are info (run.ps1 Result) until listed in $Gated; promoted after passing in all Windows modes in rounds 1 and 2. |  |  |  |  |
+| `ci-linux-clickhouse-noptrace-profile` | Stage ClickHouse seccomp profile on Linux |  |  | On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine. | Seen in the v0.9.0 gate, workloads 50425907046 (hard, Linux engine): open /home/ci/share/seccomp-noptrace.json: no such file or directory. The rows are ungated; Windows modes pass them (50420486577). Done when: the Linux job stages the profile and the rows pass on the Linux engine. |  |  |  |  |
 
 ### Folded items per node
 

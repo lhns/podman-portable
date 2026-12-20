@@ -89,7 +89,7 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-1 of 8 rated nodes are confirmed by the owner.
+2 of 9 rated nodes are confirmed by the owner.
 
 Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`.
 <!-- END GENERATED: ratings -->
@@ -177,6 +177,7 @@ flowchart TB
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
+| Stage ClickHouse seccomp profile on Linux | ⚠ open | On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -197,6 +198,7 @@ flowchart TB
 - `engine-rootless-report`: Linux engine reports wrong mode
 - `engine-userns-auto`: Make --userns=auto work
 - `engine-linux-idle-sentry-cpu`: Engine busy between containers
+- `ci-linux-clickhouse-noptrace-profile`: Stage ClickHouse seccomp profile on Linux
 
 **owner**
 
@@ -229,13 +231,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-19.
+Generated on 2026-12-20.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 71 done</summary>
+<details><summary><b>Dec 2026</b>: 72 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -309,6 +311,7 @@ Generated on 2026-12-19.
 - `engine-win-device-fuse`: No fuse device on Windows (✔ done · unrated). podman run --device /dev/fuse fails on the Windows engine (stat /dev/fuse: no such file); the Linux engine and stock Podman pass the device through.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 - `engine-zombie-conmon`: Zombie conmon in the engine (✔ fixed). Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
+- `release-v090`: Release v0.9.0 (✔ done · mixed). v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround.
 
 </details>
 
@@ -355,6 +358,6 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 61 nodes (49 done, 11 next, 1 parked)
-- [release - release](roadmap/tracks/release.md): 5 nodes (5 done)
-- [ci - ci](roadmap/tracks/ci.md): 24 nodes (22 done, 2 next)
+- [release - release](roadmap/tracks/release.md): 6 nodes (6 done)
+- [ci - ci](roadmap/tracks/ci.md): 25 nodes (22 done, 3 next)
 <!-- END GENERATED: tracks -->

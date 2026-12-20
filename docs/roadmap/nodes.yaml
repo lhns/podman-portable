@@ -2187,3 +2187,44 @@
   overview: false
   plain: Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
   notes: 'Found by the teardown measurement (run 49855160080, ps in the engine): 45 zombie conmon after 46 containers. Podman is the engine''s pid 1 on both engines (spec_linux.go, spec_windows.go) and reaps only its own children (Podman v6.2.0: servicereaper waits only for pids registered with AddPID; no child subreaper), while conmon double-forks and ends as a child of pid 1. Stock: systemd (or systemd --user, a subreaper) reaps it. Fix on branch teardown-cost: catatonit as pid 1 (ADR 0024). Gate engine-no-zombies in limits-linux and the Windows oom workload; red ci 49861696594 (gate only). 2026-12-18: Closed 2026-12-18 (ADR 0024 accepted by the owner): catatonit is the engine''s pid 1 and reaps conmon. engine-no-zombies gated: Linux limits-linux 48 of 558 processes zombies before (ci 49861696594), 0 of 511 after (ci 49861964832); Windows oom native 33 of 80 before (workloads 49952370449), 0 of 48 after in native, rewrite and rewrite-fxsave (workloads 49952378350, sweep and oom all green).'
+
+- id: release-v090
+  title: Release v0.9.0
+  track: release
+  kind: feature
+  state: done
+  outcome: mixed
+  evidence:
+  - https://github.com/lhns/podman-portable/releases/tag/v0.9.0
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zi-v090-release-verdict.md
+  verdict_quote: 'one CI gate is red: an acceptance exec hung once in 38 Windows runs (0 of 35 on v0.8.0), cause not found; every other gate is green, the speed check has 0 FAIL and the 60-minute stress run has no hang; v0.9.0 ships with a known issue, a livelock under heavy exec load, also in v0.8.0.'
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: 2026-12-19
+  end: 2026-12-20
+  folded: []
+  overview: false
+  plain: 'v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse''s ptrace workaround.'
+  notes: 'Tag v0.9.0 at acda31ff46 (the gated candidate, gvisor-windows e0f430af0d), pre-release; release.yml 50614822024. Gate runs in gvisor-windows results 3zi; app check on the owner''s PC (fxsave) passed 2026-12-20. Known issues: gw:platform-stub-spin-under-exec-load (fix next), gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code, gw:platform-fs-unrewritten-sites-silent. Owner approved publishing and confirmed the rating (2026-12-20).'
+  confirmed: 2026-12-20
+
+- id: ci-linux-clickhouse-noptrace-profile
+  title: Stage ClickHouse seccomp profile on Linux
+  track: ci
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine.
+  notes: 'Seen in the v0.9.0 gate, workloads 50425907046 (hard, Linux engine): open /home/ci/share/seccomp-noptrace.json: no such file or directory. The rows are ungated; Windows modes pass them (50420486577). Done when: the Linux job stages the profile and the rows pass on the Linux engine.'
