@@ -1,7 +1,7 @@
 # Runs as the standard CI user: starts the engine with the launcher and runs the Podman acceptance of the pinned
 # gvisor-windows checkout (test/e2e/podman-acceptance/run.ps1, the 10 steps) against it.
 param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Gvisor,
-  [string]$FsMode = 'native', [string]$Only = 'all')
+  [string]$FsMode = 'native', [string]$Only = 'all', [switch]$ForceExecTimeout)
 $ErrorActionPreference = 'Continue'
 . "$PSScriptRoot\common.ps1"
 # Engine settings of the platform under test (gvisor-windows ADR 0020); the launcher passes its environment on to runsc.exe.
@@ -27,6 +27,12 @@ param([string]`$Action = 'start')
 if (`$Action -eq 'restart') { & '$Exe' stop; & '$Exe' start --share '$work\share' }
 else { & '$Exe' `$Action }
 "@ | Set-Content $ctl
+# A command of the harness that hits its timeout makes the snapshot of ci/exec-timeout-snapshot.ps1 (node
+# ops-acceptance-exec-timeout-snapshot; harness versions without the hook ignore this). The Sentry's stacks need
+# RUNSC_MEM_DUMP at engine start. -ForceExecTimeout (test only, off by default) makes step 10 run an exec that never ends.
+$env:RUNSC_MEM_DUMP = '1'
+$env:ACC_TIMEOUT_SNAPSHOT = "$PSScriptRoot\exec-timeout-snapshot.ps1"
+if ($ForceExecTimeout) { $env:ACC_FORCE_EXEC_TIMEOUT = '1' }
 $start = Get-Date
 & $Exe start --share "$work\share"
 $rc = $LASTEXITCODE
