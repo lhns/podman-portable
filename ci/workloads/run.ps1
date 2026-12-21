@@ -128,8 +128,8 @@ else {
   if ($IsLinux) { $podman = "$HOME/.local/bin/podman"; $docker = "$HOME/.local/bin/docker" }
   else { $podman = "$env:LOCALAPPDATA\podman-portable\bin\podman.exe"; $docker = "$env:LOCALAPPDATA\podman-portable\bin\docker.exe" }
   $t = Get-Date
-  # The sweep can take a goroutine dump of a hung engine (runsc memdump -stacks needs this at start; node engine-win-api-hang-after-cp).
-  if ($IsWindows -and $Workload -eq 'sweep') { $env:RUNSC_MEM_DUMP = '1' }
+  # The sweep and cleanstorm can take a goroutine dump of a hung engine (runsc memdump -stacks needs this at start; node engine-win-api-hang-after-cp).
+  if ($IsWindows -and ($Workload -eq 'sweep' -or $Workload -eq 'cleanstorm')) { $env:RUNSC_MEM_DUMP = '1' }
   & $Exe start --share $Share @shareHandles
   $rc = $LASTEXITCODE
   Log "start took $([int]((Get-Date) - $t).TotalSeconds) s (exit $rc)"
