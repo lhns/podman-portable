@@ -231,13 +231,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-20.
+Generated on 2026-12-21.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 72 done</summary>
+<details><summary><b>Dec 2026</b>: 73 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -312,6 +312,7 @@ Generated on 2026-12-20.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 - `engine-zombie-conmon`: Zombie conmon in the engine (✔ fixed). Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
 - `release-v090`: Release v0.9.0 (✔ done · mixed). v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround.
+- `ci-cleanstorm-gate`: cleanstorm is a regular gate (✔ done · unrated). The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) now runs in the all set: no-livelock gates in every round, no-wedge and no-starvation in rounds 200 and 400; round 700 is info (host commit limit).
 
 </details>
 
@@ -359,5 +360,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 61 nodes (49 done, 11 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 6 nodes (6 done)
-- [ci - ci](roadmap/tracks/ci.md): 25 nodes (22 done, 3 next)
+- [ci - ci](roadmap/tracks/ci.md): 26 nodes (23 done, 3 next)
 <!-- END GENERATED: tracks -->
