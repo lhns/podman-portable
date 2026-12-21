@@ -11,6 +11,7 @@ on:
       version: {description: 'version baked into the build (default dev-<sha>); a release-like value above v0.4.0, e.g. v0.4.1-ci, also runs the upgrade refusal test', default: ''}
       debug_seccomp: {description: 'Linux: build runsc with a trapping seccomp filter (a violation prints a stack instead of SIGSYS)', type: boolean, default: false}
       gvisor_ref: {description: 'build runsc and the harness from this gvisor-windows ref instead of GVISOR_WINDOWS_REF (testing an engine change before it is pinned)', default: ''}
+      force_exec_timeout: {description: 'test only: step 10 of the acceptance runs an exec that never ends, to see the engine snapshot of ci/exec-timeout-snapshot.ps1 in the artifact (the job then fails)', type: boolean, default: false}
       sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
   workflow_call:
     inputs:
@@ -20,6 +21,7 @@ on:
       zip: {type: boolean, default: false}
       gvisor_ref: {type: string, default: ''}
       sandbox: {type: string, default: ''}
+      force_exec_timeout: {type: boolean, default: false}
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -296,7 +298,7 @@ jobs:
           New-Item -ItemType Directory -Force C:\ci\std | Out-Null
           & ci/run-as-standard-user.ps1 `
             -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','${{ matrix.variant == 'zip' && 'C:\ci\zip\podman-portable.exe' || 'C:\ci\bin\podman-portable.exe' }}','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}' `
+            -Arguments '-NoProfile','-File',"$PWD\ci\acceptance.ps1",'-Root','C:\ci','-Exe','${{ matrix.variant == 'zip' && 'C:\ci\zip\podman-portable.exe' || 'C:\ci\bin\podman-portable.exe' }}','-Gvisor',"$PWD\gvisor-windows",'-FsMode','${{ matrix.mode }}'${{ inputs.force_exec_timeout && ',''-ForceExecTimeout''' || '' }} `
             -GrantPath C:\ci\bin,C:\ci,$PWD -WritablePath C:\ci\std -TimeoutSeconds 2400
       - name: All 10 steps must pass
         shell: pwsh
