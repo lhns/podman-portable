@@ -2228,3 +2228,23 @@
   overview: false
   plain: On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine.
   notes: 'Seen in the v0.9.0 gate, workloads 50425907046 (hard, Linux engine): open /home/ci/share/seccomp-noptrace.json: no such file or directory. The rows are ungated; Windows modes pass them (50420486577). Done when: the Linux job stages the profile and the rows pass on the Linux engine.'
+
+- id: ci-cleanstorm-gate
+  title: cleanstorm is a regular gate
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/50817354893
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-21
+  end: 2026-12-21
+  folded: []
+  overview: false
+  plain: 'The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) now runs in the all set: no-livelock gates in every round, no-wedge and no-starvation in rounds 200 and 400; round 700 is info (host commit limit).'
+  notes: Green in the three modes on main's exe (workloads 50817354893). Round 700 sits at the 16 GB runner's commit limit (gw:platform-stub-commit-per-process). The engine snapshot on an acceptance exec timeout (ci/exec-timeout-snapshot.ps1) went in beside it; the pin moves to gvisor-windows 4109010ca4 for the harness hook.
