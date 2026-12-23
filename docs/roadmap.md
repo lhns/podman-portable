@@ -231,7 +231,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-21.
+Generated on 2026-12-23.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -312,7 +312,7 @@ Generated on 2026-12-21.
 - `engine-win-ptrace`: ptrace does not work on Windows (✔ fixed). strace and gdb work in every Windows mode, as on the Linux engine: the engine keeps its syscall patches out of the debugger's way (gvisor-windows ADR 0060).
 - `engine-zombie-conmon`: Zombie conmon in the engine (✔ fixed). Every container and exec left a dead process in the engine for its whole life, on Linux and Windows.
 - `release-v090`: Release v0.9.0 (✔ done · mixed). v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround.
-- `ci-cleanstorm-gate`: cleanstorm is a regular gate (✔ done · unrated). The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) now runs in the all set: no-livelock gates in every round, no-wedge and no-starvation in rounds 200 and 400; round 700 is info (host commit limit).
+- `ci-cleanstorm-gate`: cleanstorm is a regular gate (✔ done · unrated). The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) runs in the all set: no-livelock gates in every round; no-wedge, no-starvation and no-engine-death (no engine panic or fatal error) gate rounds 200 and 400; round 700 is info (host commit limit).
 
 </details>
 
