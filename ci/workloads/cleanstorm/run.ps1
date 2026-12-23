@@ -8,11 +8,12 @@
 # is probed every 15 s through each window, with the host view at its peak.
 # Gate (node platform-stub-spin-under-exec-load): no-livelock in every round; no-wedge (the engine does not answer for
 # 120 s and still not 240 s after the window) and no-starvation (stubs over 3 cores with runsc under 0.5) for rounds 200
-# and 400. Round 700 sits at a 16 GB runner's host-commit limit (node platform-stub-commit-per-process), where a wedge
-# can be memory: there both are reported and do not gate.
+# and 400, and no-engine-death (no runsc panic or Go fatal error) up to the end of round 400. Round 700 sits at a 16 GB
+# runner's host-commit limit (node platform-stub-commit-per-process), where a wedge or death can be memory: there all
+# three are reported and do not gate.
 $img = 'mirror.gcr.io/library/alpine:3.20'
-# no-livelock and engine-alive-at-end are Checks; these two are gated by the rounds in the logic below.
-$Gated = @('no-wedge', 'no-starvation')
+# no-livelock and engine-alive-at-end are Checks; these three are gated by the rounds in the logic below.
+$Gated = @('no-wedge', 'no-starvation', 'no-engine-death')
 $script:Wedged = $false
 $script:Starved = 0
 . (Join-Path (Split-Path $WorkloadDir) 'stubload\lib.ps1')
@@ -44,8 +45,18 @@ $gatedRounds = @(200, 400)
 $dump = $null
 # Per round: whether the engine was wedged by its end, and the starved host views up to it.
 $wedgeAt = @{}; $starvedAt = @{}
+# Engine deaths: the engine restarts after one, so engine-alive-at-end passes over it (51129860294 died twice and
+# passed). A runsc panic or Go fatal error in any engine log of the job is a death.
+function Get-Deaths {
+  @(Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -ErrorAction SilentlyContinue | ForEach-Object {
+    $l = Select-String -Path $_.FullName -Pattern '^(panic: |fatal error: )' | Select-Object -First 1
+    if ($l) { "$($_.Name): $($l.Line.Trim())" } })
+}
+# Deaths by the end of the last gated round run; $null until round 700 starts, then all deaths of the job count.
+$gatedDeaths = $null
 foreach ($n in $sizes) {
   if ($script:Wedged) { break }
+  if ($gatedRounds -notcontains $n) { $gatedDeaths = @(Get-Deaths) }
   $b = Exec-Burst 'cs-a' $n
   Log "burst $n execs into cs-a: $($b.Secs) s, $($b.Failed) failed"
   $end = (Get-Date).AddSeconds($delay + 90 - $b.Secs)
@@ -93,13 +104,11 @@ try { $sampler.Kill() } catch {}
 Check 'no-livelock' (-not ($script:Stalls | Where-Object { $_ -like '*:livelock*' }) -and $script:VdsoOdd -eq 0) "$stallText; hot threads on an odd vDSO count: $($script:VdsoOdd)"
 $gs = @($gatedRounds | Where-Object { $starvedAt[$_] -gt 0 }).Count -eq 0
 Result 'no-starvation' $gs "$($script:Starved) host views with the stubs over 3 cores and runsc under 0.5 (gated rounds: $(($gatedRounds | ForEach-Object { "$_=$($starvedAt[$_])" }) -join ' '))"
-# Engine deaths: the engine restarts after one, so engine-alive-at-end passes over it (51129860294 died twice and
-# passed). A runsc panic or Go fatal error in any engine log of the job is a death. Not gated while round 700 sits at
-# the host's commit limit (gvisor-windows ADR 0074, the commit floor); the line shows the count.
-$deaths = @(Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -ErrorAction SilentlyContinue | ForEach-Object {
-  $l = Select-String -Path $_.FullName -Pattern '^(panic: |fatal error: )' | Select-Object -First 1
-  if ($l) { "$($_.Name): $($l.Line.Trim())" } })
-Result 'no-engine-death' ($deaths.Count -eq 0) "$($deaths.Count) engine logs with a panic or fatal error$(if ($deaths) { ': ' + ($deaths -join ' | ') })"
+# Gated up to the end of round 400; deaths in round 700 (the host's commit limit, gvisor-windows ADR 0074) are info.
+$deaths = @(Get-Deaths)
+if ($null -eq $gatedDeaths) { $gatedDeaths = $deaths }
+$late = @($deaths | Where-Object { $gatedDeaths -notcontains $_ })
+Result 'no-engine-death' ($gatedDeaths.Count -eq 0) "$($gatedDeaths.Count) engine logs with a panic or fatal error in rounds 200-400$(if ($gatedDeaths) { ': ' + ($gatedDeaths -join ' | ') }); round 700 (info only: host commit): $($late.Count)$(if ($late) { ': ' + ($late -join ' | ') })"
 if ($dump) {
   $ok = $dump.WaitForExit(2400000)
   Log "memdump -stacks ended: $ok; stacks file: $(@(Get-ChildItem $Out -Filter 'stacks-*.stacks.txt').Name -join ' ')"
