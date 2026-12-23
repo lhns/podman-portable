@@ -93,6 +93,13 @@ try { $sampler.Kill() } catch {}
 Check 'no-livelock' (-not ($script:Stalls | Where-Object { $_ -like '*:livelock*' }) -and $script:VdsoOdd -eq 0) "$stallText; hot threads on an odd vDSO count: $($script:VdsoOdd)"
 $gs = @($gatedRounds | Where-Object { $starvedAt[$_] -gt 0 }).Count -eq 0
 Result 'no-starvation' $gs "$($script:Starved) host views with the stubs over 3 cores and runsc under 0.5 (gated rounds: $(($gatedRounds | ForEach-Object { "$_=$($starvedAt[$_])" }) -join ' '))"
+# Engine deaths: the engine restarts after one, so engine-alive-at-end passes over it (51129860294 died twice and
+# passed). A runsc panic or Go fatal error in any engine log of the job is a death. Not gated while round 700 sits at
+# the host's commit limit (gvisor-windows ADR 0074, the commit floor); the line shows the count.
+$deaths = @(Get-ChildItem "$env:LOCALAPPDATA\podman-portable\instances\default\logs\*.err" -ErrorAction SilentlyContinue | ForEach-Object {
+  $l = Select-String -Path $_.FullName -Pattern '^(panic: |fatal error: )' | Select-Object -First 1
+  if ($l) { "$($_.Name): $($l.Line.Trim())" } })
+Result 'no-engine-death' ($deaths.Count -eq 0) "$($deaths.Count) engine logs with a panic or fatal error$(if ($deaths) { ': ' + ($deaths -join ' | ') })"
 if ($dump) {
   $ok = $dump.WaitForExit(2400000)
   Log "memdump -stacks ended: $ok; stacks file: $(@(Get-ChildItem $Out -Filter 'stacks-*.stacks.txt').Name -join ' ')"
