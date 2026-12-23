@@ -2246,5 +2246,5 @@
   end: 2026-12-21
   folded: []
   overview: false
-  plain: 'The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) now runs in the all set: no-livelock gates in every round, no-wedge and no-starvation in rounds 200 and 400; round 700 is info (host commit limit).'
-  notes: Green in the three modes on main's exe (workloads 50817354893). Round 700 sits at the 16 GB runner's commit limit (gw:platform-stub-commit-per-process). The engine snapshot on an acceptance exec timeout (ci/exec-timeout-snapshot.ps1) went in beside it; the pin moves to gvisor-windows 4109010ca4 for the harness hook.
+  plain: 'The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) runs in the all set: no-livelock gates in every round; no-wedge, no-starvation and no-engine-death (no engine panic or fatal error) gate rounds 200 and 400; round 700 is info (host commit limit).'
+  notes: 'Green in the three modes on main''s exe (workloads 50817354893). Round 700 sits at the 16 GB runner''s commit limit (gw:platform-stub-commit-per-process). The engine snapshot on an acceptance exec timeout (ci/exec-timeout-snapshot.ps1) went in beside it; the pin moves to gvisor-windows 4109010ca4 for the harness hook. 2026-12-23: no-engine-death is gated for rounds 200 and 400 (deaths counted up to the start of round 700); round 700''s deaths stay info while it sits at the host commit limit (gw:platform-stub-commit-per-process, ADR 0074 in design). Proof run: workloads 51220560744 on main''s exe.'
