@@ -18,7 +18,12 @@ $htpImg = 'docker.io/library/httpd:2-alpine'
 $script:Names = 'sw-rf', 'sw-ra', 'sw-rb', 'sw-ru', 'sw-rn', 'sw-rs', 'sw-cp', 'sw-sig', 'sw-sig0', 'sw-stp', 'sw-hsp', 'sw-hss', 'sw-hst', 'sw-udp', 'sw-web',
   'sw-podweb', 'sw-x', 'sw-log', 'sw-c1', 'sw-reg', 'sw-vol', 'sw-kube-web'
 
-function P([int]$sec, [string[]]$a) { Invoke-Timed $sec $a }
+# P keeps the client's whole error when it could not connect (Brief cuts the check's detail; node engine-win-api-hang-after-cp).
+function P([int]$sec, [string[]]$a) {
+  $r = Invoke-Timed $sec $a
+  if ($r.Out -match 'Cannot connect to Podman') { "$(Get-Date -Format o) rc $($r.Rc) after $($r.Secs) s: podman $($a -join ' ')`n$($r.Out)`n" | Add-Content (Join-Path $Out 'client-errors.txt') }
+  $r
+}
 function Brief([string]$s, [int]$n = 150) { $s = ($s -replace '\s+', ' ').Trim(); if ($s.Length -gt $n) { $s.Substring(0, $n) + '...' } else { $s } }
 function Out-Of($ok, [string]$detail) { [pscustomobject]@{ Ok = [bool]$ok; Detail = $detail } }
 # Sweep <name> { ... }: the block returns Out-Of (ok, detail); an exception is recorded as a failed check. Always info.
@@ -28,18 +33,15 @@ function Sweep([string]$name, [scriptblock]$body) {
   catch { Result $name $false "exception: $(Brief "$_")" }
   if ("$($r.Detail)" -match 'Cannot connect to Podman') { Dump-Hung $name }
 }
-# Once per run: when the engine stops answering, write its goroutines and winstub state to $Out (Windows engine; node
-# engine-win-api-hang-after-cp). runsc memdump -stacks goes over runsc's own control pipe, not the API.
+# Once per run: when the engine stops answering, ci/api-hang-probe.ps1 writes what tells a dead host listener from a failed
+# relay into the sandbox and from a wedged Sentry, and the goroutine stacks (Windows engine; node engine-win-api-hang-after-cp).
 $script:Dumped = $false
 function Dump-Hung([string]$after) {
   if ($script:Dumped -or -not $IsWindows -or $Mode -eq 'stock') { return }
   $script:Dumped = $true
-  try {
-    $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
-    $pre = Join-Path $Out "hang-$after"
-    & $eng.Runsc memdump -stacks $eng.ID $pre 2>&1 | Out-Host
-    Log "engine stopped answering after $after; stacks: $(Test-Path "$pre.stacks.txt")"
-  } catch { Log "hang dump failed: $_" }
+  $tag = "hang$(if ($script:SweepRound) { "-r$($script:SweepRound)" })-$after"
+  try { & "$PSScriptRoot\..\..\api-hang-probe.ps1" -Out $Out -Tag $tag -Podman $podman -Pipe $Pipe -Command "after check $after" }
+  catch { Log "hang probe failed: $_" }
 }
 function Clean {
   foreach ($n in $script:Names) { & $podman rm -f -t 0 $n *> $null }
