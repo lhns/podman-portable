@@ -2116,6 +2116,9 @@
   outcome: unrated
   evidence:
   - https://github.com/lhns/podman-portable/actions/runs/49596566466
+  - https://github.com/lhns/podman-portable/actions/runs/51223106709
+  - https://github.com/lhns/podman-portable/actions/runs/51230100639
+  - https://github.com/lhns/podman-portable/actions/runs/51400623878
   verdict_quote: ''
   headline: ''
   depends_on: []
@@ -2126,7 +2129,7 @@
   folded: []
   overview: false
   plain: Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running.
-  notes: 'Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows).'
+  notes: 'Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows). 2026-12-23: Not reproduced. cploop (branch diag/compose-cut-cp-hang, ci 51223106709, main exe e0da98bf): 300 of 300 iterations of cp file and directory in and out with execs on one container, 2,100 calls per mode, no failure in native, rewrite or rewrite-fxsave. sweeprep (the sweep 5 rounds on one engine, rewrite): 5 of 5 on the gvisor-windows forward-accept-retry build (51230100639) and 5 of 5 on the main exe (51400623878), no Cannot connect. The original failure was fast (exec -t failed about 1.5 s after it started), which does not fit a silently ended accept loop (connects would queue and time out); it fits a host socket gone or a failed dial into the sandbox, whose error reached only runsc''s debug log. Hardening on gw branch forward-accept-retry: the unix and pipe forwards retry a failed accept and write accept and dial errors to the engine log (red b20f14f89 windows-sentry 51229589824, green db9c0dba2). On the next hit ci/api-hang-probe.ps1 (sweep Dump-Hung, cploop) records the socket file, raw socket and named pipe pings, processes, the engine log''s runsc lines, the stacks and whether the API comes back; the sweep keeps the client''s whole error (client-errors.txt).'
 
 - id: engine-linux-idle-sentry-cpu
   title: Engine busy between containers
