@@ -2248,3 +2248,26 @@
   overview: false
   plain: 'The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) runs in the all set: no-livelock gates in every round; no-wedge, no-starvation and no-engine-death (no engine panic or fatal error) gate rounds 200 and 400; round 700 is info (host commit limit).'
   notes: 'Green in the three modes on main''s exe (workloads 50817354893). Round 700 sits at the 16 GB runner''s commit limit (gw:platform-stub-commit-per-process). The engine snapshot on an acceptance exec timeout (ci/exec-timeout-snapshot.ps1) went in beside it; the pin moves to gvisor-windows 4109010ca4 for the harness hook. 2026-12-23: no-engine-death is gated for rounds 200 and 400 (deaths counted up to the start of round 700); round 700''s deaths stay info while it sits at the host commit limit (gw:platform-stub-commit-per-process, ADR 0074 in design). Proof run: workloads 51220560744 on main''s exe.'
+
+- id: release-v0100
+  title: Release v0.10.0
+  track: release
+  kind: feature
+  state: done
+  outcome: mixed
+  evidence:
+  - https://github.com/lhns/podman-portable/releases/tag/v0.10.0
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zj-v0100-release-verdict.md
+  verdict_quote: 'one gated leg is red: at cleanstorm''s round 700, the host-commit edge, the engine stayed stuck (3 of 11 legs, 1 gated), cause not found; every other gate is green, one after a rerun; speed 0 FAIL, 60-min stress no hang; v0.9.0''s exec-load livelock is fixed; the wedge ships as a known issue.'
+  headline: ''
+  depends_on:
+  - release-v090
+  replaced_by: []
+  lane: owner
+  start: 2026-12-23
+  end: 2026-12-24
+  folded: []
+  overview: false
+  plain: 'v0.10.0 fixes v0.9.0''s freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse''s ptrace workaround.'
+  notes: 'Tag v0.10.0 at 68be9593ca (the gated candidate, gvisor-windows de51ae726f), pre-release; release.yml 51413233407 (30 jobs green), 7 assets, SHA256SUMS match. Gate runs in gvisor-windows results 3zj; app check on the owner''s PC (fxsave) passed 2026-12-24. Known issues: gw:platform-commit-edge-stuck-engine (3 of 11 cleanstorm legs stuck at round 700), gw:platform-stub-commit-per-process, gw:platform-fs-unrewritten-sites-silent, gw:workloads-compose-output-cut, gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code. Owner confirmed the rating mixed 2026-12-24.'
+  confirmed: 2026-12-24
