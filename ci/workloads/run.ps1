@@ -130,6 +130,9 @@ else {
   $t = Get-Date
   # The sweep and cleanstorm can take a goroutine dump of a hung engine (runsc memdump -stacks needs this at start; node engine-win-api-hang-after-cp).
   if ($IsWindows -and ($Workload -eq 'sweep' -or $Workload -eq 'cleanstorm')) { $env:RUNSC_MEM_DUMP = '1' }
+  # cleanstorm: the Go scheduler's state every 10 s in the engine log (node platform-commit-edge-stuck-engine: idle Ps or
+  # full run queues while the engine is stuck).
+  if ($IsWindows -and $Workload -eq 'cleanstorm') { $env:GODEBUG = 'schedtrace=10000' }
   & $Exe start --share $Share @shareHandles
   $rc = $LASTEXITCODE
   Log "start took $([int]((Get-Date) - $t).TotalSeconds) s (exit $rc)"

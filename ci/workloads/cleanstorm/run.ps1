@@ -89,7 +89,14 @@ foreach ($n in $sizes) {
     $script:Stalls += "${n}:$cls$(if ($script:LivelockCpu) { '+livelock-cpu' })$(if ($odd) { "+vdso-odd-$odd" })"
     Start-Sleep 240
     $p = Probe "recover-$n" 'cs-hold'
-    if ($script:Wedged) { Host-View "wedged-$n"; Stall-Class "wedged-$n" | Out-Null; if ($cls -eq 'livelock') { Host-Threads "wedged-$n" } }
+    if ($script:Wedged) {
+      Host-View "wedged-$n"; Stall-Class "wedged-$n" | Out-Null; if ($cls -eq 'livelock') { Host-Threads "wedged-$n" }
+      # Still stuck after the window (node platform-commit-edge-stuck-engine): the Sentry's goroutines again, whatever the
+      # stall's class, once the stubs have had 240 s to go idle; with GODEBUG schedtrace in the engine log (run.ps1).
+      $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
+      $late = Start-Client $eng.Runsc @('memdump', '-stacks', $eng.ID, (Join-Path $Out "stacks-$n-wedged"))
+      Log "wedged-${n}: memdump -stacks ended: $($late.WaitForExit(900000))"
+    }
   }
   $wedgeAt[$n] = $script:Wedged; $starvedAt[$n] = $script:Starved
   $rounds += "${n}: burst $($b.Secs) s, worst info $worst s"
