@@ -58,3 +58,15 @@ WL 23:13:45 mem round-400-probe-15: free 10653 MB, commit 7464 MB of 19323
 WL 23:14:00 mem round-400-probe-16: free 10740 MB, commit 7462 MB of 19323
 WL 23:14:15 mem round-400-probe-17: free 10999 MB, commit 7458 MB of 19323
 WL 23:14:31 mem round-400-probe-18: free 10125 MB, commit 8234 MB of 19323
+WL 23:14:42 host cleanups-400 cpu (cores user+kernel): runsc n=1 0.63+0.59; winstub n=478 0.02+0.02; pwsh n=4 0.01+0.01; provjobd.exe3770122415 n=1 0.00+0.00; conhost n=7 0.00+0.00; Runner.Worker n=1 0.00+0.00
+WL 23:14:42 host cleanups-400 winstub threads 1031: Wait/UserRequest=1017 Wait/EventPairLow=14
+WL 23:14:42 host cleanups-400 runsc threads 511: Wait/Executive=465 Wait/UserRequest=43 Standby=2 Wait/EventPairLow=1
+WL 23:14:42 host cleanups-400 memory: free 10783 MB, commit 7118 MB of 19323
+WL 23:14:43 commit cleanups-400: runsc private 2705 MB; 461 stubs, private 0.63 MB each on average (paged system 143 KB each)
+WL 23:14:43 commit cleanups-400: stub 8204 private 1.61 MB: committed private 0.82 MB, mapped 97.27 MB, image 7.12 MB (625 regions); largest: 0x1f3e3000+22208K/map/0x20 0x1e237000+18096K/map/0x2 0x15ed2fc27000+2048K/map/0x4 0x15ed2fe27000+2048K/map/0x4 0x20a7b000+2048K/map/0x2 0x6f2c6c400000+2016K/map/0x4 0x7ffea1a53000+1984K/img/0x2 0x15ed2f248000+1760K/map/0x4
+WL 23:14:43 commit cleanups-400: stub 6412 private 1.15 MB: committed private 0.43 MB, mapped 83.24 MB, image 7.12 MB (498 regions); largest: 0x14dca000+22208K/map/0x20 0x13c1e000+18096K/map/0x2 0x1655c000+2048K/map/0x2 0x7ffea1a53000+1984K/img/0x2 0x6f4f6b900000+1684K/map/0x4 0x7ffea18b1000+1672K/img/0x20 0x6f4fb4224000+1496K/map/0x20 0x7ffea3fe1000+1484K/img/0x20
+WL 23:14:43 commit cleanups-400: stub 4704 private 1.1 MB: open-err87
+WL 23:14:43 commit cleanups-400: smallest stub 5648 private 0.6 MB: committed private 0.14 MB, mapped 2.87 MB, image 7.12 MB (120 regions); largest: 0x7ffea1a53000+1984K/img/0x2 0x7ffea18b1000+1672K/img/0x20 0x7ffea3fe1000+1484K/img/0x20 0x2001f0000+844K/map/0x2 0x7ffea41b2000+584K/img/0x2 0x401000+556K/map/0x20 0x7ffea36a1000+540K/img/0x20 0x7ffea4154000+340K/img/0x2
+WL 23:14:58 mem round-400-probe-19: free 11263 MB, commit 6090 MB of 19323
+WL 23:15:14 mem round-400-probe-20: free 11572 MB, commit 5469 MB of 19323
+WL 23:15:29 mem round-400-probe-21: free 13151 MB, commit 3851 MB of 19323
