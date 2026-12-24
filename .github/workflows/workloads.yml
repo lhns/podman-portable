@@ -89,6 +89,8 @@ jobs:
     needs: [plan, launcher]
     if: always() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' && (needs.launcher.result == 'success' || (needs.launcher.result == 'skipped' && needs.plan.outputs.exe_run != ''))
     runs-on: windows-latest
+    # (contents: write for cleanstorm's data pusher, a branch per leg)
+    permissions: {contents: write, actions: read}
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -125,6 +127,13 @@ jobs:
       - name: Stub sandbox variant (sandbox input)
         shell: pwsh
         run: ci/sandbox-variant.ps1 -Set
+      # cleanstorm (node gw:platform-commit-edge-stuck-engine): a background pusher sends the scheduler lines, logs and
+      # stack summaries to branch edge-stuck-data-<run>-<mode> every minute, so a runner lost at round 700 leaves them.
+      - name: Data pusher (cleanstorm)
+        if: matrix.workload == 'cleanstorm'
+        shell: pwsh
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: Start-Process 'C:\Program Files\PowerShell\7\pwsh.exe' -ArgumentList '-NoProfile', '-File', "$PWD\ci\workloads\cleanstorm\pusher.ps1", '-Branch', 'edge-stuck-data-${{ github.run_id }}-${{ matrix.mode }}', '-Repo', '${{ github.repository }}' -WindowStyle Hidden
       - name: Workload as a standard user
         shell: pwsh
         continue-on-error: true

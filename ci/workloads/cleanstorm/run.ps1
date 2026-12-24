@@ -52,6 +52,16 @@ function Get-Deaths {
     $l = Select-String -Path $_.FullName -Pattern '^(panic: |fatal error: )' | Select-Object -First 1
     if ($l) { "$($_.Name): $($l.Line.Trim())" } })
 }
+# A Sentry stack dump every minute through round 700 (node gw:platform-commit-edge-stuck-engine), one at a time; the
+# background pusher (pusher.ps1) sends a summary of each to a branch, so a lost runner still leaves them.
+$script:Periodic = $null
+function Periodic-Stacks([string]$tag) {
+  if ($script:Periodic -and -not $script:Periodic.HasExited) { return }
+  try {
+    $eng = Get-Content -Raw "$env:LOCALAPPDATA\podman-portable\instances\default\engine.json" | ConvertFrom-Json
+    $script:Periodic = Start-Client $eng.Runsc @('memdump', '-stacks', $eng.ID, (Join-Path $Out "stacks-$tag-$(Get-Date -Format HHmmss)"))
+  } catch { Log "periodic stacks ${tag}: $_" }
+}
 # Deaths by the end of the last gated round run; $null until round 700 starts, then all deaths of the job count.
 $gatedDeaths = $null
 foreach ($n in $sizes) {
@@ -64,6 +74,7 @@ foreach ($n in $sizes) {
   while ((Get-Date) -lt $end) {
     $k++
     Mem-Line "round-$n-probe-$k"
+    if ($gatedRounds -notcontains $n -and $k % 4 -eq 1) { Periodic-Stacks "r$n" }
     $r = Run-Bounded $podman @('info', '--format', '{{.Host.Arch}}') 120
     if ($r.Rc -ne 0) { $worst = 999; Log "round ${n}: info did not answer in 120 s at probe $k"; break }
     if ($r.Secs -gt $worst) { $worst = $r.Secs }
@@ -87,7 +98,7 @@ foreach ($n in $sizes) {
       }
     }
     $script:Stalls += "${n}:$cls$(if ($script:LivelockCpu) { '+livelock-cpu' })$(if ($odd) { "+vdso-odd-$odd" })"
-    Start-Sleep 240
+    foreach ($i in 1..4) { Periodic-Stacks "stuck$n"; Start-Sleep 60 }
     $p = Probe "recover-$n" 'cs-hold'
     if ($script:Wedged) {
       Host-View "wedged-$n"; Stall-Class "wedged-$n" | Out-Null; if ($cls -eq 'livelock') { Host-Threads "wedged-$n" }

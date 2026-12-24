@@ -34,7 +34,12 @@ $Gated = @()
 function Result([string]$name, [bool]$ok, [string]$detail = '') {
   if ($Gated -contains $name) { Check $name $ok $detail } else { Skip $name "not gated, would be $(if ($ok) { 'PASS' } else { 'FAIL' }): $detail" }
 }
-function Log([string]$m) { Write-Host "WL $(Get-Date -Format 'HH:mm:ss') $m" }
+function Log([string]$m) {
+  $l = "WL $(Get-Date -Format 'HH:mm:ss') $m"
+  Write-Host $l
+  # (a copy in the out folder: cleanstorm's pusher sends its tail away while the job runs)
+  try { Add-Content -Path (Join-Path $Out 'workload.log') -Value $l } catch {}
+}
 # Pull <image>: docker.io with retries and a pause between them (rate limits); a pull is never killed, since an abandoned unpack
 # keeps running in the engine. Returns $true when the image is there; records INFRA pull-<image> otherwise.
 function Pull([string]$image) {
