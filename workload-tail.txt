@@ -49,3 +49,15 @@ WL 21:28:58 mem round-400-probe-8: free 10174 MB, commit 7583 MB of 19323
 WL 21:29:13 mem round-400-probe-9: free 10341 MB, commit 7588 MB of 19323
 WL 21:29:29 mem round-400-probe-10: free 10350 MB, commit 7581 MB of 19323
 WL 21:29:44 mem round-400-probe-11: free 10510 MB, commit 7585 MB of 19323
+WL 21:30:00 mem round-400-probe-12: free 10678 MB, commit 7588 MB of 19323
+WL 21:30:16 mem round-400-probe-13: free 10804 MB, commit 7629 MB of 19323
+WL 21:30:31 mem round-400-probe-14: free 10640 MB, commit 7714 MB of 19323
+WL 21:30:42 host cleanups-400 cpu (cores user+kernel): runsc n=1 0.39+0.41; winstub n=719 0.02+0.00; pwsh n=4 0.01+0.00; provjobd.exe443253974 n=1 0.01+0.00; Runner.Listener n=1 0.00+0.00; conhost n=7 0.00+0.00
+WL 21:30:42 host cleanups-400 winstub threads 1485: Wait/UserRequest=1474 Wait/EventPairLow=8 Wait/Suspended=2 Wait/Executive=1
+WL 21:30:42 host cleanups-400 runsc threads 743: Wait/Executive=702 Wait/UserRequest=39 Running=1 Wait/EventPairLow=1
+WL 21:30:43 host cleanups-400 memory: free 10506 MB, commit 7704 MB of 19323
+WL 21:30:44 commit cleanups-400: runsc private 2590 MB; 714 stubs, private 0.63 MB each on average (paged system 144 KB each)
+WL 21:30:44 commit cleanups-400: stub 8328 private 1.58 MB: committed private 0.77 MB, mapped 99.25 MB, image 7.12 MB (603 regions); largest: 0x131f5000+22208K/map/0x20 0x12049000+18096K/map/0x2 0x149cd000+2048K/map/0x2 0x35f732d09000+2048K/map/0x4 0x35f733393000+2048K/map/0x4 0x7ffbfee63000+1984K/img/0x2 0x6fbbb4a00000+1920K/map/0x4 0x35f733593000+1868K/map/0x4
+WL 21:30:44 commit cleanups-400: stub 12052 private 1.17 MB: open-err87
+WL 21:30:44 commit cleanups-400: stub 8100 private 1.14 MB: open-err87
+WL 21:30:44 commit cleanups-400: smallest stub 3996 private 0.59 MB: committed private 0.14 MB, mapped 4.23 MB, image 7.12 MB (129 regions); largest: 0x7ffbfee63000+1984K/img/0x2 0x7ffbfecc1000+1672K/img/0x20 0x7ffc016e1000+1484K/img/0x20 0x40000000+960K/map/0x20 0x200210000+844K/map/0x2 0x10c1c000+616K/map/0x20 0x7ffc018b2000+584K/img/0x2 0x7ffc005f1000+540K/img/0x20
