@@ -51,3 +51,10 @@ WL 21:29:29 mem round-400-probe-9: free 10051 MB, commit 7750 MB of 19323
 WL 21:29:44 mem round-400-probe-10: free 10242 MB, commit 7725 MB of 19323
 WL 21:30:00 mem round-400-probe-11: free 10247 MB, commit 7721 MB of 19323
 WL 21:30:15 mem round-400-probe-12: free 10347 MB, commit 7728 MB of 19323
+WL 21:30:31 mem round-400-probe-13: free 10476 MB, commit 7750 MB of 19323
+WL 21:30:46 mem round-400-probe-14: free 10724 MB, commit 7734 MB of 19323
+WL 21:31:02 mem round-400-probe-15: free 10911 MB, commit 7729 MB of 19323
+WL 21:31:17 mem round-400-probe-16: free 10156 MB, commit 8409 MB of 19323
+WL 21:31:31 host cleanups-400 cpu (cores user+kernel): runsc n=1 0.71+0.64; winstub n=544 0.06+0.04; pwsh n=4 0.00+0.01; provjobd.exe3502583019 n=1 0.00+0.00; Runner.Worker n=1 0.00+0.00; AzureArcSysTray n=1 0.00+0.00
+WL 21:31:31 host cleanups-400 winstub threads 1222: Wait/UserRequest=1158 Wait/EventPairLow=40 Wait/Suspended=20 Wait/Executive=4
+WL 21:31:32 host cleanups-400 runsc threads 583: Wait/Executive=478 Wait/UserRequest=103 Running=1 Wait/EventPairLow=1
