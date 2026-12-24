@@ -1,0 +1,6 @@
+WL 23:02:44 start took 10 s (exit 0)
+WL 23:02:48 pulled mirror.gcr.io/library/alpine:3.20 in 4 s
+WL 23:03:00 host idle cpu (cores user+kernel): provjobd.exe1725409387 n=1 0.14+0.05; pwsh n=4 0.12+0.04; runsc n=1 0.00+0.05; winstub n=15 0.01+0.01; conhost n=7 0.00+0.00; Runner.Worker n=1 0.00+0.00
+WL 23:03:00 host idle winstub threads 68: Wait/UserRequest=68
+WL 23:03:00 host idle runsc threads 30: Wait/Executive=15 Wait/UserRequest=12 Wait/EventPairLow=3
+WL 23:03:00 host idle memory: free 12334 MB, commit 3897 MB of 19323
