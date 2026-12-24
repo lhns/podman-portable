@@ -16,6 +16,7 @@ on:
       sandbox: {description: 'stub sandbox variant of the Windows engines (WINSTUB_SANDBOX, gvisor-windows ADR 0050), e.g. appcontainer; empty is the default, lockdown; ci leaves the upgrade job out', default: ''}
       walfirst_before_run: {description: 'walfirst: the run whose Windows exe is the before arm', default: '48140920014'}
       runsc_extra: {description: 'RUNSC_EXTRA_FLAGS of the engine in each job, for a diagnosis rerun (e.g. --debug --debug-log=C:\wl\out\dbg\ --strace)', default: ''}
+      engine_env: {description: 'comma list of K=V for the environment of each Windows engine (diagnostics; fs-census.yml: WINSTUB_FSPOISON=1,GVISOR_PROFSTATS=1, gvisor-windows ADR 0075)', default: ''}
 env:
   PODMAN_VERSION: "6.2.0"
   SANDBOX_VARIANT: ${{ inputs.sandbox }}
@@ -52,7 +53,7 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes', 'cleanstorm', 'netloop']
           # The harder apps (docs/workloads-hard-apps.md): not in all while their checks are info only.
-          hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope']
+          hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope', 'fedora']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
           w = [y for x in w for y in (hard if x == 'hard' else [x])]
           bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'sweep', 'walflush', 'walrace', 'walfirst']]
@@ -128,10 +129,10 @@ jobs:
       - name: Workload as a standard user
         shell: pwsh
         continue-on-error: true
-        env: {RUNSC_EXTRA: '${{ inputs.runsc_extra }}'}
+        env: {RUNSC_EXTRA: '${{ inputs.runsc_extra }}', ENGINE_ENV: '${{ inputs.engine_env }}'}
         run: |
           # A value that starts with - must be joined to its parameter name, or pwsh -File takes it for a parameter.
-          $extra = @(if ($env:RUNSC_EXTRA) { "-RunscExtra:$env:RUNSC_EXTRA" })
+          $extra = @(if ($env:RUNSC_EXTRA) { "-RunscExtra:$env:RUNSC_EXTRA" }) + @(if ($env:ENGINE_ENV) { "-EngineEnv:$env:ENGINE_ENV" })
           & ci/run-as-standard-user.ps1 -Program 'C:\Program Files\PowerShell\7\pwsh.exe' `
             -Arguments (@('-NoProfile','-File',"$PWD\ci\workloads\run.ps1",'-Workload','${{ matrix.workload }}','-Mode','${{ matrix.mode }}','-Exe','C:\wl\bin\podman-portable.exe','-Out','C:\wl\out','-Share','C:\wl\share','-Tools','C:\wl\tools','-Work','C:\wl\work','-SoakMinutes','${{ matrix.soak }}','-SoakLimits','${{ matrix.soak_limits }}','-ShareHandles','${{ matrix.handles }}') + $extra) `
             -GrantPath C:\wl\bin,C:\wl\tools,$PWD -WritablePath C:\wl\out,C:\wl\share,C:\wl\work -TimeoutSeconds 9900
@@ -146,6 +147,22 @@ jobs:
         if: always()
         shell: pwsh
         run: ci/collect-engine-logs.ps1 -Out C:\wl\out\engine
+      # The %fs census gate (gvisor-windows ADR 0075): with WINSTUB_FSPOISON=1 every unrewritten %fs instruction that
+      # runs traps; an FS CANARY line names one whose bare operand (the address with a zero base) is mapped or cannot be
+      # decoded, which would run silently wrong without the switch; an FS TRIPWIRE line an %fs site the patcher missed.
+      # Either fails the job.
+      - name: FS census
+        if: always() && contains(inputs.engine_env, 'WINSTUB_FSPOISON=1')
+        shell: pwsh
+        run: |
+          $on = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern 'WINSTUB_FSPOISON=1: every return poisons' -List)
+          $c = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern 'FS CANARY|FS TRIPWIRE' | ForEach-Object { $_.Line })
+          $runs = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern '^PROFSTATS key winstub %fs exposure: rewrite debugger run, (.+?)\s+(\d+)\s' | ForEach-Object { "$($_.Matches[0].Groups[1].Value): $($_.Matches[0].Groups[2].Value)" })
+          $s = "FS census ${{ matrix.workload }} (${{ matrix.mode }}): poison on in $($on.Count) engine log(s), $($c.Count) FS CANARY or FS TRIPWIRE line(s)"
+          $s; $runs; $c
+          "$s`n" + (($runs + $c | ForEach-Object { "- $_" }) -join "`n") | Add-Content $env:GITHUB_STEP_SUMMARY
+          if ($on.Count -eq 0) { "::error::the census switch was not on in any engine (a mode without FSGSBASE, or not rewrite)"; exit 1 }
+          if ($c.Count -gt 0) { "::error::an unrewritten %fs site whose bare operand is mapped ran, or an %fs site was missed (gvisor-windows ADR 0075)"; exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
