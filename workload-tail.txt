@@ -21,3 +21,15 @@ WL 23:06:39 mem round-200-probe-13: free 12255 MB, commit 5143 MB of 19323
 WL 23:06:55 mem round-200-probe-14: free 12352 MB, commit 5096 MB of 19323
 WL 23:07:10 mem round-200-probe-15: free 12285 MB, commit 5166 MB of 19323
 WL 23:07:26 mem round-200-probe-16: free 12244 MB, commit 5188 MB of 19323
+WL 23:07:41 mem round-200-probe-17: free 12532 MB, commit 5201 MB of 19323
+WL 23:07:57 mem round-200-probe-18: free 12550 MB, commit 5181 MB of 19323
+WL 23:08:12 mem round-200-probe-19: free 11920 MB, commit 5568 MB of 19323
+WL 23:08:23 host cleanups-200 cpu (cores user+kernel): runsc n=1 0.41+0.43; winstub n=146 0.02+0.00; pwsh n=4 0.00+0.00; Runner.Worker n=1 0.00+0.00; provjobd.exe1725409387 n=1 0.00+0.00; AzureArcSysTray n=1 0.00+0.00
+WL 23:08:23 host cleanups-200 winstub threads 354: Wait/UserRequest=332 Wait/EventPairLow=21 Running=1
+WL 23:08:23 host cleanups-200 runsc threads 170: Wait/Executive=145 Wait/UserRequest=21 Wait/EventPairLow=3 Running=1
+WL 23:08:23 host cleanups-200 memory: free 12178 MB, commit 5113 MB of 19323
+WL 23:08:27 commit cleanups-200: runsc private 1495 MB; 96 stubs, private 0.66 MB each on average (paged system 146 KB each)
+WL 23:08:27 commit cleanups-200: stub 3392 private 1.56 MB: committed private 0.78 MB, mapped 93.48 MB, image 7.12 MB (815 regions); largest: 0x11ebd000+22208K/map/0x20 0x10d11000+18096K/map/0x2 0x13600000+1988K/map/0x2 0x7ffba9ec3000+1984K/img/0x2 0x37ac1a00000+1852K/map/0x4 0x7ffba9d21000+1672K/img/0x20 0x6fec46800000+1580K/map/0x4 0x6fec8d7b2000+1496K/map/0x20
+WL 23:08:27 commit cleanups-200: stub 8088 private 1.14 MB: committed private 0.43 MB, mapped 85.29 MB, image 7.12 MB (462 regions); largest: 0x16b45000+22208K/map/0x20 0x15999000+18096K/map/0x2 0x182bd000+2048K/map/0x2 0x7ffba9ec3000+1984K/img/0x2 0x2bbbc822d000+1868K/map/0x4 0x6fb025000000+1852K/map/0x4 0x2bbbc8a59000+1692K/map/0x4 0x7ffba9d21000+1672K/img/0x20
+WL 23:08:27 commit cleanups-200: stub 16700 private 1.1 MB: open-err87
+WL 23:08:27 commit cleanups-200: smallest stub 17680 private 0.6 MB: committed private 0.14 MB, mapped 8.73 MB, image 7.12 MB (155 regions); largest: 0x7ffba9ec3000+1984K/img/0x2 0x7ffba9d21000+1672K/img/0x20 0x6f988e445000+1496K/map/0x20 0x7ffbacb61000+1484K/img/0x20 0x6f988e65a000+884K/map/0x20 0x2000e0000+844K/map/0x2 0x6f988e743000+716K/map/0x2 0x6f988e7f6000+696K/map/0x20
