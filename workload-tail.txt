@@ -34,3 +34,6 @@ WL 21:24:29 commit cleanups-200: stub 7260 private 1.15 MB: committed private 0.
 WL 21:24:29 commit cleanups-200: stub 8948 private 0.93 MB: committed private 0.42 MB, mapped 4.39 MB, image 7.12 MB (166 regions); largest: 0x7ffbfee63000+1984K/img/0x2 0x7ffbfecc1000+1672K/img/0x20 0x7ffc016e1000+1484K/img/0x20 0x40000000+960K/map/0x20 0x2002b0000+844K/map/0x2 0x17f9c000+616K/map/0x20 0x7ffc018b2000+584K/img/0x2 0x7ffc005f1000+540K/img/0x20
 WL 21:24:29 commit cleanups-200: smallest stub 14976 private 0.58 MB: committed private 0.14 MB, mapped 2.80 MB, image 7.12 MB (104 regions); largest: 0x7ffbfee63000+1984K/img/0x2 0x7ffbfecc1000+1672K/img/0x20 0x7ffc016e1000+1484K/img/0x20 0x40000000+960K/map/0x20 0x2000e0000+844K/map/0x2 0x7ffc018b2000+584K/img/0x2 0x7ffc005f1000+540K/img/0x20 0x7ffc01854000+340K/img/0x2
 WL 21:24:44 mem round-200-probe-20: free 12501 MB, commit 4519 MB of 19323
+WL 21:24:59 mem round-200-probe-21: free 13083 MB, commit 3820 MB of 19323
+WL 21:25:15 mem round-200-probe-22: free 13066 MB, commit 3836 MB of 19323
+WL 21:25:30 round 200 done: worst info answer 0.58 s
