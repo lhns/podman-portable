@@ -51,3 +51,7 @@ WL 21:31:19 mem round-400-probe-9: free 11293 MB, commit 6152 MB of 19323
 WL 21:31:34 mem round-400-probe-10: free 11295 MB, commit 6149 MB of 19323
 WL 21:31:50 mem round-400-probe-11: free 11298 MB, commit 6144 MB of 19323
 WL 21:32:06 mem round-400-probe-12: free 11346 MB, commit 6120 MB of 19323
+WL 21:32:21 mem round-400-probe-13: free 11621 MB, commit 6126 MB of 19323
+WL 21:32:37 mem round-400-probe-14: free 11675 MB, commit 6122 MB of 19323
+WL 21:32:52 mem round-400-probe-15: free 11646 MB, commit 6151 MB of 19323
+WL 21:33:08 mem round-400-probe-16: free 10875 MB, commit 7188 MB of 19323
