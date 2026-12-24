@@ -70,3 +70,5 @@ WL 23:14:43 commit cleanups-400: smallest stub 5648 private 0.6 MB: committed pr
 WL 23:14:58 mem round-400-probe-19: free 11263 MB, commit 6090 MB of 19323
 WL 23:15:14 mem round-400-probe-20: free 11572 MB, commit 5469 MB of 19323
 WL 23:15:29 mem round-400-probe-21: free 13151 MB, commit 3851 MB of 19323
+WL 23:15:44 mem round-400-probe-22: free 13119 MB, commit 3885 MB of 19323
+WL 23:15:59 round 400 done: worst info answer 1.46 s
