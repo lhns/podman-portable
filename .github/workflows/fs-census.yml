@@ -1,6 +1,6 @@
 # The %fs census (gvisor-windows ADR 0075): the workload set in rewrite mode with WINSTUB_FSPOISON=1 and GVISOR_PROFSTATS,
-# so every %fs instruction the patcher left that runs traps and is counted; an FS CANARY line (bare operand may be mapped)
-# fails that workload's job. Weekly on the engine of gvisor-windows `windows`, or on demand.
+# so every %fs instruction the patcher left that runs traps; the gate: no such instruction whose bare operand is mapped
+# (FS CANARY) and no missed site (FS TRIPWIRE) in the all and hard sets. Weekly on the engine of gvisor-windows `windows`, or on demand.
 name: fs-census
 on:
   schedule:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       gvisor_ref: {description: 'gvisor-windows ref whose engine is counted', default: 'windows'}
-      workloads: {description: 'comma list of workloads (workloads.yml)', default: 'node,dotnet,rabbitmq,openresty,bun,php,ruby,goupx'}
+      workloads: {description: 'comma list of workloads (workloads.yml)', default: 'all,hard'}
 permissions:
   contents: read
   actions: write
@@ -20,8 +20,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.gvisor_ref || 'windows' }}
-          WL: ${{ inputs.workloads || 'node,dotnet,rabbitmq,openresty,bun,php,ruby,goupx' }}
+          WL: ${{ inputs.workloads || 'all,hard' }}
         run: |
           gh workflow run workloads.yml -R '${{ github.repository }}' --ref '${{ github.ref_name }}' \
-            -f workloads="$WL" -f modes=rewrite -f gvisor_ref="$REF" -f engine_env='WINSTUB_FSPOISON=1,GVISOR_PROFSTATS=1'
+            -f workloads="$WL" -f modes=rewrite -f soak_minutes=15 -f gvisor_ref="$REF" -f engine_env='WINSTUB_FSPOISON=1,GVISOR_PROFSTATS=1'
           echo "dispatched workloads.yml: workloads $WL, mode rewrite, engine of gvisor-windows $REF, census switch on" | tee -a "$GITHUB_STEP_SUMMARY"

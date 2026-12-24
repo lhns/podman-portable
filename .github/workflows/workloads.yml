@@ -147,20 +147,22 @@ jobs:
         if: always()
         shell: pwsh
         run: ci/collect-engine-logs.ps1 -Out C:\wl\out\engine
-      # The %fs census (gvisor-windows ADR 0075): with WINSTUB_FSPOISON=1 every unrewritten %fs instruction that runs
-      # traps; FS CANARY lines name those whose bare operand may be mapped (silent with a zero base). One fails the job.
+      # The %fs census gate (gvisor-windows ADR 0075): with WINSTUB_FSPOISON=1 every unrewritten %fs instruction that
+      # runs traps; an FS CANARY line names one whose bare operand (the address with a zero base) is mapped or cannot be
+      # decoded, which would run silently wrong without the switch; an FS TRIPWIRE line an %fs site the patcher missed.
+      # Either fails the job.
       - name: FS census
         if: always() && contains(inputs.engine_env, 'WINSTUB_FSPOISON=1')
         shell: pwsh
         run: |
           $on = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern 'WINSTUB_FSPOISON=1: every return poisons' -List)
-          $c = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern 'FS CANARY' | ForEach-Object { $_.Line })
+          $c = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern 'FS CANARY|FS TRIPWIRE' | ForEach-Object { $_.Line })
           $runs = @(Get-ChildItem C:\wl\out\engine -Recurse -Filter '*.err' | Select-String -Pattern '^PROFSTATS key winstub %fs exposure: rewrite debugger run, (.+?)\s+(\d+)\s' | ForEach-Object { "$($_.Matches[0].Groups[1].Value): $($_.Matches[0].Groups[2].Value)" })
-          $s = "FS census ${{ matrix.workload }} (${{ matrix.mode }}): poison on in $($on.Count) engine log(s), $($c.Count) FS CANARY line(s)"
+          $s = "FS census ${{ matrix.workload }} (${{ matrix.mode }}): poison on in $($on.Count) engine log(s), $($c.Count) FS CANARY or FS TRIPWIRE line(s)"
           $s; $runs; $c
           "$s`n" + (($runs + $c | ForEach-Object { "- $_" }) -join "`n") | Add-Content $env:GITHUB_STEP_SUMMARY
           if ($on.Count -eq 0) { "::error::the census switch was not on in any engine (a mode without FSGSBASE, or not rewrite)"; exit 1 }
-          if ($c.Count -gt 0) { "::error::FS CANARY: an unrewritten %fs site whose bare operand may be mapped ran (gvisor-windows ADR 0075 step 3)"; exit 1 }
+          if ($c.Count -gt 0) { "::error::an unrewritten %fs site whose bare operand is mapped ran, or an %fs site was missed (gvisor-windows ADR 0075)"; exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "wl-${{ matrix.handles == 'parked' && 'parked-' || '' }}${{ matrix.workload }}-${{ matrix.mode }}", path: 'C:\wl\out', retention-days: 14}
