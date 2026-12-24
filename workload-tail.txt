@@ -6,3 +6,7 @@ WL 23:02:47 host idle runsc threads 32: Wait/Executive=16 Wait/UserRequest=13 Wa
 WL 23:02:47 host idle memory: free 12235 MB, commit 3754 MB of 19323
 WL 23:03:07 burst 200 execs into cs-a: 20 s, 0 failed
 WL 23:03:07 mem round-200-probe-1: free 10932 MB, commit 5630 MB of 19323
+WL 23:03:23 mem round-200-probe-2: free 11524 MB, commit 5026 MB of 19323
+WL 23:03:38 mem round-200-probe-3: free 11474 MB, commit 5090 MB of 19323
+WL 23:03:53 mem round-200-probe-4: free 11482 MB, commit 5089 MB of 19323
+WL 23:04:08 mem round-200-probe-5: free 11524 MB, commit 5053 MB of 19323
