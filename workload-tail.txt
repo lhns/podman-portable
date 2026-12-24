@@ -66,3 +66,5 @@ WL 21:33:27 commit cleanups-400: stub 19156 private 1.23 MB: open-err87
 WL 21:33:27 commit cleanups-400: smallest stub 13420 private 0.59 MB: committed private 0.14 MB, mapped 8.21 MB, image 7.12 MB (156 regions); largest: 0x7ffd787c3000+1984K/img/0x2 0x7ffd78621000+1672K/img/0x20 0x6f95c3f06000+1496K/map/0x20 0x7ffd7b221000+1484K/img/0x20 0x6f95c411b000+884K/map/0x20 0x2001e0000+844K/map/0x2 0x6f95c4204000+716K/map/0x2 0x6f95c42b7000+696K/map/0x20
 WL 21:33:42 mem round-400-probe-17: free 12074 MB, commit 5263 MB of 19323
 WL 21:33:58 mem round-400-probe-18: free 12305 MB, commit 4860 MB of 19323
+WL 21:34:13 mem round-400-probe-19: free 12507 MB, commit 4519 MB of 19323
+WL 21:34:28 round 400 done: worst info answer 7.6 s
