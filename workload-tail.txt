@@ -22,3 +22,15 @@ WL 21:23:23 mem round-200-probe-14: free 12163 MB, commit 5203 MB of 19323
 WL 21:23:39 mem round-200-probe-15: free 12192 MB, commit 5219 MB of 19323
 WL 21:23:54 mem round-200-probe-16: free 12240 MB, commit 5222 MB of 19323
 WL 21:24:09 mem round-200-probe-17: free 12577 MB, commit 5186 MB of 19323
+WL 21:24:25 mem round-200-probe-18: free 12538 MB, commit 5225 MB of 19323
+WL 21:24:40 mem round-200-probe-19: free 11822 MB, commit 5774 MB of 19323
+WL 21:24:50 host cleanups-200 cpu (cores user+kernel): runsc n=1 0.41+0.56; winstub n=186 0.01+0.01; pwsh n=4 0.00+0.00; Runner.Worker n=1 0.00+0.00; conhost n=7 0.00+0.00; provjobd.exe3502583019 n=1 0.00+0.00
+WL 21:24:50 host cleanups-200 winstub threads 431: Wait/UserRequest=411 Wait/EventPairLow=20
+WL 21:24:50 host cleanups-200 runsc threads 209: Wait/Executive=176 Wait/UserRequest=28 Wait/EventPairLow=3 Running=2
+WL 21:24:51 host cleanups-200 memory: free 12062 MB, commit 5344 MB of 19323
+WL 21:24:55 commit cleanups-200: runsc private 1577 MB; 132 stubs, private 0.64 MB each on average (paged system 145 KB each)
+WL 21:24:55 commit cleanups-200: stub 6952 private 1.6 MB: committed private 0.82 MB, mapped 94.96 MB, image 7.12 MB (598 regions); largest: 0x20848000+22208K/map/0x20 0x1f69c000+18096K/map/0x2 0x21fdb000+2048K/map/0x2 0xbe08088b000+2048K/map/0x4 0xbe08118c000+2048K/map/0x4 0x7ffa78643000+1984K/img/0x2 0x21e00000+1900K/map/0x2 0x6f1aa9600000+1836K/map/0x4
+WL 21:24:55 commit cleanups-200: stub 1388 private 1.15 MB: committed private 0.43 MB, mapped 81.31 MB, image 7.12 MB (419 regions); largest: 0x1b920000+22208K/map/0x20 0x1a774000+18096K/map/0x2 0x7ffa78643000+1984K/img/0x2 0x6f8abf412000+1976K/map/0x4 0x1d200000+1972K/map/0x2 0x7ffa784a1000+1672K/img/0x20 0x6f8b0471f000+1496K/map/0x20 0x9d4ade8b000+1492K/map/0x4
+WL 21:24:55 commit cleanups-200: stub 6164 private 1.04 MB: open-err87
+WL 21:24:55 commit cleanups-200: smallest stub 14608 private 0.6 MB: committed private 0.14 MB, mapped 8.78 MB, image 7.12 MB (155 regions); largest: 0x7ffa78643000+1984K/img/0x2 0x7ffa784a1000+1672K/img/0x20 0x6fc7d32e4000+1496K/map/0x20 0x7ffa7b261000+1484K/img/0x20 0x6fc7d34f9000+884K/map/0x20 0x2002b0000+844K/map/0x2 0x6fc7d35e2000+716K/map/0x2 0x40000000+704K/map/0x20
+WL 21:25:10 mem round-200-probe-20: free 12496 MB, commit 4700 MB of 19323
