@@ -5,12 +5,14 @@
 # "WL <workload> done" when the workload script returned. INFRA is a failure outside the engine (a registry refused a pull).
 param([Parameter(Mandatory)][string]$Workload, [Parameter(Mandatory)][string]$Mode, [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Share, [string]$Tools = '', [string]$Work = '', [int]$SoakMinutes = 90,
-  [string]$ShareHandles = '', [string]$SoakLimits = 'false', [string]$RunscExtra = '')
+  [string]$ShareHandles = '', [string]$SoakLimits = 'false', [string]$RunscExtra = '', [string]$EngineEnv = '')
 # Share: the --share folder (writable; guest path $ShareGuest). Tools: read-only things prepare.ps1 put there as the admin.
 # Work: writable scratch outside the uploaded results. Out: results.txt and anything worth uploading (keep it small).
 $ErrorActionPreference = 'Continue'
 # RunscExtra: RUNSC_EXTRA_FLAGS of the engine (e.g. --debug --debug-log=<dir>/ --strace), for a diagnosis rerun.
 if ($RunscExtra) { $env:RUNSC_EXTRA_FLAGS = $RunscExtra }
+# EngineEnv: K=V,K=V for the engine's environment (the launcher passes it on to runsc.exe), e.g. the %fs census.
+foreach ($kv in ($EngineEnv -split ',' | Where-Object { $_ })) { $k, $v = $kv -split '=', 2; Set-Item "Env:$k" $v; "engine env $k=$v" }
 # ShareHandles: --share-handles of every start (gvisor-windows ADR 0036); '' or none leaves the default (none: an exe without the flag).
 $shareHandles = @(if ($ShareHandles -and $ShareHandles -ne 'none') { '--share-handles', $ShareHandles })
 $results = Join-Path $Out results.txt
