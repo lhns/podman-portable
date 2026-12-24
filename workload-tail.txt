@@ -81,3 +81,9 @@ WL 21:37:21 mem round-700-probe-8: free 8652 MB, commit 10468 MB of 19323
 WL 21:37:36 mem round-700-probe-9: free 8941 MB, commit 10473 MB of 19323
 WL 21:37:53 mem round-700-probe-10: free 8320 MB, commit 11121 MB of 19323
 WL 21:39:56 round 700: info did not answer in 120 s at probe 10
+WL 21:40:22 stall stuck-700: memory (runsc alive True, out of commit in its log False, commit 29887 of 30709 MB, stubs 0.51 cores, runsc 1.20)
+WL 21:40:51 host stuck-700 cpu (cores user+kernel): winstub n=1237 3.52+0.17; runsc n=1 0.24+0.12; provjobd.exe3502583019 n=1 0.02+0.02; pwsh n=4 0.00+0.01; OpenConsole n=1 0.00+0.00; StartMenuExperienceHost n=1 0.00+0.00
+WL 21:40:52 host stuck-700 winstub threads 5356: Wait/UserRequest=4100 Wait/Suspended=535 Wait/EventPairLow=455 Wait/Executive=254 Wait/PageIn=10 Running=2
+WL 21:40:52 host stuck-700 runsc threads 1591: Wait/UserRequest=1476 Wait/Executive=107 Ready=7 Wait/EventPairLow=1
+WL 21:40:52 host stuck-700 memory: free 2319 MB, commit 32751 MB of 33821
+WL 21:40:53 STARVED at stuck-700
