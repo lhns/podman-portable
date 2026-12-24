@@ -53,7 +53,7 @@ jobs:
           sel = {'workloads': os.environ['WORKLOADS'], 'modes': os.environ['MODES'], 'exe_run': os.environ['EXE_RUN'], 'soak_minutes': os.environ['SOAK']}
           allw = ['node', 'compose', 'mariadb', 'sqlite', 'chromium', 'testcontainers', 'soak', 'oom', 'cpu', 'probes', 'cleanstorm', 'netloop']
           # The harder apps (docs/workloads-hard-apps.md): not in all while their checks are info only.
-          hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope']
+          hard = ['php', 'dotnet', 'rabbitmq', 'openresty', 'bun', 'deno', 'search', 'mongodb', 'clickhouse', 'kafka', 'etcd', 'monitoring', 'ruby', 'debuggers', 'firefox', 'goupx', 'outofscope', 'fedora']
           w = allw if sel['workloads'].strip() in ('', 'all') else [x.strip() for x in sel['workloads'].split(',') if x.strip()]
           w = [y for x in w for y in (hard if x == 'hard' else [x])]
           bad = [x for x in w if x not in allw + hard + ['sqlitediag', 'layerkill', 'hcidle', 'sweep', 'walflush', 'walrace', 'walfirst']]
