@@ -86,3 +86,8 @@ WL 01:49:38 mem round-700-probe-11: free 8630 MB, commit 9709 MB of 19323
 WL 01:49:54 mem round-700-probe-12: free 8908 MB, commit 9739 MB of 19323
 WL 01:50:10 mem round-700-probe-13: free 6390 MB, commit 14400 MB of 19323
 WL 01:52:46 round 700: info did not answer in 120 s at probe 13
+WL 01:53:15 stall stuck-700: memory (runsc alive True, out of commit in its log False, commit 33222 of 33780 MB, stubs 3.99 cores, runsc 1.27)
+WL 01:53:28 host stuck-700 cpu (cores user+kernel): runsc n=1 0.48+0.33; winstub n=1101 0.46+0.14; provjobd.exe1819051430 n=1 0.01+0.01; pwsh n=4 0.00+0.00; Runner.Worker n=1 0.00+0.00; AzureArcSysTray n=1 0.00+0.00
+WL 01:53:29 host stuck-700 winstub threads 4822: Wait/UserRequest=4231 Wait/Suspended=248 Wait/EventPairLow=230 Wait/Executive=95 Wait/PageIn=18
+WL 01:53:29 host stuck-700 runsc threads 1508: Wait/UserRequest=1337 Wait/Executive=168 Wait/PageIn=2 Wait/EventPairLow=1
+WL 01:53:29 host stuck-700 memory: free 1683 MB, commit 33078 MB of 34817
