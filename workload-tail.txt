@@ -86,3 +86,9 @@ WL 01:46:24 commit cleanups-700: stub 1260 private 1.24 MB: committed private 0.
 WL 01:46:24 commit cleanups-700: stub 2512 private 1.24 MB: committed private 0.49 MB, mapped 86.82 MB, image 7.12 MB (365 regions); largest: 0x1c7bc000+22208K/map/0x20 0x1b610000+18096K/map/0x2 0x1c9e5a600000+2048K/map/0x4 0x1c9e5a800000+2048K/map/0x4 0x1de34000+2048K/map/0x2 0x7ffa51b83000+1984K/img/0x2 0x1e034000+1840K/map/0x2 0x1c9e5a03a000+1816K/map/0x4
 WL 01:46:24 commit cleanups-700: smallest stub 27732 private 0.59 MB: committed private 0.14 MB, mapped 8.72 MB, image 7.12 MB (155 regions); largest: 0x7ffa51b83000+1984K/img/0x2 0x7ffa519e1000+1672K/img/0x20 0x6ff28dbe2000+1496K/map/0x20 0x7ffa54541000+1484K/img/0x20 0x6ff28ddf7000+884K/map/0x20 0x2001f0000+844K/map/0x2 0x6ff28dee0000+716K/map/0x2 0x6ff28df93000+696K/map/0x20
 WL 01:46:39 mem round-700-probe-8: free 3243 MB, commit 22719 MB of 23170
+WL 01:48:39 round 700: info did not answer in 120 s at probe 8
+WL 01:48:46 stall stuck-700: memory (runsc alive True, out of commit in its log False, commit 33470 of 34519 MB, stubs 0.37 cores, runsc 0.97)
+WL 01:48:56 host stuck-700 cpu (cores user+kernel): runsc n=1 0.38+0.59; winstub n=859 0.14+0.16; pwsh n=4 0.00+0.02; provjobd.exe1803277702 n=1 0.00+0.00; conhost n=7 0.00+0.00; Runner.Worker n=1 0.00+0.00
+WL 01:48:56 host stuck-700 winstub threads 5114: Wait/UserRequest=4752 Wait/EventPairLow=351 Wait/Suspended=9 Running=1 Wait/Executive=1
+WL 01:48:56 host stuck-700 runsc threads 1010: Wait/Executive=657 Wait/UserRequest=350 Ready=1 Running=1 Wait/EventPairLow=1
+WL 01:48:57 host stuck-700 memory: free 1129 MB, commit 33162 MB of 34519
