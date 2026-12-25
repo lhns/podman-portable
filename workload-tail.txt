@@ -1,0 +1,8 @@
+WL 12:35:03 start took 4 s (exit 0)
+WL 12:35:08 pulled mirror.gcr.io/library/alpine:3.20 in 5 s
+WL 12:35:20 host idle cpu (cores user+kernel): pwsh n=4 0.07+0.02; runsc n=1 0.01+0.04; winstub n=15 0.02+0.01; Runner.Worker n=1 0.00+0.00; conhost n=7 0.00+0.00; explorer n=1 0.00+0.00
+WL 12:35:20 host idle winstub threads 77: Wait/UserRequest=77
+WL 12:35:20 host idle runsc threads 29: Wait/Executive=15 Wait/UserRequest=11 Wait/EventPairLow=3
+WL 12:35:20 host idle memory: free 12337 MB, commit 3580 MB of 19323
+WL 12:35:47 burst 200 execs into cs-a: 27 s, 0 failed
+WL 12:35:47 mem round-200-probe-1: free 11130 MB, commit 5446 MB of 19323
