@@ -92,3 +92,9 @@ WL 12:54:14 commit cleanups-700: stub 8824 private 1.21 MB: committed private 0.
 WL 12:54:14 commit cleanups-700: stub 24500 private 1.18 MB: committed private 0.42 MB, mapped 83.54 MB, image 7.12 MB (351 regions); largest: 0x1a2ef000+22208K/map/0x20 0x19143000+18096K/map/0x2 0x7ffeb8433000+1984K/img/0x2 0x1c010000+1984K/map/0x4 0x1400e441b000+1940K/map/0x4 0x6fe823e2a000+1880K/map/0x4 0x6fe824a3b000+1812K/map/0x4 0x7ffeb8291000+1672K/img/0x20
 WL 12:54:14 commit cleanups-700: smallest stub 11028 private 0.59 MB: committed private 0.14 MB, mapped 25.93 MB, image 7.12 MB (123 regions); largest: 0x1f2b9000+18096K/map/0x2 0x21a15000+4012K/map/0x2 0x7ffeb8433000+1984K/img/0x2 0x21e30000+1856K/map/0x4 0x7ffeb8291000+1672K/img/0x20 0x7ffebae21000+1484K/img/0x20 0x2000e0000+844K/map/0x2 0x7ffebaff2000+584K/img/0x2
 WL 12:54:30 mem round-700-probe-12: free 6332 MB, commit 15668 MB of 19323
+WL 12:56:30 round 700: info did not answer in 120 s at probe 12
+WL 12:56:36 stall stuck-700: memory (runsc alive True, out of commit in its log False, commit 33647 of 35324 MB, stubs 0.54 cores, runsc 1.20)
+WL 12:56:46 host stuck-700 cpu (cores user+kernel): runsc n=1 0.73+0.50; winstub n=1137 0.10+0.20; pwsh n=4 0.00+0.01; provjobd.exe1934418703 n=1 0.00+0.01; podman n=1 0.00+0.00; conhost n=7 0.00+0.00
+WL 12:56:47 host stuck-700 winstub threads 5480: Wait/UserRequest=3524 Wait/Suspended=1306 Wait/EventPairLow=442 Wait/Executive=208
+WL 12:56:47 host stuck-700 runsc threads 1745: Wait/UserRequest=1246 Wait/Executive=496 Running=2 Wait/EventPairLow=1
+WL 12:56:47 host stuck-700 memory: free 2189 MB, commit 33843 MB of 35324
