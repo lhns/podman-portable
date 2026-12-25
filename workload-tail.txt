@@ -92,3 +92,7 @@ WL 12:57:47 host stuck-700 cpu (cores user+kernel): runsc n=1 0.39+0.49; winstub
 WL 12:57:47 host stuck-700 winstub threads 5153: Wait/UserRequest=4730 Wait/EventPairLow=374 Wait/Suspended=38 Wait/Executive=10 Running=1
 WL 12:57:47 host stuck-700 runsc threads 1081: Wait/Executive=751 Wait/UserRequest=329 Wait/EventPairLow=1
 WL 12:57:47 host stuck-700 memory: free 2198 MB, commit 33017 MB of 34534
+WL 13:01:50 probe recover-700: info rc 0 1.3 s, exec rc 0 0.53 s, processes in the holder 3
+SCHED 0ms: gomaxprocs=4 idleprocs=1 threads=6 spinningthreads=1 needspinning=0 idlethreads=0 runqueue=0 [ 0 0 0 0 ] schedticks=[ 0 0 0 2 ]
+SCHED 0ms: gomaxprocs=4 idleprocs=2 threads=6 spinningthreads=1 needspinning=0 idlethreads=2 runqueue=0 [ 0 0 0 0 ] schedticks=[ 3 0 0 2 ]
+WL 13:01:50 round 700 done: worst info answer 999 s
