@@ -39,3 +39,5 @@ WL 01:37:39 mem round-200-probe-22: free 13263 MB, commit 3646 MB of 19323
 WL 01:37:54 mem round-200-probe-23: free 13303 MB, commit 3606 MB of 19323
 WL 01:38:09 mem round-200-probe-24: free 13292 MB, commit 3622 MB of 19323
 WL 01:38:25 round 200 done: worst info answer 0.27 s
+WL 01:39:20 burst 400 execs into cs-a: 56 s, 0 failed
+WL 01:39:20 mem round-400-probe-1: free 10282 MB, commit 7032 MB of 19323
