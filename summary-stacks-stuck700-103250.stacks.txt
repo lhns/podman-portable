@@ -1,0 +1,41 @@
+states: select=98 syscall=22 sync.Cond.Wait=19 chan receive=12 sleep=1
+23 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex < sentry/kernel.(*Task).executeSyscall
+16 syscall | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*addressSpace).debugLoop
+16 sync.Cond.Wait | sync.Gopark < sleep.(*Sleeper).nextWaker < sleep.(*Sleeper).fetch < sleep.(*Sleeper).Fetch < tcpip/transport/tcp.(*processor).start
+4 chan receive | sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem.func2() < created by sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem in goroutine 1
+4 select | sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher.func1() < created by sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher in goroutine 1
+4 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 160
+4 syscall | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.WaitForSingleObject < sentry/fsimpl/gofer/winhost.(*FS).Watch.func2() < created by sentry/fsimpl/gofer/winhost.(*FS).Watch in goroutine 1
+4 select | sentry/fsimpl/gofer/winhost.(*FS).startWriteEvictor.func1() < created by sentry/fsimpl/gofer/winhost.(*FS).startWriteEvictor in goroutine 1
+3 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 33
+2 select | github.com/Microsoft/go-winio.(*win32PipeListener).makeConnectedServerPipe < github.com/Microsoft/go-winio.(*win32PipeListener).listenerRoutine < created by github.com/Microsoft/go-winio.ListenPipe in goroutine 1
+2 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadlineFrom < sentry/syscalls/linux.clockNanosleepUntil < sentry/syscalls/linux.Nanosleep
+2 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithDeadline < sentry/syscalls/linux.read < sentry/syscalls/linux.Read < sentry/kernel.(*Task).executeSyscall
+2 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.pollBlock < sentry/syscalls/linux.doPoll < sentry/syscalls/linux.Ppoll
+2 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex
+2 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadline < sentry/syscalls/linux.waitEpoll < sentry/syscalls/linux.EpollWait
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1254
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 395
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 968
+1 syscall | syscall.syscalln < syscall.SyscallN < github.com/Microsoft/go-winio.getQueuedCompletionStatus < github.com/Microsoft/go-winio.ioCompletionProcessor < created by github.com/Microsoft/go-winio.initIO in goroutine 85
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1569
+1 sleep | time.Sleep < sentry/hostcommit.monitor({0x0?, 0x0?}, 0x28000000, 0x0, 0x8afa7e000, 0x0) < created by sentry/hostcommit.Start in goroutine 1
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1598
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 397
+1 select | sentry/watchdog.(*Watchdog).loop < created by sentry/watchdog.(*Watchdog).Start in goroutine 1
+1 select | github.com/Microsoft/go-winio.(*win32File).asyncIO < github.com/Microsoft/go-winio.connectPipe < github.com/Microsoft/go-winio.(*win32PipeListener).makeConnectedServerPipe.func1 < created by github.com/Microsoft/go-winio.(*win32PipeListener).makeConnectedServerPipe in goroutine 88
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 398
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 412
+1 select | sentry/kernel.(*Timekeeper).runAfterFuncScheduler < sentry/kernel.(*Timekeeper).startAfterFuncSchedulerLocked.func2() < created by sentry/kernel.(*Timekeeper).startAfterFuncSchedulerLocked in goroutine 1
+1 select | github.com/Microsoft/go-winio.(*win32File).asyncIO < github.com/Microsoft/go-winio.connectPipe < github.com/Microsoft/go-winio.(*win32PipeListener).makeConnectedServerPipe.func1 < created by github.com/Microsoft/go-winio.(*win32PipeListener).makeConnectedServerPipe in goroutine 85
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 421
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 31238
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1219
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1408
+1 sync.Cond.Wait | sync.runtime_notifyListWait < sync.(*Cond).Wait < sentry/kernel.(*Kernel).WaitExited < gvisor.dev/gvisor/runsc/boot.(*Loader).WaitExit < gvisor.dev/gvisor/runsc/winrunsc.runCmd({0x1986bd73c190, 0x3, 0x7})
+1 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.pollBlock < sentry/syscalls/linux.doSelect
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1052
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1413
+1 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 1072
+1 select | reflect.rselect({0x1986be900008, 0x22, 0x10fd4422308?}) < reflect.select0({0x1986bd76a808?, 0x42428?, 0x4?}, {0x1986be900008?, 0x7ff70c32a168?, 0x0?}) < reflect.Select < sighandling.handleSignals({0x1986bd73fa00, 0x21, 0x1986bd851fa0?}, 0x1986bd9c7500, 0x7ff70aae9fbb?, 0x1986bd7dccb0) < created by sighandling.StartSignalForwarding in goroutine 1
+1 select | sentry/kernel.(*Kernel).WaitForIdle < gvisor.dev/gvisor/runsc/boot.(*Loader).releaseStartupHeapWhenIdle.func1() < created by gvisor.dev/gvisor/runsc/boot.(*Loader).releaseStartupHeapWhenIdle in goroutine 1
