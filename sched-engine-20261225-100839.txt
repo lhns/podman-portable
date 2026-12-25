@@ -123,3 +123,12 @@ SCHED 1210039ms: gomaxprocs=4 idleprocs=0 threads=1382 spinningthreads=0 needspi
 SCHED 1220039ms: gomaxprocs=4 idleprocs=0 threads=1386 spinningthreads=0 needspinning=1 idlethreads=69 runqueue=846 [ 121 68 101 88 ] schedticks=[ 684449 650269 668187 662224 ]
 SCHED 1230040ms: gomaxprocs=4 idleprocs=0 threads=1422 spinningthreads=0 needspinning=1 idlethreads=172 runqueue=753 [ 110 115 100 134 ] schedticks=[ 697200 658134 674861 672375 ]
 SCHED 1240040ms: gomaxprocs=4 idleprocs=0 threads=1422 spinningthreads=0 needspinning=1 idlethreads=91 runqueue=934 [ 114 131 96 108 ] schedticks=[ 702943 665084 684928 680707 ]
+SCHED 1250044ms: gomaxprocs=4 idleprocs=0 threads=1420 spinningthreads=0 needspinning=1 idlethreads=111 runqueue=1341 [ 89 15 123 89 ] schedticks=[ 709702 675592 692443 688648 ]
+SCHED 1260045ms: gomaxprocs=4 idleprocs=0 threads=1432 spinningthreads=0 needspinning=1 idlethreads=138 runqueue=888 [ 122 139 24 82 ] schedticks=[ 721004 684463 696510 691534 ]
+SCHED 1270045ms: gomaxprocs=4 idleprocs=0 threads=1418 spinningthreads=0 needspinning=1 idlethreads=142 runqueue=1119 [ 2 25 104 32 ] schedticks=[ 729370 694204 703633 697880 ]
+SCHED 1280045ms: gomaxprocs=4 idleprocs=0 threads=1436 spinningthreads=0 needspinning=1 idlethreads=127 runqueue=1239 [ 58 116 0 82 ] schedticks=[ 738440 700161 704552 704479 ]
+SCHED 1290056ms: gomaxprocs=4 idleprocs=0 threads=1486 spinningthreads=0 needspinning=1 idlethreads=21 runqueue=1212 [ 77 13 93 106 ] schedticks=[ 743240 705008 707733 710336 ]
+SCHED 1300056ms: gomaxprocs=4 idleprocs=0 threads=1524 spinningthreads=0 needspinning=1 idlethreads=241 runqueue=429 [ 88 85 64 100 ] schedticks=[ 751244 712433 713528 717754 ]
+SCHED 1310056ms: gomaxprocs=4 idleprocs=0 threads=1195 spinningthreads=0 needspinning=1 idlethreads=340 runqueue=329 [ 6 202 2 9 ] schedticks=[ 759386 723705 721318 726301 ]
+SCHED 1311816ms: gomaxprocs=4 idleprocs=0 threads=1187 spinningthreads=0 needspinning=1 idlethreads=341 runqueue=34 gcwaiting=false nmidlelocked=47 stopwait=0 sysmonwait=false
+panic: runtime error: invalid memory address or nil pointer dereference
