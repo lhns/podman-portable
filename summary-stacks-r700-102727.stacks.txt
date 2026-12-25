@@ -1,0 +1,41 @@
+states: select=4511 runnable=1363 semacquire=139 syscall=71 sync.Cond.Wait=19 sync.Mutex.Lock=12 chan receive=11 sleep=2 sync.WaitGroup.Wait=1
+1253 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*addressSpace).debugLoop
+697 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).Block < sentry/kernel.(*Task).Wait < sentry/syscalls/linux.wait4 < sentry/syscalls/linux.Wait4
+609 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadlineFrom < sentry/syscalls/linux.clockNanosleepUntil < sentry/syscalls/linux.ClockNanosleep
+130 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex < sentry/kernel.(*Task).executeSyscall
+65 syscall | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).wait
+33 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).wait
+17 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadline < sentry/syscalls/linux.waitEpoll < sentry/syscalls/linux.EpollWait
+16 sync.Cond.Wait | sync.Gopark < sleep.(*Sleeper).nextWaker < sleep.(*Sleeper).fetch < sleep.(*Sleeper).Fetch < tcpip/transport/tcp.(*processor).start
+11 runnable | syscall.syscalln < syscall.SyscallN < syscall.formatMessage < syscall.Errno.error < syscall.Errno.Error
+8 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).resume
+8 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex
+7 runnable | runtime.Gosched < sentry/kernel.(*Task).Yield < sentry/syscalls/linux.SchedYield < sentry/kernel.(*Task).executeSyscall < sentry/kernel.(*Task).doSyscallInvoke
+7 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).Block < sentry/fsimpl/lock.(*Locks).waitForUnlock < sentry/fsimpl/lock.(*Locks).LockRegion < sentry/vfs.(*FileLocks).LockPOSIX
+6 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/platform/winstub.(*addressSpace).startThread
+5 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadlineFrom < sentry/syscalls/linux.clockNanosleepUntil < sentry/syscalls/linux.Nanosleep
+5 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.call
+4 chan receive | sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem.func2() < created by sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem in goroutine 1
+4 syscall | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*addressSpace).debugLoop
+4 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 207
+4 runnable | time.Sleep < sentry/platform/winstub.(*addressSpace).startThread < sentry/platform/winstub.(*winContext).resume < sentry/platform/winstub.(*winContext).Switch < sentry/kernel.(*runApp).execute
+4 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.WaitForSingleObject < sentry/fsimpl/gofer/winhost.(*FS).Watch.func2() < created by sentry/fsimpl/gofer/winhost.(*FS).Watch in goroutine 1
+3 runnable | time.Sleep < sentry/platform/winstub.(*winContext).wait < sentry/platform/winstub.(*winContext).Switch < sentry/kernel.(*runApp).execute < sentry/kernel.(*Task).run
+3 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 65
+3 runnable | sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher.func1() < created by sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher in goroutine 1
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 69498
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 88126
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 79936
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 86296
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 90228
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 76582
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 100747
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 69128
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 79422
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 79716
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 66469
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 82391
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 83712
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 88664
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 82341
+2 select | sentry/ktime.(*SampledTimer).runGoroutine < created by sentry/ktime.(*SampledTimer).init in goroutine 64432
