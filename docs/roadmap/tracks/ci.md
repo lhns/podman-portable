@@ -34,6 +34,8 @@ flowchart TB
     ci_proxy_repro[/"✔ Reproduce pulls<br/>behind a proxy"/]
     ci_wl_hard_apps[/"✔ Harder apps as<br/>workloads"/]
     ci_cleanstorm_gate["✔ cleanstorm is a<br/>regular gate"]
+    ci_netloop_gate["✔ netloop is a regular<br/>gate"]
+    ci_fs_census["✔ Weekly %fs census"]
     ci_linux_clickhouse_noptrace_profile>"⚠ Stage ClickHouse<br/>seccomp profile on<br/>Linux"]
     ci_linux_distro_matrix ~~~ ci_app_check
     ci_own_tech_tree ~~~ ci_app_check
@@ -60,7 +62,10 @@ flowchart TB
     ci_owner_agent_workspace_menus ~~~ ci_proxy_repro
     ci_soak_with_limits ~~~ ci_wl_hard_apps
     ci_cli_surface_sweep ~~~ ci_cleanstorm_gate
-    ci_proxy_repro ~~~ ci_linux_clickhouse_noptrace_profile
+    ci_proxy_repro ~~~ ci_netloop_gate
+    ci_wl_hard_apps ~~~ ci_fs_census
+    ci_cleanstorm_gate ~~~ ci_linux_clickhouse_noptrace_profile
+    ci_netloop_gate ~~~ ci_linux_clickhouse_noptrace_profile
     ci_linux_distro_matrix --> ci_app_check
     ci_app_check --> ci_gaps
     ci_workloads --> ci_wl_node
@@ -87,7 +92,7 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes,ci_cli_surface_sweep,ci_wl_hard_apps,ci_cleanstorm_gate unrated
+    class ci_linux_distro_matrix,ci_app_check,ci_gaps,ci_clean_machine_hang_evidence,ci_cleanup_repo,ci_workloads,ci_wl_node,ci_wl_mariadb,ci_wl_sqlite,ci_wl_chromium,ci_wl_testcontainers,ci_wl_soak,ci_wl_oom,ci_wl_cpu,ci_wl_compose,ci_isolation_probes,ci_cli_surface_sweep,ci_wl_hard_apps,ci_cleanstorm_gate,ci_netloop_gate,ci_fs_census unrated
     class ci_own_tech_tree decided
     class ci_workload_agent_workspace mixed
     class ci_owner_sleep_resume,ci_owner_agent_workspace_menus next
@@ -127,6 +132,8 @@ flowchart TB
 | `ci-wl-hard-apps` | Harder apps as workloads | experiment | windows-ci | done | unrated | 2026-12-08 | 2026-12-08 | ci-workloads |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; https://github.com/lhns/podman-portable/actions/runs/47952441481; https://github.com/lhns/podman-portable/actions/runs/47952446925; https://github.com/lhns/podman-portable/actions/runs/47964809096 |
 | `ci-linux-clickhouse-noptrace-profile` | Stage ClickHouse seccomp profile on Linux | defect | linux-ci | next | unrated |  |  |  |  |  |  |  |
 | `ci-cleanstorm-gate` | cleanstorm is a regular gate | tooling | windows-ci | done | unrated | 2026-12-21 | 2026-12-21 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/50817354893 |
+| `ci-netloop-gate` | netloop is a regular gate | tooling | windows-ci | done | unrated | 2026-12-23 | 2026-12-23 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/51425016610 |
+| `ci-fs-census` | Weekly %fs census | tooling | windows-ci | done | unrated | 2026-12-24 | 2026-12-24 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/51495144551; https://github.com/lhns/podman-portable/actions/runs/51495833084 |
 
 ### Details per node
 
@@ -158,6 +165,8 @@ flowchart TB
 | `ci-wl-hard-apps` | Harder apps as workloads |  |  | Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate. | Workloads hard (dispatch workloads=hard; not in all). Round 1 47944546673, round 2 47952441481, old-pin control 47952446925 (same failures on f9723f2bc4), round 3 47964809096 (goupx without apt, its repro checks, the OpenSearch pull on the Linux engine). Checks are info (run.ps1 Result) until listed in $Gated; promoted after passing in all Windows modes in rounds 1 and 2. |  |  |  |  |
 | `ci-linux-clickhouse-noptrace-profile` | Stage ClickHouse seccomp profile on Linux |  |  | On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine. | Seen in the v0.9.0 gate, workloads 50425907046 (hard, Linux engine): open /home/ci/share/seccomp-noptrace.json: no such file or directory. The rows are ungated; Windows modes pass them (50420486577). Done when: the Linux job stages the profile and the rows pass on the Linux engine. |  |  |  |  |
 | `ci-cleanstorm-gate` | cleanstorm is a regular gate |  |  | The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) runs in the all set: no-livelock gates in every round; no-wedge, no-starvation and no-engine-death (no engine panic or fatal error) gate rounds 200 and 400; round 700 is info (host commit limit). | Green in the three modes on main's exe (workloads 50817354893). Round 700 sits at the 16 GB runner's commit limit (gw:platform-stub-commit-per-process). The engine snapshot on an acceptance exec timeout (ci/exec-timeout-snapshot.ps1) went in beside it; the pin moves to gvisor-windows 4109010ca4 for the harness hook. 2026-12-23: no-engine-death is gated for rounds 200 and 400 (deaths counted up to the start of round 700); round 700's deaths stay info while it sits at the host commit limit (gw:platform-stub-commit-per-process, ADR 0074 in design). Proof run: workloads 51220560744 on main's exe. |  |  |  |  |
+| `ci-netloop-gate` | netloop is a regular gate |  |  | The workload netloop (150 cycles of network create, run --network, network rm) runs in the all set: every cycle must succeed and the engine's interface, link, address and route counts must end where they started. | Regression gate of gw:net-network-create-netlink-dump (network create failed after about 70 networks). network-cycles and network-counts-flat PASS in native, rewrite and rewrite-fxsave (workloads 51425016610, ci 51425008623) on the pin of gvisor-windows ae76373757. 2026-12-26: a failed counts probe no longer reads as flat counts (cleanup before v0.11.0). |  |  |  |  |
+| `ci-fs-census` | Weekly %fs census |  |  | Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run. | gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. The weekly run dispatches workloads.yml; its result shows in that run, not in fs-census. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too. |  |  |  |  |
 
 ### Folded items per node
 

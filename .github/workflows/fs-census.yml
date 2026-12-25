@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       gvisor_ref: {description: 'gvisor-windows ref whose engine is counted', default: 'windows'}
-      workloads: {description: 'comma list of workloads (workloads.yml; the default: the all and hard sets)', default: 'node,compose,mariadb,sqlite,chromium,testcontainers,soak,oom,cpu,probes,cleanstorm,hard'}
+      workloads: {description: 'comma list of workloads (workloads.yml; the default: the all and hard sets)', default: 'all,hard'}
 permissions:
   contents: read
   actions: write
@@ -20,7 +20,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.gvisor_ref || 'windows' }}
-          WL: ${{ inputs.workloads || 'node,compose,mariadb,sqlite,chromium,testcontainers,soak,oom,cpu,probes,cleanstorm,hard' }}
+          WL: ${{ inputs.workloads || 'all,hard' }}
         run: |
           gh workflow run workloads.yml -R '${{ github.repository }}' --ref '${{ github.ref_name }}' \
             -f workloads="$WL" -f modes=rewrite -f soak_minutes=15 -f gvisor_ref="$REF" -f engine_env='WINSTUB_FSPOISON=1,GVISOR_PROFSTATS=1'

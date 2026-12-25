@@ -39,8 +39,7 @@ $script:Dumped = $false
 function Dump-Hung([string]$after) {
   if ($script:Dumped -or -not $IsWindows -or $Mode -eq 'stock') { return }
   $script:Dumped = $true
-  $tag = "hang$(if ($script:SweepRound) { "-r$($script:SweepRound)" })-$after"
-  try { & "$PSScriptRoot\..\..\api-hang-probe.ps1" -Out $Out -Tag $tag -Podman $podman -Pipe $Pipe -Command "after check $after" }
+  try { & "$PSScriptRoot\..\..\api-hang-probe.ps1" -Out $Out -Tag "hang-$after" -Podman $podman -Pipe $Pipe -Command "after check $after" }
   catch { Log "hang probe failed: $_" }
 }
 function Clean {

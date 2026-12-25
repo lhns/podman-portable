@@ -2274,3 +2274,44 @@
   plain: 'v0.10.0 fixes v0.9.0''s freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse''s ptrace workaround.'
   notes: 'Tag v0.10.0 at 68be9593ca (the gated candidate, gvisor-windows de51ae726f), pre-release; release.yml 51413233407 (30 jobs green), 7 assets, SHA256SUMS match. Gate runs in gvisor-windows results 3zj; app check on the owner''s PC (fxsave) passed 2026-12-24. Known issues: gw:platform-commit-edge-stuck-engine (3 of 11 cleanstorm legs stuck at round 700), gw:platform-stub-commit-per-process, gw:platform-fs-unrewritten-sites-silent, gw:workloads-compose-output-cut, gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code. Owner confirmed the rating mixed 2026-12-24.'
   confirmed: 2026-12-24
+
+- id: ci-netloop-gate
+  title: netloop is a regular gate
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/51425016610
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-23
+  end: 2026-12-23
+  folded: []
+  overview: false
+  plain: 'The workload netloop (150 cycles of network create, run --network, network rm) runs in the all set: every cycle must succeed and the engine''s interface, link, address and route counts must end where they started.'
+  notes: 'Regression gate of gw:net-network-create-netlink-dump (network create failed after about 70 networks). network-cycles and network-counts-flat PASS in native, rewrite and rewrite-fxsave (workloads 51425016610, ci 51425008623) on the pin of gvisor-windows ae76373757. 2026-12-26: a failed counts probe no longer reads as flat counts (cleanup before v0.11.0).'
+
+- id: ci-fs-census
+  title: Weekly %fs census
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/51495144551
+  - https://github.com/lhns/podman-portable/actions/runs/51495833084
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-24
+  end: 2026-12-24
+  folded: []
+  overview: false
+  plain: Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run.
+  notes: 'gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. The weekly run dispatches workloads.yml; its result shows in that run, not in fs-census. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too.'
