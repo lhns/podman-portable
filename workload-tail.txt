@@ -7,3 +7,7 @@ WL 10:08:53 host idle memory: free 12568 MB, commit 3483 MB of 19323
 WL 10:09:16 burst 200 execs into cs-a: 23 s, 0 failed
 WL 10:09:16 mem round-200-probe-1: free 11764 MB, commit 4751 MB of 19323
 WL 10:09:32 mem round-200-probe-2: free 12080 MB, commit 4431 MB of 19323
+WL 10:09:47 mem round-200-probe-3: free 12057 MB, commit 4455 MB of 19323
+WL 10:10:02 mem round-200-probe-4: free 12068 MB, commit 4453 MB of 19323
+WL 10:10:18 mem round-200-probe-5: free 12067 MB, commit 4458 MB of 19323
+WL 10:10:33 mem round-200-probe-6: free 12060 MB, commit 4473 MB of 19323
