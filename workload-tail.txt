@@ -65,3 +65,7 @@ WL 01:39:58 commit cleanups-400: stub 8164 private 1.64 MB: committed private 0.
 WL 01:39:58 commit cleanups-400: stub 18392 private 1.28 MB: committed private 0.53 MB, mapped 84.16 MB, image 7.12 MB (361 regions); largest: 0x1b517000+22208K/map/0x20 0x1a36b000+18096K/map/0x2 0x37f105a02000+2040K/map/0x4 0x7ffe99ec3000+1984K/img/0x2 0x37f105812000+1976K/map/0x4 0x1d212000+1976K/map/0x4 0x1ce00000+1936K/map/0x2 0x37f105620000+1920K/map/0x4
 WL 01:39:58 commit cleanups-400: stub 15264 private 1.25 MB: committed private 0.49 MB, mapped 81.95 MB, image 7.12 MB (349 regions); largest: 0x1ce4d000+22208K/map/0x20 0x1bca1000+18096K/map/0x2 0x323073400000+2048K/map/0x4 0x323073000000+2048K/map/0x4 0x323073200000+2048K/map/0x4 0x6f907e400000+2048K/map/0x4 0x7ffe99ec3000+1984K/img/0x2 0x1e412000+1976K/map/0x2
 WL 01:39:58 commit cleanups-400: smallest stub 12844 private 0.61 MB: committed private 0.14 MB, mapped 8.23 MB, image 7.12 MB (155 regions); largest: 0x7ffe99ec3000+1984K/img/0x2 0x7ffe99d21000+1672K/img/0x20 0x6fabd0bec000+1496K/map/0x20 0x7ffe9c7e1000+1484K/img/0x20 0x6fabd0e01000+884K/map/0x20 0x2000e0000+844K/map/0x2 0x6fabd0eea000+716K/map/0x2 0x6fabd0f9d000+696K/map/0x20
+WL 01:40:14 mem round-400-probe-18: free 7747 MB, commit 12770 MB of 19323
+WL 01:40:34 mem round-400-probe-19: free 12408 MB, commit 4560 MB of 19323
+WL 01:40:50 mem round-400-probe-20: free 12659 MB, commit 4248 MB of 19323
+WL 01:41:05 mem round-400-probe-21: free 13125 MB, commit 3766 MB of 19323
