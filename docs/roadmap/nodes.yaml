@@ -2314,4 +2314,4 @@
   folded: []
   overview: false
   plain: Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run.
-  notes: 'gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. The weekly run dispatches workloads.yml; its result shows in that run, not in fs-census. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too.'
+  notes: 'gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too; fs-census waits for the workloads run it starts and fails with it.'
