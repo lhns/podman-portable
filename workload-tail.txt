@@ -70,3 +70,7 @@ WL 01:40:17 mem round-400-probe-19: free 11748 MB, commit 5213 MB of 19323
 WL 01:40:32 round 400 done: worst info answer 4.5 s
 WL 01:43:59 burst 700 execs into cs-a: 207 s, 0 failed
 WL 01:43:59 mem round-700-probe-1: free 8472 MB, commit 9850 MB of 19323
+WL 01:44:17 mem round-700-probe-2: free 8416 MB, commit 9865 MB of 19323
+WL 01:44:33 mem round-700-probe-3: free 8411 MB, commit 9868 MB of 19323
+WL 01:44:49 mem round-700-probe-4: free 8400 MB, commit 9886 MB of 19323
+WL 01:45:06 mem round-700-probe-5: free 8378 MB, commit 9918 MB of 19323
