@@ -53,3 +53,15 @@ WL 10:19:09 mem round-400-probe-11: free 10491 MB, commit 7294 MB of 19323
 WL 10:19:25 mem round-400-probe-12: free 10502 MB, commit 7283 MB of 19323
 WL 10:19:40 mem round-400-probe-13: free 10507 MB, commit 7282 MB of 19323
 WL 10:19:55 mem round-400-probe-14: free 10718 MB, commit 7262 MB of 19323
+WL 10:20:11 mem round-400-probe-15: free 10852 MB, commit 7260 MB of 19323
+WL 10:20:26 mem round-400-probe-16: free 11039 MB, commit 7259 MB of 19323
+WL 10:20:42 mem round-400-probe-17: free 10117 MB, commit 8291 MB of 19323
+WL 10:20:56 host cleanups-400 cpu (cores user+kernel): runsc n=1 0.68+0.62; winstub n=494 0.03+0.03; pwsh n=4 0.01+0.00; provjobd.exe2203201024 n=1 0.00+0.00; Runner.Worker n=1 0.00+0.00; AzureArcSysTray n=1 0.00+0.00
+WL 10:20:56 host cleanups-400 winstub threads 1054: Wait/UserRequest=1028 Wait/EventPairLow=15 Wait/Suspended=9 Standby=1 Wait/Executive=1
+WL 10:20:56 host cleanups-400 runsc threads 534: Wait/Executive=482 Wait/UserRequest=49 Running=2 Wait/EventPairLow=1
+WL 10:20:56 host cleanups-400 memory: free 10872 MB, commit 7007 MB of 19323
+WL 10:20:58 commit cleanups-400: runsc private 2416 MB; 475 stubs, private 0.63 MB each on average (paged system 143 KB each)
+WL 10:20:58 commit cleanups-400: stub 9124 private 1.56 MB: committed private 0.78 MB, mapped 94.90 MB, image 7.12 MB (745 regions); largest: 0x1bb68000+22208K/map/0x20 0x1a9bc000+18096K/map/0x2 0x195e5a87000+2048K/map/0x4 0x7ffae5b63000+1984K/img/0x2 0x1d445000+1772K/map/0x2 0x6fbd5d048000+1760K/map/0x4 0x6fbd5b650000+1716K/map/0x4 0x7ffae59c1000+1672K/img/0x20
+WL 10:20:58 commit cleanups-400: stub 4292 private 1.12 MB: committed private 0.39 MB, mapped 81.40 MB, image 7.12 MB (418 regions); largest: 0x203d7000+22208K/map/0x20 0x1f22b000+18096K/map/0x2 0x21b8a000+2048K/map/0x2 0x7ffae5b63000+1984K/img/0x2 0x28fb95052000+1720K/map/0x4 0x7ffae59c1000+1672K/img/0x20 0x22000000+1576K/map/0x4 0x28fb95200000+1576K/map/0x4
+WL 10:20:58 commit cleanups-400: stub 10616 private 1.1 MB: committed private 0.39 MB, mapped 82.51 MB, image 7.12 MB (347 regions); largest: 0x18ecb000+22208K/map/0x20 0x17d1f000+18096K/map/0x2 0x7ffae5b63000+1984K/img/0x2 0x2bb73e200000+1748K/map/0x4 0x7ffae59c1000+1672K/img/0x20 0x6ff8d0c65000+1644K/map/0x4 0x1a47b000+1556K/map/0x2 0x6ff916a65000+1496K/map/0x20
+WL 10:20:58 commit cleanups-400: smallest stub 14936 private 0.6 MB: committed private 0.14 MB, mapped 8.79 MB, image 7.12 MB (155 regions); largest: 0x7ffae5b63000+1984K/img/0x2 0x7ffae59c1000+1672K/img/0x20 0x6f487353d000+1496K/map/0x20 0x7ffae8341000+1484K/img/0x20 0x6f4873752000+884K/map/0x20 0x200250000+844K/map/0x2 0x6f487383b000+716K/map/0x2 0x40000000+704K/map/0x20
