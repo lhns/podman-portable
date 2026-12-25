@@ -70,3 +70,4 @@ WL 01:43:54 mem round-400-probe-18: free 11165 MB, commit 6266 MB of 19323
 WL 01:44:09 mem round-400-probe-19: free 11386 MB, commit 5747 MB of 19323
 WL 01:44:25 mem round-400-probe-20: free 11731 MB, commit 5163 MB of 19323
 WL 01:44:40 mem round-400-probe-21: free 13065 MB, commit 3801 MB of 19323
+WL 01:44:55 round 400 done: worst info answer 2.05 s
