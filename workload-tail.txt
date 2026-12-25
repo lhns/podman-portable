@@ -88,3 +88,7 @@ WL 12:55:14 commit cleanups-700: smallest stub 23012 private 0.42 MB: committed 
 WL 12:55:29 mem round-700-probe-8: free 5481 MB, commit 17379 MB of 20491
 WL 12:57:29 round 700: info did not answer in 120 s at probe 8
 WL 12:57:36 stall stuck-700: memory (runsc alive True, out of commit in its log False, commit 33673 of 34534 MB, stubs 0.88 cores, runsc 0.96)
+WL 12:57:47 host stuck-700 cpu (cores user+kernel): runsc n=1 0.39+0.49; winstub n=930 0.24+0.21; pwsh n=4 0.01+0.01; provjobd.exe3264653909 n=1 0.01+0.01; Runner.Worker n=1 0.00+0.00; hosted-compute-agent n=1 0.00+0.00
+WL 12:57:47 host stuck-700 winstub threads 5153: Wait/UserRequest=4730 Wait/EventPairLow=374 Wait/Suspended=38 Wait/Executive=10 Running=1
+WL 12:57:47 host stuck-700 runsc threads 1081: Wait/Executive=751 Wait/UserRequest=329 Wait/EventPairLow=1
+WL 12:57:47 host stuck-700 memory: free 2198 MB, commit 33017 MB of 34534
