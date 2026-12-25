@@ -1,0 +1,41 @@
+states: select=7976 runnable=1802 syscall=513 sync.Mutex.Lock=100 semacquire=42 sync.Cond.Wait=18 chan receive=11 sleep=6 sync.WaitGroup.Wait=1
+1762 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex < sentry/kernel.(*Task).executeSyscall
+1318 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*addressSpace).debugLoop
+684 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).Block < sentry/kernel.(*Task).Wait < sentry/syscalls/linux.wait4 < sentry/syscalls/linux.Wait4
+510 syscall | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).wait
+174 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).wait
+162 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex
+117 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).Block < sentry/fsimpl/lock.(*Locks).waitForUnlock < sentry/fsimpl/lock.(*Locks).LockRegion < sentry/vfs.(*FileLocks).LockPOSIX
+59 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/pgalloc.(*hostExtents).ensure
+51 runnable | internal/sync.runtime_Semrelease < internal/sync.(*Mutex).unlockSlow < internal/sync.(*Mutex).Unlock < sync.(*Mutex).Unlock < sentry/pgalloc.(*hostExtents).ensure
+33 semacquire | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/mm.(*activeRWMutex).RLock < sentry/mm.(*MemoryManager).withInternalMappings
+31 runnable | sentry/platform/winstub.(*addressSpace).interrupt < sentry/platform/winstub.(*winContext).wait < sentry/platform/winstub.(*winContext).Switch < sentry/kernel.(*runApp).execute < sentry/kernel.(*Task).run
+27 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadline < sentry/syscalls/linux.waitEpoll < sentry/syscalls/linux.EpollWait
+24 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*ctxBuf).get
+20 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sync.(*CrossGoroutineMutex).Lock
+16 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadlineFrom < sentry/syscalls/linux.clockNanosleepUntil < sentry/syscalls/linux.Nanosleep
+16 sync.Cond.Wait | sync.Gopark < sleep.(*Sleeper).nextWaker < sleep.(*Sleeper).fetch < sleep.(*Sleeper).Fetch < tcpip/transport/tcp.(*processor).start
+16 runnable | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/mm.(*activeRWMutex).RLock < sentry/mm.(*MemoryManager).withInternalMappings
+15 runnable | syscall.syscalln < syscall.SyscallN < syscall.formatMessage < syscall.Errno.error < syscall.Errno.Error
+15 runnable | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/kernel.(*taskSetRWMutex).RLock < sentry/kernel.(*PIDNamespace).ThreadGroupWithID
+15 runnable | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/kernel.(*taskSetRWMutex).RLock < sentry/kernel.(*PIDNamespace).IDOfThreadGroup
+12 runnable | time.Sleep < sentry/platform/winstub.(*winContext).wait < sentry/platform/winstub.(*winContext).Switch < sentry/kernel.(*runApp).execute < sentry/kernel.(*Task).run
+12 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.call
+10 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*winContext).resume
+9 runnable | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/kernel.(*taskSetRWMutex).RLock < sentry/kernel.(*PIDNamespace).IDOfTask
+9 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/platform/winstub.(*addressSpace).onException
+8 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.(*Proc).Call < golang.org/x/sys/windows.(*LazyProc).Call < sentry/platform/winstub.(*ctxBuf).set
+8 runnable | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/kernel.(*taskSetRWMutex).RLock < sentry/kernel.(*ThreadGroup).SetSigAction
+8 runnable | runtime.Gosched < sentry/kernel.(*Task).Yield < sentry/syscalls/linux.SchedYield < sentry/kernel.(*Task).executeSyscall < sentry/kernel.(*Task).doSyscallInvoke
+7 runnable | sentry/kernel.(*Task).block < sentry/kernel.(*Task).BlockWithTimeout < sentry/syscalls/linux.futexWaitDuration < sentry/syscalls/linux.Futex < sentry/kernel.(*Task).executeSyscall
+6 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/platform/winstub.(*addressSpace).interrupt
+6 sync.Mutex.Lock | internal/sync.runtime_SemacquireMutex < internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/platform/winstub.(*addressSpace).restartTarget
+6 sleep | time.Sleep < sentry/platform/winstub.(*winContext).wait < sentry/platform/winstub.(*winContext).Switch < sentry/kernel.(*runApp).execute < sentry/kernel.(*Task).run
+5 runnable | internal/sync.(*Mutex).unlockSlow < internal/sync.(*Mutex).Unlock < sync.(*Mutex).Unlock < sentry/platform/winstub.(*addressSpace).interrupt < sentry/platform/winstub.(*winContext).wait
+5 runnable | internal/sync.(*Mutex).lockSlow < internal/sync.(*Mutex).Lock < sync.(*Mutex).Lock < sentry/platform/winstub.(*addressSpace).interrupt < sentry/platform/winstub.(*winContext).wait
+4 runnable | sentry/arch/fpu.alignedBytes < sentry/arch/fpu.newX86FPStateSlice() < sentry/arch/fpu.(*State).Fork < sentry/arch.(*State).Fork < sentry/arch.(*Context64).Fork
+4 semacquire | sync.runtime_Semacquire < sync.(*CrossGoroutineRWMutex).RLock < sync.(*RWMutex).RLock < sentry/fsimpl/kernfs.(*filesystemRWMutex).RLock < sentry/fsimpl/kernfs.(*Filesystem).OpenAt
+4 select | sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher.func1() < created by sentry/fsimpl/gofer/winhost.(*FS).startIndexFlusher in goroutine 1
+4 runnable | syscall.syscalln < syscall.SyscallN < golang.org/x/sys/windows.WaitForSingleObject < sentry/fsimpl/gofer/winhost.(*FS).Watch.func2() < created by sentry/fsimpl/gofer/winhost.(*FS).Watch in goroutine 1
+4 chan receive | sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem.func2() < created by sentry/fsimpl/gofer.FilesystemType.getHostFolderFilesystem in goroutine 1
+4 select | sentry/kernel.(*Task).block < sentry/kernel.(*Task).blockWithDeadlineFromSampledClock < sentry/kernel.(*Task).BlockWithDeadlineFrom < sentry/syscalls/linux.clockNanosleepUntil < sentry/syscalls/linux.ClockNanosleep
