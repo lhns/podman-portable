@@ -88,7 +88,7 @@ gantt
     Release v0.8.0 :release_v080, 2026-12-14, 2026-12-14
     Release v0.9.0 :release_v090, 2026-12-19, 2026-12-20
     Release v0.10.0 :release_v0100, 2026-12-23, 2026-12-24
-    Release v0.11.0 :active, release_v0110, 2026-12-26, 2026-12-26
+    Release v0.11.0 :release_v0110, 2026-12-26, 2026-12-26
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
