@@ -170,7 +170,7 @@ flowchart TB
 | Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
-| Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
+| Android apps via redroid | ▶ in progress | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Cheaper container teardown: which option | ○ next | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.11.0 | ▶ in progress | v0.11.0 keeps a floor of host commit so running out no longer ends the engine, proves which %fs sites are safe and samples the rest, fixes network create failing after about 70 network cycles and makes the API forwarder retry accepts; the gates run on the candidate before the owner's app check and tag. |
@@ -211,6 +211,10 @@ flowchart TB
 ## Running
 
 <!-- BEGIN GENERATED: running -->
+**windows-ci**
+
+- `engine-android-redroid`: Android apps via redroid
+
 **owner**
 
 - `release-v0110`: Release v0.11.0
@@ -366,7 +370,7 @@ Generated on 2026-12-26.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 62 nodes (49 done, 12 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 62 nodes (49 done, 1 in progress, 12 next)
 - [release - release](roadmap/tracks/release.md): 8 nodes (7 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
 <!-- END GENERATED: tracks -->

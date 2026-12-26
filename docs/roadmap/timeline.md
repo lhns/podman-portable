@@ -79,6 +79,7 @@ gantt
     No fuse device on Windows :engine_win_device_fuse, 2026-12-16, 2026-12-16
     Full store blocks container removal :engine_linux_full_store_zero_free, 2026-12-15, 2026-12-15
     Container CPU usage is misreported unde… :engine_cpu_stat_usage, 2026-12-16, 2026-12-16
+    Android apps via redroid :active, engine_android_redroid, 2026-12-26, 2026-12-26
     Zombie conmon in the engine :engine_zombie_conmon, 2026-12-16, 2026-12-18
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
@@ -119,5 +120,5 @@ gantt
     Weekly %fs census :ci_fs_census, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`, `engine-teardown-cost-decision`, `ci-linux-clickhouse-noptrace-profile`
+Not shown (no `start`): `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-teardown-cost-decision`, `ci-linux-clickhouse-noptrace-profile`
 <!-- END GENERATED: timeline -->

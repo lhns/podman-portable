@@ -2155,20 +2155,21 @@
   title: Android apps via redroid
   track: engine
   kind: feature
-  state: parked
+  state: in-progress
   outcome: unrated
-  evidence: []
+  evidence:
+  - https://github.com/lhns/gvisor-windows/actions/runs/51879571043
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
-  start: ''
+  start: 2026-12-26
   end: ''
   folded: []
   overview: false
   plain: Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights.
-  notes: 'Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid''s init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART''s JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative.'
+  notes: 'Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid''s init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART''s JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative. 2026-12-26: Started 2026-12-26 (owner, in parallel with v0.11.0): census and design; gw ADR 0077 Proposed (gvisor-windows branch adr-binder), implementation waits for acceptance. Census on a stock runner (gvisor-windows workflow binder-census, 51879571043): redroid 15.0.0_64only-250627 with androidboot.use_memfd=true boots natively in 18 s and starts Settings; redroid 16 cannot boot on a mainline kernel (its libcutils needs ashmem ioctls on memfd or /dev/ashmem), so 15 is the development target. Engine-side needs found: a privileged nested container that mounts its own binderfs (one set of devices per mount); an engine option that turns on runsc --binder (off by default); APEX activation: apexd loop-mounts 35 ext4 APEX images, so either the Sentry gains loop devices and ext4 or the engine flattens APEXes when it pulls the image (owner decision); raw sockets (--net-raw, ADR 0015, already set).'
 
 - id: engine-zombie-conmon
   title: Zombie conmon in the engine
