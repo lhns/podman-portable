@@ -172,6 +172,7 @@ flowchart TB
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Cheaper container teardown: which option | ○ next | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. |
+| Slower healthchecks on the owner's PC | ⚠ open | On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.11.0 | ▶ in progress | v0.11.0 keeps a floor of host commit so running out no longer ends the engine, proves which %fs sites are safe and samples the rest, fixes network create failing after about 70 network cycles and makes the API forwarder retry accepts; the gates run on the candidate before the owner's app check and tag. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
@@ -206,6 +207,7 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
+- `engine-win-healthcheck-slower-fxsave`: Slower healthchecks on the owner's PC
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -366,7 +368,7 @@ Generated on 2026-12-26.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 62 nodes (49 done, 12 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 63 nodes (49 done, 13 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 8 nodes (7 done, 1 in progress)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
 <!-- END GENERATED: tracks -->

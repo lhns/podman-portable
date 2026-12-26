@@ -2355,3 +2355,22 @@
   overview: false
   plain: 'The owner picks how to cut the engine''s cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container.'
   notes: 'Measured in engine-linux-idle-sentry-cpu (teardown runs 49855160080, 49861011693, Linux engine against stock rootless Podman on one runner): per podman run --rm alpine true 0.70 CPU-s against 0.09 (about 7.5x), per exec 0.33 against 0.066, per exec with the cleanup conmon runs 300 s later (exit_command_delay, Podman v6.2.0 default) 0.45 against 0.062; 250 execs return as a burst of full podman cleanup processes 5 min later. Options: (a) set exit_command_delay in the engine''s containers.conf below 300 s (cleanups spread out and the exec-session state is kept shorter; podman exec inspect after that window loses the session); (b) cheaper network setup per container (the per-run cost includes network create and teardown); (c) both; (d) keep as is, documented in docs/limits.md (slower than Linux).'
+
+- id: engine-win-healthcheck-slower-fxsave
+  title: Slower healthchecks on the owner's PC
+  track: engine
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it.
+  notes: 'App check of the v0.11.0 candidate (ci 51879243725 exe, f314044550; gvisor-windows results 3zk): healthcheck 87 s, burst settled 58 / restart 146 / total 171, pg restart 53; v0.10.0 on the same PC: healthcheck 52, burst 140, pg restart 18. First seen on main 1ca2fda (86 s), which moved the pin from ae76373757 to d703409241 (fs-canary, fs-poison: %fs counters and native sampler); whether a build on ae76373757 was checked on that PC is not recorded. CI has no healthcheck timing against v0.10.0 in the release gates. Next: time the app check''s healthcheck step on that PC with ae76373757 and d703409241 builds, and with WINSTUB_FSSAMPLE off.'

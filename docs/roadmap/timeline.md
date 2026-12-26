@@ -119,5 +119,5 @@ gantt
     Weekly %fs census :ci_fs_census, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`, `engine-teardown-cost-decision`, `ci-linux-clickhouse-noptrace-profile`
+Not shown (no `start`): `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-android-redroid`, `engine-teardown-cost-decision`, `engine-win-healthcheck-slower-fxsave`, `ci-linux-clickhouse-noptrace-profile`
 <!-- END GENERATED: timeline -->
