@@ -16,13 +16,16 @@ flowchart TB
     release_v080["✔ Release v0.8.0"]
     release_v090["✔ Release v0.9.0"]
     release_v0100["✔ Release v0.10.0"]
+    release_v0110["▶ Release v0.11.0"]
     release_asset_names ~~~ release_docs_refresh
     release_next ~~~ release_v080
     release_v070 ~~~ release_v090
     release_docs_refresh ~~~ release_v0100
     release_v080 ~~~ release_v0100
     release_v090 ~~~ release_v0100
+    release_v0100 ~~~ release_v0110
     release_v090 --> release_v0100
+    release_v0100 --> release_v0110
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -41,6 +44,7 @@ flowchart TB
     class release_next,release_v070 succ
     class release_docs_refresh unrated
     class release_v080,release_v090,release_v0100 mixed
+    class release_v0110 inprog
 ```
 <!-- END GENERATED: track-release -->
 
@@ -56,6 +60,7 @@ flowchart TB
 | `release-v080` | Release v0.8.0 | feature | owner | done | mixed | 2026-12-14 | 2026-12-14 |  |  |  |  | https://github.com/lhns/podman-portable/releases/tag/v0.8.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zh-v080-release-verdict.md |
 | `release-v090` | Release v0.9.0 | feature | owner | done | mixed | 2026-12-19 | 2026-12-20 |  |  |  |  | https://github.com/lhns/podman-portable/releases/tag/v0.9.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zi-v090-release-verdict.md |
 | `release-v0100` | Release v0.10.0 | feature | owner | done | mixed | 2026-12-23 | 2026-12-24 | release-v090 |  |  |  | https://github.com/lhns/podman-portable/releases/tag/v0.10.0; https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zj-v0100-release-verdict.md |
+| `release-v0110` | Release v0.11.0 | feature | owner | in-progress | unrated | 2026-12-26 |  | release-v0100 |  |  |  |  |
 
 ### Details per node
 
@@ -68,6 +73,7 @@ flowchart TB
 | `release-v080` | Release v0.8.0 | every CI gate is green in the three Windows modes and on Linux except one isolation row listed as known, the speed check has 0 FAIL and the 60-minute stress run has no hang; v0.8.0 ships with two known issues: native-mode %fs silent corruption, and removal failing at 0 free on Linux (reserve off) |  | v0.8.0 ships AppContainer stubs by default, UPX support, the fxsave fix, host access times, forwarder auth, the 384 MB text cache, Podman's WAL database, the store re-check, stale temp dirs and device nodes on Linux, with two known issues listed in the release notes. | Tag v0.8.0 at 5b9691f (same engine and launcher sources as the gated 1945c67, gvisor-windows 563a8c9065); release.yml 49324155945. Gate runs in gvisor-windows results 3zh. Known issues: gw:platform-native-fs-base-lost-silent, pp:engine-linux-full-store-zero-free. Not included: restart-on-start, proxy-config (merge after). | 2026-12-14 |  |  |  |
 | `release-v090` | Release v0.9.0 | one CI gate is red: an acceptance exec hung once in 38 Windows runs (0 of 35 on v0.8.0), cause not found; every other gate is green, the speed check has 0 FAIL and the 60-minute stress run has no hang; v0.9.0 ships with a known issue, a livelock under heavy exec load, also in v0.8.0. |  | v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround. | Tag v0.9.0 at acda31ff46 (the gated candidate, gvisor-windows e0f430af0d), pre-release; release.yml 50614822024. Gate runs in gvisor-windows results 3zi; app check on the owner's PC (fxsave) passed 2026-12-20. Known issues: gw:platform-stub-spin-under-exec-load (fix next), gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code, gw:platform-fs-unrewritten-sites-silent. Owner approved publishing and confirmed the rating (2026-12-20). | 2026-12-20 |  |  |  |
 | `release-v0100` | Release v0.10.0 | one gated leg is red: at cleanstorm's round 700, the host-commit edge, the engine stayed stuck (3 of 11 legs, 1 gated), cause not found; every other gate is green, one after a rerun; speed 0 FAIL, 60-min stress no hang; v0.9.0's exec-load livelock is fixed; the wedge ships as a known issue. |  | v0.10.0 fixes v0.9.0's freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse's ptrace workaround. | Tag v0.10.0 at 68be9593ca (the gated candidate, gvisor-windows de51ae726f), pre-release; release.yml 51413233407 (30 jobs green), 7 assets, SHA256SUMS match. Gate runs in gvisor-windows results 3zj; app check on the owner's PC (fxsave) passed 2026-12-24. Known issues: gw:platform-commit-edge-stuck-engine (3 of 11 cleanstorm legs stuck at round 700), gw:platform-stub-commit-per-process, gw:platform-fs-unrewritten-sites-silent, gw:workloads-compose-output-cut, gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code. Owner confirmed the rating mixed 2026-12-24. | 2026-12-24 |  |  |  |
+| `release-v0110` | Release v0.11.0 |  |  | v0.11.0 keeps a floor of host commit so running out no longer ends the engine, proves which %fs sites are safe and samples the rest, fixes network create failing after about 70 network cycles and makes the API forwarder retry accepts; the gates run on the candidate before the owner's app check and tag. | Candidate: main e0e6480b9f (= pin-post070), pinning gvisor-windows 370605f79f; roadmap and docs commits on top are docs-only. Gates as for v0.10.0 (gvisor-windows results 3zk): ci all modes + Linux with version v0.11.0-ci, isolation-probes, workloads all (cleanstorm, netloop) and hard incl. Linux, agent-workspace, windows-profile release gate with the 60-min stress (51878675442). Freeze on gvisor-windows windows and podman-portable main/pin-post070 until the tag, roadmap pushes excepted. |  |  |  |  |
 
 ### Folded items per node
 

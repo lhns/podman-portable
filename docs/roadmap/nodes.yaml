@@ -2315,3 +2315,43 @@
   overview: false
   plain: Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run.
   notes: 'gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too; fs-census waits for the workloads run it starts and fails with it.'
+
+- id: release-v0110
+  title: Release v0.11.0
+  track: release
+  kind: feature
+  state: in-progress
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - release-v0100
+  replaced_by: []
+  lane: owner
+  start: 2026-12-26
+  end: ''
+  folded: []
+  overview: false
+  plain: v0.11.0 keeps a floor of host commit so running out no longer ends the engine, proves which %fs sites are safe and samples the rest, fixes network create failing after about 70 network cycles and makes the API forwarder retry accepts; the gates run on the candidate before the owner's app check and tag.
+  notes: 'Candidate: main e0e6480b9f (= pin-post070), pinning gvisor-windows 370605f79f; roadmap and docs commits on top are docs-only. Gates as for v0.10.0 (gvisor-windows results 3zk): ci all modes + Linux with version v0.11.0-ci, isolation-probes, workloads all (cleanstorm, netloop) and hard incl. Linux, agent-workspace, windows-profile release gate with the 60-min stress (51878675442). Freeze on gvisor-windows windows and podman-portable main/pin-post070 until the tag, roadmap pushes excepted.'
+
+- id: engine-teardown-cost-decision
+  title: 'Cheaper container teardown: which option'
+  track: engine
+  kind: owner-decision
+  state: next
+  outcome: n/a
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - engine-linux-idle-sentry-cpu
+  replaced_by: []
+  lane: owner
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'The owner picks how to cut the engine''s cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container.'
+  notes: 'Measured in engine-linux-idle-sentry-cpu (teardown runs 49855160080, 49861011693, Linux engine against stock rootless Podman on one runner): per podman run --rm alpine true 0.70 CPU-s against 0.09 (about 7.5x), per exec 0.33 against 0.066, per exec with the cleanup conmon runs 300 s later (exit_command_delay, Podman v6.2.0 default) 0.45 against 0.062; 250 execs return as a burst of full podman cleanup processes 5 min later. Options: (a) set exit_command_delay in the engine''s containers.conf below 300 s (cleanups spread out and the exec-session state is kept shorter; podman exec inspect after that window loses the session); (b) cheaper network setup per container (the per-run cost includes network create and teardown); (c) both; (d) keep as is, documented in docs/limits.md (slower than Linux).'
