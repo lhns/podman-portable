@@ -2129,7 +2129,7 @@
   folded: []
   overview: false
   plain: Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running.
-  notes: 'Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows). 2026-12-23: Not reproduced. cploop (branch diag/compose-cut-cp-hang, ci 51223106709, main exe e0da98bf): 300 of 300 iterations of cp file and directory in and out with execs on one container, 2,100 calls per mode, no failure in native, rewrite or rewrite-fxsave. sweeprep (the sweep 5 rounds on one engine, rewrite): 5 of 5 on the gvisor-windows forward-accept-retry build (51230100639) and 5 of 5 on the main exe (51400623878), no Cannot connect. The original failure was fast (exec -t failed about 1.5 s after it started), which does not fit a silently ended accept loop (connects would queue and time out); it fits a host socket gone or a failed dial into the sandbox, whose error reached only runsc''s debug log. Hardening on gw branch forward-accept-retry: the unix and pipe forwards retry a failed accept and write accept and dial errors to the engine log (red b20f14f89 windows-sentry 51229589824, green db9c0dba2). On the next hit ci/api-hang-probe.ps1 (sweep Dump-Hung, cploop) records the socket file, raw socket and named pipe pings, processes, the engine log''s runsc lines, the stacks and whether the API comes back; the sweep keeps the client''s whole error (client-errors.txt).'
+  notes: 'Sweep 49596566466, rewrite leg (gvisor-windows parity-defects 4de5535f73 with ADR 0064/0065 code): the last API line is GET /v6.2.0/libpod/containers/sw-x/archive?path=/tmp/cpdir, 200 with 4096 bytes, at 17:07:30; every later client call failed with Cannot connect, while the healthcheck loop inside the engine kept logging until the restart at 17:08:29. No panic and no goroutine dump in the engine log (artifact wl-sweep-rewrite, engine-20261215-170104.err). Not seen in native, rewrite-fxsave or earlier runs. No link to the CPU accounting found in the log (a blocked ticker would stop accounting, not the API), not excluded. Next time: a goroutine dump of the hung engine (runsc debug dump or SIGQUIT equivalent on Windows). 2026-12-23: Not reproduced. cploop (branch diag/compose-cut-cp-hang, ci 51223106709, main exe e0da98bf): 300 of 300 iterations of cp file and directory in and out with execs on one container, 2,100 calls per mode, no failure in native, rewrite or rewrite-fxsave. sweeprep (the sweep 5 rounds on one engine, rewrite): 5 of 5 on the gvisor-windows forward-accept-retry build (51230100639) and 5 of 5 on the main exe (51400623878), no Cannot connect. The original failure was fast (exec -t failed about 1.5 s after it started), which does not fit a silently ended accept loop (connects would queue and time out); it fits a host socket gone or a failed dial into the sandbox, whose error reached only runsc''s debug log. Hardening on gw branch forward-accept-retry: the unix and pipe forwards retry a failed accept and write accept and dial errors to the engine log (red b20f14f89 windows-sentry 51229589824, green db9c0dba2). On the next hit ci/api-hang-probe.ps1 (sweep Dump-Hung, cploop) records the socket file, raw socket and named pipe pings, processes, the engine log''s runsc lines, the stacks and whether the API comes back; the sweep keeps the client''s whole error (client-errors.txt). 2026-12-26: Branch diag/compose-cut-cp-hang (cploop) deleted in the cleanup before v0.11.0; its head is cc86aeee9f5447904ca3cb694069468686620f0d (restore: git push origin cc86aeee9f5447904ca3cb694069468686620f0d:refs/heads/diag/compose-cut-cp-hang).'
 
 - id: engine-linux-idle-sentry-cpu
   title: Engine busy between containers
@@ -2274,3 +2274,44 @@
   plain: 'v0.10.0 fixes v0.9.0''s freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse''s ptrace workaround.'
   notes: 'Tag v0.10.0 at 68be9593ca (the gated candidate, gvisor-windows de51ae726f), pre-release; release.yml 51413233407 (30 jobs green), 7 assets, SHA256SUMS match. Gate runs in gvisor-windows results 3zj; app check on the owner''s PC (fxsave) passed 2026-12-24. Known issues: gw:platform-commit-edge-stuck-engine (3 of 11 cleanstorm legs stuck at round 700), gw:platform-stub-commit-per-process, gw:platform-fs-unrewritten-sites-silent, gw:workloads-compose-output-cut, gw:platform-exec-never-returns-rare, gw:platform-guest-reads-patched-code. Owner confirmed the rating mixed 2026-12-24.'
   confirmed: 2026-12-24
+
+- id: ci-netloop-gate
+  title: netloop is a regular gate
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/51425016610
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-23
+  end: 2026-12-23
+  folded: []
+  overview: false
+  plain: 'The workload netloop (150 cycles of network create, run --network, network rm) runs in the all set: every cycle must succeed and the engine''s interface, link, address and route counts must end where they started.'
+  notes: 'Regression gate of gw:net-network-create-netlink-dump (network create failed after about 70 networks). network-cycles and network-counts-flat PASS in native, rewrite and rewrite-fxsave (workloads 51425016610, ci 51425008623) on the pin of gvisor-windows ae76373757. 2026-12-26: a failed counts probe no longer reads as flat counts (cleanup before v0.11.0).'
+
+- id: ci-fs-census
+  title: Weekly %fs census
+  track: ci
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - https://github.com/lhns/podman-portable/actions/runs/51495144551
+  - https://github.com/lhns/podman-portable/actions/runs/51495833084
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: 2026-12-24
+  end: 2026-12-24
+  folded: []
+  overview: false
+  plain: Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run.
+  notes: 'gvisor-windows ADR 0075/0076 (gw:platform-fs-unrewritten-sites-silent); workloads.yml input engine_env and an FS census step; a Fedora workload (hard set, info only) for TLS descriptors. Census runs 51495144551, 51495833084. 2026-12-26: the list is all,hard (workloads.yml expands all inside a list), so netloop is counted too; fs-census waits for the workloads run it starts and fails with it.'

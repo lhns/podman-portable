@@ -1,6 +1,7 @@
 # The %fs census (gvisor-windows ADR 0075): the workload set in rewrite mode with WINSTUB_FSPOISON=1 and GVISOR_PROFSTATS,
 # so every %fs instruction the patcher left that runs traps; the gate: no such instruction whose bare operand is mapped
 # (FS CANARY) and no missed site (FS TRIPWIRE) in the all and hard sets. Weekly on the engine of gvisor-windows `windows`, or on demand.
+# It waits for the workloads run it starts and fails with it, so a red census shows here.
 name: fs-census
 on:
   schedule:
@@ -8,20 +9,31 @@ on:
   workflow_dispatch:
     inputs:
       gvisor_ref: {description: 'gvisor-windows ref whose engine is counted', default: 'windows'}
-      workloads: {description: 'comma list of workloads (workloads.yml; the default: the all and hard sets)', default: 'node,compose,mariadb,sqlite,chromium,testcontainers,soak,oom,cpu,probes,cleanstorm,hard'}
+      workloads: {description: 'comma list of workloads (workloads.yml; the default: the all and hard sets)', default: 'all,hard'}
 permissions:
   contents: read
   actions: write
 jobs:
   dispatch:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - name: Dispatch workloads.yml
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ inputs.gvisor_ref || 'windows' }}
-          WL: ${{ inputs.workloads || 'node,compose,mariadb,sqlite,chromium,testcontainers,soak,oom,cpu,probes,cleanstorm,hard' }}
+          WL: ${{ inputs.workloads || 'all,hard' }}
         run: |
+          start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           gh workflow run workloads.yml -R '${{ github.repository }}' --ref '${{ github.ref_name }}' \
             -f workloads="$WL" -f modes=rewrite -f soak_minutes=15 -f gvisor_ref="$REF" -f engine_env='WINSTUB_FSPOISON=1,GVISOR_PROFSTATS=1'
           echo "dispatched workloads.yml: workloads $WL, mode rewrite, engine of gvisor-windows $REF, census switch on" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The run just dispatched: the first workflow_dispatch run of workloads.yml on this ref created since start.
+          for i in $(seq 1 30); do
+            id=$(gh run list -R '${{ github.repository }}' --workflow workloads.yml --event workflow_dispatch --branch '${{ github.ref_name }}' \
+              --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"$start\")] | last | .databaseId // empty")
+            [ -n "$id" ] && break; sleep 10
+          done
+          [ -n "$id" ] || { echo "::error::the dispatched workloads run was not found"; exit 1; }
+          echo "workloads run: $GITHUB_SERVER_URL/${{ github.repository }}/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" -R '${{ github.repository }}' --exit-status --interval 120 > /dev/null || { echo "::error::the census run $id failed"; exit 1; }

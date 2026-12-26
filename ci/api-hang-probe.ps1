@@ -1,6 +1,6 @@
 # A Windows engine whose API stopped answering (node engine-win-api-hang-after-cp): what tells a dead host listener from a
 # failed relay into the sandbox and from a wedged Sentry. Writes <Out>\probe-<Tag>.txt, then ci/exec-timeout-snapshot.ps1
-# (goroutine stacks need RUNSC_MEM_DUMP=1 at engine start), then waits up to about 2 minutes for the API to come back.
+# (goroutine stacks need RUNSC_MEM_DUMP=1 at engine start), then waits up to about 4 minutes (12 tries of up to 20 s) for the API to come back.
 # The cheap probes run first, before the snapshot's API calls add connections.
 param([Parameter(Mandatory)][string]$Out, [string]$Tag = 'x', [string]$Podman = 'podman', [string]$Pipe = '', [string]$Command = '')
 $ErrorActionPreference = 'Continue'

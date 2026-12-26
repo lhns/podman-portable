@@ -1,6 +1,6 @@
 # Harder apps
 
-Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes, 14 with the fix of gvisor-windows ADR 0059 (next release). Their checks that passed in two runs now gate. The real failures on Windows:
+Verdict: 12 of the 16 apps (the out-of-scope probes aside) pass in all three Windows modes, 14 with the fix of gvisor-windows ADR 0059 (in v0.9.0). Their checks that passed in two runs now gate. The real failures on Windows:
 - .NET and RabbitMQ crashed at start: their JIT code is double-mapped, and .NET's assemblies are PE files whose metadata was patched. Fixed by gvisor-windows ADR 0059 (branch jit-double-map, run 49373810013); see below.
 - ptrace did not work: strace and gdb failed with `EIO`. Fixed by gvisor-windows ADR 0060 (pinned 265c48df72, run 49660273388); see below.
 - dpkg replacing an in-use library crashed the Sentry (round 2) or failed and then wedged the store, so the engine answered no more calls (round 3).

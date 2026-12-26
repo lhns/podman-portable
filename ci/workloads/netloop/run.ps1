@@ -8,7 +8,8 @@ $Gated = @('network-cycles', 'network-counts-flat')
 $Iter = if ($env:NET_ITER) { [int]$env:NET_ITER } else { 150 }
 $img = 'mirror.gcr.io/library/alpine:3.20'
 $probe = 'echo dev=$(($(wc -l < /proc/net/dev) - 2)) link=$(ip -o link 2>&1 | wc -l) addr=$(ip -o addr 2>&1 | wc -l) route=$(($(wc -l < /proc/net/route) - 1))'
-function Counts { (Invoke-Timed 60 @('run', '--rm', '--network', 'host', $img, 'sh', '-c', $probe)).Out }
+# The counts line, or '' when the probe failed (two failed probes must not read as flat counts).
+function Counts { $r = Invoke-Timed 60 @('run', '--rm', '--network', 'host', $img, 'sh', '-c', $probe); if ($r.Rc -eq 0 -and $r.Out -match 'dev=\d+ link=\d+ addr=\d+ route=\d+') { $Matches[0] } else { '' } }
 
 if (-not (Pull $img)) { return }
 $f = Join-Path $Out 'net.txt'
@@ -28,4 +29,4 @@ $after = Counts
 "after: $after" | Add-Content $f
 Result 'network-cycles' (-not $broke) $(if ($broke) { "failed at $broke" } else { "$Iter cycles of create, run --network, rm" })
 Result 'network-counts-flat' ($before -and $before -eq $after) "before [$before], after [$after]"
-foreach ($k in 1..$Iter) { & $podman network rm -f "wlnet$k" *> $null }
+foreach ($n in @(& $podman network ls --format '{{.Name}}') -like 'wlnet*') { & $podman network rm -f $n *> $null }
