@@ -4,13 +4,14 @@
 # alive, and the engine wedged with 32 tasks in POSIX locks and about 700 in wait4. stubload (idle processes) and
 # stubstorm (Go programs started at up to 16/s) did not wedge.
 # Here N execs are fired as fast as 8 parallel clients go, all into one container, so their N cleanups fire within the
-# same short window 300 s later, all on that container and the DB. Rounds of N = 200, 400, 700. The engine's answer time
-# is probed every 15 s through each window, with the host view at its peak.
-# Gate (node platform-stub-spin-under-exec-load): no-livelock in every round; no-wedge (the engine does not answer for
-# 120 s and still not 240 s after the window) and no-starvation (stubs over 3 cores with runsc under 0.5) for rounds 200
-# and 400, and no-engine-death (no runsc panic or Go fatal error) up to the end of round 400. Round 700 sits at a 16 GB
-# runner's host-commit limit (node platform-stub-commit-per-process), where a wedge or death can be memory: there all
-# three are reported and do not gate.
+# same short window 300 s later, all on that container and the DB. Rounds of N = 200, 400, 700, 1400. The engine's
+# answer time is probed every 15 s through each window, with the host view at its peak.
+# Gate (nodes platform-stub-spin-under-exec-load, gw:platform-commit-edge-stuck-engine): no-livelock in every round and
+# no stall of any class (info unanswered for 120 s) in rounds 200 to 700; no-wedge (the engine does not answer for 120 s
+# and still not 240 s after the window), no-starvation (stubs over 3 cores with runsc under 0.5) and no-engine-death (no
+# runsc panic or Go fatal error) up to the end of round 700. Round 700 peaked at about 10 GB of host commit once the
+# debugger loops stopped polling (gvisor-windows 52154339980); round 1400 is the 16 GB runner's host-commit edge, where
+# the commit floor (gvisor-windows ADR 0074) engages: there the three are reported and do not gate.
 $img = 'mirror.gcr.io/library/alpine:3.20'
 # no-livelock and engine-alive-at-end are Checks; these three are gated by the rounds in the logic below.
 $Gated = @('no-wedge', 'no-starvation', 'no-engine-death')
@@ -40,8 +41,8 @@ $script:VdsoOdd = 0
 $sampler = Start-MemSampler
 Host-View 'idle'
 $rounds = @()
-$sizes = @(200, 400, 700)
-$gatedRounds = @(200, 400)
+$sizes = @(200, 400, 700, 1400)
+$gatedRounds = @(200, 400, 700)
 $dump = $null
 # Per round: whether the engine was wedged by its end, and the starved host views up to it.
 $wedgeAt = @{}; $starvedAt = @{}
@@ -52,7 +53,7 @@ function Get-Deaths {
     $l = Select-String -Path $_.FullName -Pattern '^(panic: |fatal error: )' | Select-Object -First 1
     if ($l) { "$($_.Name): $($l.Line.Trim())" } })
 }
-# Deaths by the end of the last gated round run; $null until round 700 starts, then all deaths of the job count.
+# Deaths by the end of the last gated round run; $null until round 1400 starts, then all deaths of the job count.
 $gatedDeaths = $null
 foreach ($n in $sizes) {
   if ($script:Wedged) { break }
@@ -97,18 +98,19 @@ foreach ($n in $sizes) {
 }
 $stallText = "stalls: $(if ($script:Stalls) { $script:Stalls -join ' ' } else { 'none' })"
 $gw = @($gatedRounds | Where-Object { $wedgeAt[$_] }).Count -eq 0
-Result 'no-wedge' $gw "$($rounds -join '; '); $stallText$(if ($script:Wedged -and $gw) { '; wedged in round 700 (info only: host commit)' })"
+Result 'no-wedge' $gw "$($rounds -join '; '); $stallText$(if ($script:Wedged -and $gw) { '; wedged in round 1400 (info only: host commit)' })"
 try { $sampler.Kill() } catch {}
-# Fails on a stall classed livelock, and on hot threads caught polling an odd, unchanged vDSO count (a parameter write
-# held open) at any stall, also one classed memory.
-Check 'no-livelock' (-not ($script:Stalls | Where-Object { $_ -like '*:livelock*' }) -and $script:VdsoOdd -eq 0) "$stallText; hot threads on an odd vDSO count: $($script:VdsoOdd)"
+# Fails on a stall classed livelock in any round, on any stall in a gated round (a memory class included), and on hot
+# threads caught polling an odd, unchanged vDSO count (a parameter write held open) at any stall.
+$gatedStalls = @($script:Stalls | Where-Object { $gatedRounds -contains [int]($_ -split ':')[0] })
+Check 'no-livelock' (-not ($script:Stalls | Where-Object { $_ -like '*:livelock*' }) -and $gatedStalls.Count -eq 0 -and $script:VdsoOdd -eq 0) "$stallText; in gated rounds: $($gatedStalls.Count); hot threads on an odd vDSO count: $($script:VdsoOdd)"
 $gs = @($gatedRounds | Where-Object { $starvedAt[$_] -gt 0 }).Count -eq 0
 Result 'no-starvation' $gs "$($script:Starved) host views with the stubs over 3 cores and runsc under 0.5 (gated rounds: $(($gatedRounds | ForEach-Object { "$_=$($starvedAt[$_])" }) -join ' '))"
-# Gated up to the end of round 400; deaths in round 700 (the host's commit limit, gvisor-windows ADR 0074) are info.
+# Gated up to the end of round 700; deaths in round 1400 (the host's commit limit, gvisor-windows ADR 0074) are info.
 $deaths = @(Get-Deaths)
 if ($null -eq $gatedDeaths) { $gatedDeaths = $deaths }
 $late = @($deaths | Where-Object { $gatedDeaths -notcontains $_ })
-Result 'no-engine-death' ($gatedDeaths.Count -eq 0) "$($gatedDeaths.Count) engine logs with a panic or fatal error in rounds 200-400$(if ($gatedDeaths) { ': ' + ($gatedDeaths -join ' | ') }); round 700 (info only: host commit): $($late.Count)$(if ($late) { ': ' + ($late -join ' | ') })"
+Result 'no-engine-death' ($gatedDeaths.Count -eq 0) "$($gatedDeaths.Count) engine logs with a panic or fatal error in rounds 200-700$(if ($gatedDeaths) { ': ' + ($gatedDeaths -join ' | ') }); round 1400 (info only: host commit): $($late.Count)$(if ($late) { ': ' + ($late -join ' | ') })"
 if ($dump) {
   $ok = $dump.WaitForExit(2400000)
   Log "memdump -stacks ended: $ok; stacks file: $(@(Get-ChildItem $Out -Filter 'stacks-*.stacks.txt').Name -join ' ')"
