@@ -172,7 +172,6 @@ flowchart TB
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Cheaper container teardown: which option | ○ next | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. |
-| Slower healthchecks on the owner's PC | ⚠ open | On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
@@ -206,7 +205,6 @@ flowchart TB
 
 - `ci-owner-sleep-resume`: Sleep and resume with containers running
 - `ci-owner-agent-workspace-menus`: agent-workspace menus on a real terminal
-- `engine-win-healthcheck-slower-fxsave`: Slower healthchecks on the owner's PC
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -235,13 +233,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-26.
+Generated on 2026-12-27.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 77 done</summary>
+<details><summary><b>Dec 2026</b>: 78 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -321,6 +319,7 @@ Generated on 2026-12-26.
 - `ci-fs-census`: Weekly %fs census (✔ done · unrated). Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run.
 - `release-v0100`: Release v0.10.0 (✔ done · mixed). v0.10.0 fixes v0.9.0's freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse's ptrace workaround.
 - `release-v0110`: Release v0.11.0 (✔ done · mixed). v0.11.0 keeps the engine alive when its own containers use up the host's commit, proves which %fs accesses are safe after a lost base, fixes network create failing after about 70 network cycles and keeps the API forwarder accepting; known issues: the engine can still stay stuck at about 700 busy execs, slower healthchecks on the owner's fxsave PC, a rare exec that never returns, ClickHouse's self-check.
+- `engine-win-healthcheck-slower-fxsave`: Slower healthchecks on the owner's PC (✔ fixed). On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it.
 
 </details>
 
@@ -366,7 +365,7 @@ Generated on 2026-12-26.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 63 nodes (49 done, 13 next, 1 parked)
+- [engine - engine](roadmap/tracks/engine.md): 63 nodes (50 done, 12 next, 1 parked)
 - [release - release](roadmap/tracks/release.md): 8 nodes (8 done)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
 <!-- END GENERATED: tracks -->

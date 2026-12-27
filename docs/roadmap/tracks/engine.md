@@ -62,12 +62,12 @@ flowchart TB
     engine_win_device_fuse["✔ No fuse device on<br/>Windows"]
     engine_cpu_stat_usage>"✔ Container CPU usage<br/>is misreported under a<br/>CPU cap"]
     engine_zombie_conmon>"✔ Zombie conmon in the<br/>engine"]
+    engine_win_healthcheck_slower_fxsave>"✔ Slower healthchecks<br/>on the owner's PC"]
     engine_win_dotnet_slow_start>"⚠ .NET starts slowly<br/>on Windows"]
     engine_win_healthcheck_probe_cost>"⚠ Slow healthcheck<br/>probes in rewrite<br/>modes"]
     engine_win_api_hang_after_cp>"⚠ Engine API hung<br/>after podman cp"]
     engine_linux_idle_sentry_cpu>"⚠ Engine busy between<br/>containers"]
     engine_android_redroid["⏸ Android apps via<br/>redroid"]
-    engine_win_healthcheck_slower_fxsave>"⚠ Slower healthchecks<br/>on the owner's PC"]
     engine_short_names_need_tty ~~~ engine_compose_windows_bind_paths
     engine_runsc_pinned ~~~ engine_share_non_root
     engine_linux_container_logs ~~~ engine_bind_outside_share
@@ -119,12 +119,12 @@ flowchart TB
     engine_win_store_stale_tempdir ~~~ engine_win_device_fuse
     engine_linux_full_store_zero_free ~~~ engine_cpu_stat_usage
     engine_startup_healthcheck ~~~ engine_zombie_conmon
-    engine_win_device_fuse ~~~ engine_win_dotnet_slow_start
-    engine_cpu_stat_usage ~~~ engine_win_healthcheck_probe_cost
-    engine_zombie_conmon ~~~ engine_win_api_hang_after_cp
+    engine_win_device_fuse ~~~ engine_win_healthcheck_slower_fxsave
+    engine_cpu_stat_usage ~~~ engine_win_dotnet_slow_start
+    engine_zombie_conmon ~~~ engine_win_healthcheck_probe_cost
+    engine_win_healthcheck_slower_fxsave ~~~ engine_win_api_hang_after_cp
     engine_win_dotnet_slow_start ~~~ engine_linux_idle_sentry_cpu
     engine_win_healthcheck_probe_cost ~~~ engine_android_redroid
-    engine_win_api_hang_after_cp ~~~ engine_win_healthcheck_slower_fxsave
     engine_linux_owners --> engine_linux_postgres
     engine_linux_owners --> engine_linux_bind_non_root
     engine_limits_linux_measured --> engine_linux_cpu_cap_undershoot
@@ -147,10 +147,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_linux_cpu_cap_undershoot,engine_healthcheck_missed,engine_proxy_ca_registry_config,engine_events_dropped,engine_store_recheck,engine_cpu_cap_4_overshoot,engine_win_jit_double_map,engine_win_dotnet_rewrite_segv,engine_win_ptrace,engine_dpkg_inuse_lib,engine_linux_pull_unpack_eperm,engine_win_lazy_text_missed_syscall,engine_win_store_stale_tempdir,engine_linux_full_store_zero_free,engine_startup_healthcheck,engine_cpu_stat_usage,engine_zombie_conmon succ
+    class engine_short_names_need_tty,engine_linux_container_logs,engine_compose_windows_bind_paths,engine_share_non_root,engine_bind_outside_share,engine_harness_image_unpack,engine_native_exec_enomem,engine_compose_stdin_eof,engine_memory_limit_not_enforced,engine_no_docker_socket,engine_api_reachable_from_containers,engine_sqlite_rollback_lock,engine_linux_owners,engine_linux_postgres,engine_linux_bind_non_root,engine_linux_full_store_recovery,engine_run_stdin_hang,engine_keyring_quota,engine_linux_cpu_cap_undershoot,engine_healthcheck_missed,engine_proxy_ca_registry_config,engine_events_dropped,engine_store_recheck,engine_cpu_cap_4_overshoot,engine_win_jit_double_map,engine_win_dotnet_rewrite_segv,engine_win_ptrace,engine_dpkg_inuse_lib,engine_linux_pull_unpack_eperm,engine_win_lazy_text_missed_syscall,engine_win_store_stale_tempdir,engine_linux_full_store_zero_free,engine_startup_healthcheck,engine_cpu_stat_usage,engine_zombie_conmon,engine_win_healthcheck_slower_fxsave succ
     class engine_runsc_pinned,engine_replace_by_rename_cost,engine_healthcheck_scheduler,engine_container_process_isolation,engine_network_separation,engine_seccomp_and_capabilities,engine_share_escape,engine_ulimits_and_disk_full,engine_disk_reserve,engine_appcontainer_default_evidence,engine_restart_policy_on_start,engine_podman_sqlite_wal,engine_win_device_fuse unrated
     class engine_limits_linux_measured mixed
-    class engine_rootless_report,engine_userns_auto,engine_win_clickhouse_slow_start,engine_win_dotnet_slow_start,engine_win_healthcheck_probe_cost,engine_win_api_hang_after_cp,engine_linux_idle_sentry_cpu,engine_win_healthcheck_slower_fxsave finding
+    class engine_rootless_report,engine_userns_auto,engine_win_clickhouse_slow_start,engine_win_dotnet_slow_start,engine_win_healthcheck_probe_cost,engine_win_api_hang_after_cp,engine_linux_idle_sentry_cpu finding
     class engine_textcache_256_memory_check next
     class engine_android_redroid parked
 ```
@@ -223,7 +223,7 @@ flowchart TB
 | `engine-android-redroid` | Android apps via redroid | feature | windows-ci | parked | unrated |  |  |  |  |  |  |  |
 | `engine-zombie-conmon` | Zombie conmon in the engine | defect | linux-ci | done | unrated | 2026-12-16 | 2026-12-18 |  |  |  |  | https://github.com/lhns/podman-portable/actions/runs/49861964832; https://github.com/lhns/podman-portable/actions/runs/49952378350 |
 | `engine-teardown-cost-decision` | Cheaper container teardown: which option | owner-decision | owner | next | n/a |  |  | engine-linux-idle-sentry-cpu |  |  |  |  |
-| `engine-win-healthcheck-slower-fxsave` | Slower healthchecks on the owner's PC | defect | owner | next | unrated |  |  |  |  |  |  |  |
+| `engine-win-healthcheck-slower-fxsave` | Slower healthchecks on the owner's PC | defect | owner | done | unrated | 2026-12-27 | 2026-12-27 |  |  |  |  | owner PC measurement 2026-12-27: healthcheck step alone, 10 runs per build |
 
 ### Details per node
 
@@ -291,7 +291,7 @@ flowchart TB
 | `engine-android-redroid` | Android apps via redroid |  |  | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. | Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid's init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART's JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative. |  |  |  |  |
 | `engine-zombie-conmon` | Zombie conmon in the engine |  |  | Every container and exec left a dead process in the engine for its whole life, on Linux and Windows. | Found by the teardown measurement (run 49855160080, ps in the engine): 45 zombie conmon after 46 containers. Podman is the engine's pid 1 on both engines (spec_linux.go, spec_windows.go) and reaps only its own children (Podman v6.2.0: servicereaper waits only for pids registered with AddPID; no child subreaper), while conmon double-forks and ends as a child of pid 1. Stock: systemd (or systemd --user, a subreaper) reaps it. Fix on branch teardown-cost: catatonit as pid 1 (ADR 0024). Gate engine-no-zombies in limits-linux and the Windows oom workload; red ci 49861696594 (gate only). 2026-12-18: Closed 2026-12-18 (ADR 0024 accepted by the owner): catatonit is the engine's pid 1 and reaps conmon. engine-no-zombies gated: Linux limits-linux 48 of 558 processes zombies before (ci 49861696594), 0 of 511 after (ci 49861964832); Windows oom native 33 of 80 before (workloads 49952370449), 0 of 48 after in native, rewrite and rewrite-fxsave (workloads 49952378350, sweep and oom all green). |  |  |  |  |
 | `engine-teardown-cost-decision` | Cheaper container teardown: which option |  |  | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. | Measured in engine-linux-idle-sentry-cpu (teardown runs 49855160080, 49861011693, Linux engine against stock rootless Podman on one runner): per podman run --rm alpine true 0.70 CPU-s against 0.09 (about 7.5x), per exec 0.33 against 0.066, per exec with the cleanup conmon runs 300 s later (exit_command_delay, Podman v6.2.0 default) 0.45 against 0.062; 250 execs return as a burst of full podman cleanup processes 5 min later. Options: (a) set exit_command_delay in the engine's containers.conf below 300 s (cleanups spread out and the exec-session state is kept shorter; podman exec inspect after that window loses the session); (b) cheaper network setup per container (the per-run cost includes network create and teardown); (c) both; (d) keep as is, documented in docs/limits.md (slower than Linux). |  |  |  |  |
-| `engine-win-healthcheck-slower-fxsave` | Slower healthchecks on the owner's PC |  |  | On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it. | App check of the v0.11.0 candidate (ci 51879243725 exe, f314044550; gvisor-windows results 3zk): healthcheck 87 s, burst settled 58 / restart 146 / total 171, pg restart 53; v0.10.0 on the same PC: healthcheck 52, burst 140, pg restart 18. First seen on main 1ca2fda (86 s), which moved the pin from ae76373757 to d703409241 (fs-canary, fs-poison: %fs counters and native sampler); whether a build on ae76373757 was checked on that PC is not recorded. CI has no healthcheck timing against v0.10.0 in the release gates. Next: time the app check's healthcheck step on that PC with ae76373757 and d703409241 builds, and with WINSTUB_FSSAMPLE off. |  |  |  |  |
+| `engine-win-healthcheck-slower-fxsave` | Slower healthchecks on the owner's PC |  |  | On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it. | App check of the v0.11.0 candidate (ci 51879243725 exe, f314044550; gvisor-windows results 3zk): healthcheck 87 s, burst settled 58 / restart 146 / total 171, pg restart 53; v0.10.0 on the same PC: healthcheck 52, burst 140, pg restart 18. First seen on main 1ca2fda (86 s), which moved the pin from ae76373757 to d703409241 (fs-canary, fs-poison: %fs counters and native sampler); whether a build on ae76373757 was checked on that PC is not recorded. CI has no healthcheck timing against v0.10.0 in the release gates. Next: time the app check's healthcheck step on that PC with ae76373757 and d703409241 builds, and with WINSTUB_FSSAMPLE off. 2026-12-27: Not reproduced in isolation, closed with the owner's OK (2026-12-27). On the owner's PC (fxsave), the app check's healthcheck step alone, 5 runs per engine start, builds interleaved, 2 blocks: median v0.10.0 24 s, build before the %fs closure pin (46a5e53c, gvisor ae76373757) 21.5 s, after it (1ca2fda, d703409241) 22 s; all 30 runs passed. Two full app checks per build before that: healthcheck 35/48, 46/38, 50/74 s (spread as large as the difference). The 87 s of the v0.11.0 release check came from the full app check's state on a memory-starved PC, not from the engine change. Reopen if a future release check shows it again. |  |  |  |  |
 
 ### Folded items per node
 

@@ -2363,17 +2363,18 @@
   title: Slower healthchecks on the owner's PC
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
-  evidence: []
+  evidence:
+  - 'owner PC measurement 2026-12-27: healthcheck step alone, 10 runs per build'
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: owner
-  start: ''
-  end: ''
+  start: 2026-12-27
+  end: 2026-12-27
   folded: []
   overview: false
   plain: On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it.
-  notes: 'App check of the v0.11.0 candidate (ci 51879243725 exe, f314044550; gvisor-windows results 3zk): healthcheck 87 s, burst settled 58 / restart 146 / total 171, pg restart 53; v0.10.0 on the same PC: healthcheck 52, burst 140, pg restart 18. First seen on main 1ca2fda (86 s), which moved the pin from ae76373757 to d703409241 (fs-canary, fs-poison: %fs counters and native sampler); whether a build on ae76373757 was checked on that PC is not recorded. CI has no healthcheck timing against v0.10.0 in the release gates. Next: time the app check''s healthcheck step on that PC with ae76373757 and d703409241 builds, and with WINSTUB_FSSAMPLE off.'
+  notes: 'App check of the v0.11.0 candidate (ci 51879243725 exe, f314044550; gvisor-windows results 3zk): healthcheck 87 s, burst settled 58 / restart 146 / total 171, pg restart 53; v0.10.0 on the same PC: healthcheck 52, burst 140, pg restart 18. First seen on main 1ca2fda (86 s), which moved the pin from ae76373757 to d703409241 (fs-canary, fs-poison: %fs counters and native sampler); whether a build on ae76373757 was checked on that PC is not recorded. CI has no healthcheck timing against v0.10.0 in the release gates. Next: time the app check''s healthcheck step on that PC with ae76373757 and d703409241 builds, and with WINSTUB_FSSAMPLE off. 2026-12-27: Not reproduced in isolation, closed with the owner''s OK (2026-12-27). On the owner''s PC (fxsave), the app check''s healthcheck step alone, 5 runs per engine start, builds interleaved, 2 blocks: median v0.10.0 24 s, build before the %fs closure pin (46a5e53c, gvisor ae76373757) 21.5 s, after it (1ca2fda, d703409241) 22 s; all 30 runs passed. Two full app checks per build before that: healthcheck 35/48, 46/38, 50/74 s (spread as large as the difference). The 87 s of the v0.11.0 release check came from the full app check''s state on a memory-starved PC, not from the engine change. Reopen if a future release check shows it again.'
