@@ -88,3 +88,15 @@ WL 19:07:03 mem round-700-probe-11: free 8635 MB, commit 10048 MB of 19323
 WL 19:07:18 mem round-700-probe-12: free 8877 MB, commit 10055 MB of 19323
 WL 19:07:34 mem round-700-probe-13: free 9196 MB, commit 10062 MB of 19323
 WL 19:07:49 mem round-700-probe-14: free 9316 MB, commit 10066 MB of 19323
+WL 19:08:05 mem round-700-probe-15: free 9495 MB, commit 10082 MB of 19323
+WL 19:08:20 mem round-700-probe-16: free 9161 MB, commit 10012 MB of 19323
+WL 19:08:31 host cleanups-700 cpu (cores user+kernel): runsc n=1 0.85+0.56; winstub n=1014 0.05+0.01; pwsh n=4 0.00+0.01; provjobd.exe1929247832 n=1 0.00+0.01; AzureArcSysTray n=1 0.00+0.00; ShellHost n=1 0.00+0.00
+WL 19:08:31 host cleanups-700 winstub threads 2091: Wait/UserRequest=2079 Wait/EventPairLow=11 Running=1
+WL 19:08:31 host cleanups-700 runsc threads 1041: Wait/Executive=1013 Wait/UserRequest=24 Running=2 Wait/EventPairLow=2
+WL 19:08:31 host cleanups-700 memory: free 9335 MB, commit 9373 MB of 19323
+WL 19:08:32 commit cleanups-700: runsc private 3338 MB; 998 stubs, private 0.62 MB each on average (paged system 143 KB each)
+WL 19:08:32 commit cleanups-700: stub 4752 private 1.63 MB: committed private 0.82 MB, mapped 100.44 MB, image 7.12 MB (665 regions); largest: 0x1412e000+22208K/map/0x20 0x12f82000+18096K/map/0x2 0x1eb9c8e19000+2048K/map/0x4 0x1eb9c86a3000+2048K/map/0x4 0x1eb9c8c19000+2048K/map/0x4 0x7ff8f7b43000+1984K/img/0x2 0x1eb9c9019000+1948K/map/0x4 0x15825000+1900K/map/0x2
+WL 19:08:32 commit cleanups-700: stub 7560 private 1.16 MB: committed private 0.43 MB, mapped 83.81 MB, image 7.12 MB (456 regions); largest: 0x1e9b7000+22208K/map/0x20 0x1d80b000+18096K/map/0x2 0x2008b000+2048K/map/0x2 0x7ff8f7b43000+1984K/img/0x2 0x6f8179835000+1836K/map/0x4 0x7ff8f79a1000+1672K/img/0x20 0x15a167c00000+1584K/map/0x4 0x6f817a888000+1504K/map/0x4
+WL 19:08:32 commit cleanups-700: stub 21260 private 1.04 MB: open-err87
+WL 19:08:32 commit cleanups-700: smallest stub 15528 private 0.6 MB: committed private 0.14 MB, mapped 9.03 MB, image 7.12 MB (155 regions); largest: 0x7ff8f7b43000+1984K/img/0x2 0x7ff8f79a1000+1672K/img/0x20 0x6fc50d628000+1496K/map/0x20 0x7ff8fa301000+1484K/img/0x20 0x40000000+960K/map/0x20 0x6fc50d83d000+884K/map/0x20 0x2001e0000+844K/map/0x2 0x6fc50d926000+716K/map/0x2
+WL 19:08:47 mem round-700-probe-17: free 9740 MB, commit 8399 MB of 19323
