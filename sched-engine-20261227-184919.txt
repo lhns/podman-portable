@@ -1,0 +1,6 @@
+SCHED 0ms: gomaxprocs=4 idleprocs=3 threads=6 spinningthreads=0 needspinning=0 idlethreads=3 runqueue=0 [ 0 0 0 0 ] schedticks=[ 3 0 1 1 ]
+SCHED 10000ms: gomaxprocs=4 idleprocs=3 threads=30 spinningthreads=0 needspinning=0 idlethreads=8 runqueue=0 [ 0 0 0 0 ] schedticks=[ 2210 1691 2207 1527 ]
+SCHED 20000ms: gomaxprocs=4 idleprocs=4 threads=30 spinningthreads=0 needspinning=0 idlethreads=5 runqueue=0 [ 0 0 0 0 ] schedticks=[ 2696 2124 2717 2069 ]
+SCHED 30002ms: gomaxprocs=4 idleprocs=2 threads=176 spinningthreads=0 needspinning=0 idlethreads=2 runqueue=0 [ 0 0 0 0 ] schedticks=[ 5402 5312 6821 4592 ]
+SCHED 40002ms: gomaxprocs=4 idleprocs=2 threads=354 spinningthreads=1 needspinning=0 idlethreads=6 runqueue=0 [ 0 0 0 0 ] schedticks=[ 8734 9173 11560 8356 ]
+SCHED 50002ms: gomaxprocs=4 idleprocs=4 threads=439 spinningthreads=0 needspinning=0 idlethreads=15 runqueue=0 [ 0 0 0 0 ] schedticks=[ 11609 11102 14662 10023 ]
