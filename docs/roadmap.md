@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-4 of 11 rated nodes are confirmed by the owner.
+4 of 12 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`.
+Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`, `release-v0111`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -112,6 +112,21 @@ flowchart TB
     subgraph bd_1["Week 49, 2026 (30 Nov - 6 Dec)"]
         ci_workload_agent_workspace[/"ci · ✔ agent-workspace<br/>on the docker shim"/]
     end
+    subgraph bd_2["Week 50, 2026 (7-13 Dec)"]
+        engine_appcontainer_default_evidence[/"engine · ✔<br/>AppContainer stubs<br/>through podman-<br/>portable's gates"/]
+        engine_proxy_ca_registry_config["engine · ✔ Proxy, CA<br/>and registry settings"]
+        ci_wl_hard_apps[/"ci · ✔ Harder apps as<br/>workloads"/]
+        engine_win_jit_double_map>"engine · ✔ Double-<br/>mapped JIT code<br/>crashes"]
+    end
+    subgraph bd_3["Week 51, 2026 (14-20 Dec)"]
+        release_v090["release · ✔ Release<br/>v0.9.0"]
+    end
+    subgraph bd_4["Week 52, 2026 (21-27 Dec)"]
+        ci_cleanstorm_gate["ci · ✔ cleanstorm is a<br/>regular gate"]
+        release_v0100["release · ✔ Release<br/>v0.10.0"]
+        ci_fs_census["ci · ✔ Weekly %fs<br/>census"]
+        release_v0110["release · ✔ Release<br/>v0.11.0"]
+    end
     launcher_single_exe ~~~ launcher_linux
     launcher_single_exe ~~~ engine_runsc_pinned
     launcher_single_exe ~~~ release_asset_names
@@ -122,10 +137,26 @@ flowchart TB
     launcher_first_run_unpack ~~~ ci_app_check
     launcher_easy_upgrades ~~~ ci_workload_agent_workspace
     ci_app_check ~~~ ci_workload_agent_workspace
+    ci_workload_agent_workspace ~~~ engine_appcontainer_default_evidence
+    ci_workload_agent_workspace ~~~ engine_proxy_ca_registry_config
+    ci_workload_agent_workspace ~~~ ci_wl_hard_apps
+    engine_appcontainer_default_evidence ~~~ engine_win_jit_double_map
+    engine_proxy_ca_registry_config ~~~ engine_win_jit_double_map
+    ci_wl_hard_apps ~~~ engine_win_jit_double_map
+    engine_win_jit_double_map ~~~ release_v090
+    release_v090 ~~~ ci_cleanstorm_gate
+    release_v090 ~~~ release_v0100
+    release_v090 ~~~ ci_fs_census
+    ci_cleanstorm_gate ~~~ release_v0110
+    release_v0100 ~~~ release_v0110
+    ci_fs_census ~~~ release_v0110
     launcher_single_exe --> launcher_linux
     launcher_linux --> ci_linux_distro_matrix
     launcher_first_run_unpack --> launcher_easy_upgrades
     ci_linux_distro_matrix --> ci_app_check
+    ci_wl_hard_apps --> engine_win_jit_double_map
+    release_v090 --> release_v0100
+    release_v0100 --> release_v0110
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -140,9 +171,10 @@ flowchart TB
     classDef decided fill:#ece0f7,stroke:#7b3fb5,stroke-dasharray:2 2,color:#111
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
-    class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix,launcher_first_run_unpack,launcher_easy_upgrades,ci_app_check unrated
+    class launcher_single_exe,launcher_linux,engine_runsc_pinned,ci_linux_distro_matrix,launcher_first_run_unpack,launcher_easy_upgrades,ci_app_check,engine_appcontainer_default_evidence,ci_wl_hard_apps,ci_cleanstorm_gate,ci_fs_census unrated
     class release_asset_names decided
-    class ci_workload_agent_workspace mixed
+    class ci_workload_agent_workspace,release_v090,release_v0100,release_v0110 mixed
+    class engine_proxy_ca_registry_config,engine_win_jit_double_map succ
 ```
 <!-- END GENERATED: overview -->
 
@@ -159,26 +191,36 @@ flowchart TB
 | Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
 | Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
+| Proxy, CA and registry settings | ✔ done · successful | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
 | Make --userns=auto work | ⚠ open | podman run --userns=auto works instead of failing. |
 | GPU and devices in scope? | ○ next | The owner decides whether GPU and host device access (--gpus, --device /dev/dri) is in scope or documented as out. |
 | Per-container network egress policy? | ○ next | The owner decides whether containers need a per-container outbound filter, since all traffic leaves as the user through runsc.exe. |
 | Quadlet and systemd out of scope? | ○ next | The owner decides to document Quadlet, podman generate systemd and auto-update as not supported, because the engine has no systemd. |
+| AppContainer stubs through podman-portable's gates | ✔ done · unrated | Evidence for making AppContainer stubs (gvisor-windows ADR 0050) the default in the next release: podman-portable's own gates and a dev-VM run with WINSTUB_SANDBOX=appcontainer. |
 | Check text cache 256 MB against soak | ○ next | The engine's start-up speedup raises the text cache default to 256 MB, which adds about 330 MB; the podman-portable oom and soak workloads must pass against it before it is merged into a release. |
+| Double-mapped JIT code crashes | ✔ fixed | Runtimes that map their JIT code twice from one shared memory object (one view writable, one executable) crash at start on Windows: .NET with W^X and Erlang's BEAM JIT; both run when the code is mapped once. |
 | ClickHouse server starts slowly | ⚠ open | The ClickHouse server answers its first query after 2 to 5 minutes on Windows, against 3 seconds on the Linux engine; it then works. |
 | .NET starts slowly on Windows | ⚠ open | The ASP.NET sample answers its first request after 5 to 7 seconds on Windows, against 2.6 seconds on the Linux engine. |
 | Slow healthcheck probes in rewrite modes | ⚠ open | Each healthcheck probe the engine runs (podman inspect plus podman healthcheck run) takes seconds on Windows, most in the rewrite modes, so checks run less often than their interval asks. |
 | Engine API hung after podman cp | ⚠ open | Once, in rewrite mode, the engine stopped answering API calls right after copying a directory out of a container with podman cp; the engine itself kept running. |
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
-| Android apps via redroid | ⏸ parked | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
+| Android apps via redroid | ▶ in progress | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Cheaper container teardown: which option | ○ next | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. |
+| Busy containers starve the engine | ⚠ open | A container whose processes keep every CPU busy and that has no CPU limit leaves the Windows engine almost no CPU: starting another container takes about 20 s native and about 80 s in the rewrite modes (v0.11.0: no answer within an hour in the rewrite modes). Workaround: --cpus below the CPU count. Top priority after v0.11.1 (owner, 2026-12-30). |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
+| Release v0.9.0 | ✔ done · mixed | v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround. |
+| Release v0.10.0 | ✔ done · mixed | v0.10.0 fixes v0.9.0's freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse's ptrace workaround. |
+| Release v0.11.0 | ✔ done · mixed | v0.11.0 keeps the engine alive when its own containers use up the host's commit, proves which %fs accesses are safe after a lost base, fixes network create failing after about 70 network cycles and keeps the API forwarder accepting; known issues: the engine can still stay stuck at about 700 busy execs, slower healthchecks on the owner's fxsave PC, a rare exec that never returns, ClickHouse's self-check. |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
 | Sleep and resume with containers running | ○ next | Containers keep working after the PC sleeps and resumes, and after a network change; CI cannot do this, so the owner checks it on a real machine. |
 | agent-workspace menus on a real terminal | ○ next | The arrow-key harness and resume menus of agent-workspace work through podman-portable's docker on a real Windows terminal; CI has no terminal, so the owner checks them. |
+| Harder apps as workloads | ✔ done · unrated | Seventeen harder apps (JITs, databases, brokers, debuggers, a UPX-packed binary) run as workloads in the three Windows modes, on the Linux engine and on the runner's Docker as a control; 12 of 16 pass everywhere and their checks gate. |
 | Stage ClickHouse seccomp profile on Linux | ⚠ open | On the Linux engine the hard-app job does not copy seccomp-noptrace.json into the shared folder, so the ClickHouse workaround rows (clickhouse-noptrace-select-1, -clean-stop) fail with no such file; a test gap, not the engine. |
+| cleanstorm is a regular gate | ✔ done · unrated | The exec-burst workload cleanstorm (200, 400, 700 execs whose cleanups fire together) runs in the all set: no-livelock gates in every round; no-wedge, no-starvation and no-engine-death (no engine panic or fatal error) gate rounds 200 and 400; round 700 is info (host commit limit). |
+| Weekly %fs census | ✔ done · unrated | Once a week (fs-census.yml) the all and hard sets run in rewrite mode with the census switch on, so every unrewritten %fs instruction that runs traps; one whose bare address is mapped, or a missed site, fails the run. |
 <!-- END GENERATED: plain-words -->
 
 ## Ready now
@@ -193,6 +235,7 @@ flowchart TB
 - `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
 - `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
 - `engine-win-api-hang-after-cp`: Engine API hung after podman cp
+- `engine-win-busy-container-starves-engine`: Busy containers starve the engine
 
 **linux-ci**
 
@@ -210,7 +253,9 @@ flowchart TB
 ## Running
 
 <!-- BEGIN GENERATED: running -->
-_None._
+**windows-ci**
+
+- `engine-android-redroid`: Android apps via redroid
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -233,13 +278,13 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-27.
+Generated on 2026-12-30.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 78 done</summary>
+<details><summary><b>Dec 2026</b>: 79 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
 - `ci-cleanup-repo`: Clean up the whole repo (✔ done · unrated). A review-and-fix pass over all of podman-portable: bugs, checks that cannot fail, named pipes without buffers or with both sides writing first, PowerShell pitfalls (locale-dependent numbers, Windows PowerShell 5.1 gaps), duplicated script code; behavior unchanged apart from listed bug fixes.
@@ -320,6 +365,7 @@ Generated on 2026-12-27.
 - `release-v0100`: Release v0.10.0 (✔ done · mixed). v0.10.0 fixes v0.9.0's freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse's ptrace workaround.
 - `release-v0110`: Release v0.11.0 (✔ done · mixed). v0.11.0 keeps the engine alive when its own containers use up the host's commit, proves which %fs accesses are safe after a lost base, fixes network create failing after about 70 network cycles and keeps the API forwarder accepting; known issues: the engine can still stay stuck at about 700 busy execs, slower healthchecks on the owner's fxsave PC, a rare exec that never returns, ClickHouse's self-check.
 - `engine-win-healthcheck-slower-fxsave`: Slower healthchecks on the owner's PC (✔ fixed). On the owner's PC in fxsave mode the app check's healthcheck step takes 87 s with v0.11.0 against 52 s with v0.10.0, and a postgres container restart 53 s against 18 s; CI does not show it.
+- `release-v0111`: Release v0.11.1 (✔ done · mixed). v0.11.1 is a hotfix of v0.11.0: the engine no longer stalls when about 700 execs end at once (the debugger loops no longer poll), and the engine no longer crashes on a socket dial while shutting down.
 
 </details>
 
@@ -365,7 +411,7 @@ Generated on 2026-12-27.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 63 nodes (50 done, 12 next, 1 parked)
-- [release - release](roadmap/tracks/release.md): 8 nodes (8 done)
+- [engine - engine](roadmap/tracks/engine.md): 64 nodes (50 done, 1 in progress, 13 next)
+- [release - release](roadmap/tracks/release.md): 9 nodes (9 done)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
 <!-- END GENERATED: tracks -->
