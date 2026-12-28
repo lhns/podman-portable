@@ -147,7 +147,9 @@ function Measure-Shares([string[]]$extra, [int]$procs) {
   & $podman run -d --name wl-sh-a @extra --cpu-shares 400 @cmd *> $null
   Start-Sleep 3; $s0 = Stub-Cpu; Start-Sleep 3; $s1 = Stub-Cpu
   $ida = @($s1.Keys | Where-Object { $s1[$_] - $(if ($s0.ContainsKey($_)) { $s0[$_] } else { 0 }) -gt 0.3 })
+  $sw = [Diagnostics.Stopwatch]::StartNew()
   & $podman run -d --name wl-sh-b @extra --cpu-shares 800 @cmd *> $null
+  $bStart = $sw.Elapsed.TotalSeconds
   Start-Sleep 3; $s2 = Stub-Cpu; Start-Sleep 3; $s3 = Stub-Cpu
   $idb = @($s3.Keys | Where-Object { ($ida -notcontains $_) -and ($s3[$_] - $(if ($s2.ContainsKey($_)) { $s2[$_] } else { 0 }) -gt 0.1) })
   Start-Sleep 10
@@ -156,10 +158,13 @@ function Measure-Shares([string[]]$extra, [int]$procs) {
   $cb = 0.0; foreach ($k in $idb) { if ($s4.ContainsKey($k) -and $s3.ContainsKey($k)) { $cb += $s4[$k] - $s3[$k] } }
   $w = (@('wl-sh-a', 'wl-sh-b') | ForEach-Object { (& $podman exec $_ cat /sys/fs/cgroup/cpu.weight 2>&1 | Out-String).Trim() }) -join '/'
   & $podman rm -f wl-sh-a wl-sh-b *> $null
-  [pscustomobject]@{ Ratio = $ca / [math]::Max($cb, 0.01); A = $ca / 10; B = $cb / 10; StubsA = $ida.Count; StubsB = $idb.Count; Weights = $w }
+  [pscustomobject]@{ Ratio = $ca / [math]::Max($cb, 0.01); BStart = $bStart; A = $ca / 10; B = $cb / 10; StubsA = $ida.Count; StubsB = $idb.Count; Weights = $w }
 }
 foreach ($v in @(@('cpu-shares-cpu0', @('--cpuset-cpus', '0'), 2), @('cpu-shares-all', @(), 8))) {
   $m = Measure-Shares $v[1] $v[2]
+  # Container B starts while A's busy processes hold the CPUs: a stub's exit must not hold up the process that
+  # released it (gw:platform-kill-waits-for-exit: 12 s with the release waiting for the exit event).
+  Check "$($v[0])-start" ($m.BStart -le 5) "podman run -d of container B while A's $($v[2]) busy processes run: $([math]::Round($m.BStart, 2)) s (want at most 5)"
   Check $v[0] ($m.Ratio -ge 0.35 -and $m.Ratio -le 0.65) "--cpu-shares 400 against 800$(if ($v[1].Count) { ' on CPU 0' }), $($v[2]) busy processes each: stub CPU A $([math]::Round($m.A, 2)) cores ($($m.StubsA) stubs), B $([math]::Round($m.B, 2)) cores ($($m.StubsB) stubs), A/B $([math]::Round($m.Ratio, 2)) (want 0.35 to 0.65), cpu.weight $($m.Weights), $nvcpu vCPUs"
 }
 
