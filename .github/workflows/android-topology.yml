@@ -1,7 +1,9 @@
-# Probe, never merged: redroid 15 as a Podman container inside the engine's sandbox (the product topology) against the bare
+# Probe, never merged (runs on push to its branch: a new workflow cannot be dispatched before it is on main): redroid 15 as a Podman container inside the engine's sandbox (the product topology) against the bare
 # runsc baseline of gvisor-windows' android-probe. Same scripts, same runsc flags where the engine allows.
 name: android-topology
 on:
+  push:
+    branches: [probe-android-topology]
   workflow_dispatch:
     inputs:
       gvisor_ref: {description: 'gvisor-windows ref; empty: the pinned SHA below', default: ''}
@@ -48,7 +50,7 @@ jobs:
           sudo install -d -o ci -g ci /home/ci/dbg
       - uses: actions/download-artifact@v4
         continue-on-error: true
-        with: {repository: lhns/gvisor-windows, run-id: "${{ inputs.baseline_run }}", github-token: "${{ github.token }}", name: probe-native, path: native}
+        with: {repository: lhns/gvisor-windows, run-id: "${{ inputs.baseline_run || '52602031475' }}", github-token: "${{ github.token }}", name: probe-native, path: native}
       - name: Boot redroid in the engine, as the user
         continue-on-error: true
         run: |
@@ -56,7 +58,7 @@ jobs:
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
             "RUNSC_EXTRA_FLAGS=--binder --ebpf --kernel-release=6.6.0 --debug --debug-log=/home/ci/dbg/ --strace --strace-log-size=512 --strace-syscalls=$SC" \
             EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker P=/opt/ci/ap OUT=/opt/ci/out DBG=/home/ci/dbg \
-            MIN="${{ inputs.minutes }}" EXTRA_RUN="${{ inputs.extra_run }}" NETNS="${{ inputs.network }}" \
+            MIN="${{ inputs.minutes || '8' }}" EXTRA_RUN="${{ inputs.extra_run }}" NETNS="${{ inputs.network }}" \
             bash /opt/ci/android-topology.sh 2>&1 | tee /opt/ci/out/topology.log
       - name: Summary
         if: always()
@@ -84,4 +86,4 @@ jobs:
           sudo chmod -R a+rX $O || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'topology-${{ inputs.tag }}', path: /opt/ci/out, retention-days: 7}
+        with: {name: 'topology-${{ inputs.tag || 'base' }}', path: /opt/ci/out, retention-days: 7}
