@@ -26,7 +26,8 @@ T="$OUT/topo"
 grep -E "networkBackend|cgroupManager|cgroupVersion|ociRuntime|graphDriverName|rootless|name: (crun|runsc)|^ *path:" "$T/podman-info.txt" | head -30 > "$T/podman-info-key.txt"
 cat "$T/podman-info-key.txt"
 t "engine view: a privileged alpine"
-"$PODMAN" run --rm --privileged mirror.gcr.io/library/alpine:3.20 sh -c 'uname -a; ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop* /dev/ashmem 2>&1; echo ---mount; mount; echo ---cgroup; cat /proc/self/cgroup; echo ---sys; ls /sys/fs/cgroup | head' > "$T/engine-view.txt" 2>&1
+"$PODMAN" run --rm --privileged mirror.gcr.io/library/alpine:3.20 sh -c 'uname -a; ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop* /dev/ashmem 2>&1; echo ---dev; ls -l /dev /dev/mapper; echo ---mount; mount; echo ---cgroup; cat /proc/self/cgroup; echo ---sys; ls /sys/fs/cgroup | head' > "$T/engine-view.txt" 2>&1
+echo "=== engine-view"; cat "$T/engine-view.txt"
 "$PODMAN" pull -q "$IMG" > "$T/pull.txt" 2>&1 || cat "$T/pull.txt"
 
 mem() { # what the engine's processes hold (as ci/linux-test.sh)
@@ -52,6 +53,7 @@ done
 python3 "$P/split.py" "$OUT/stream.txt" "$OUT/inside" || true
 echo "end=${end:-timeout $MIN min} seconds=$(( $(date +%s) - t0 ))" | tee "$OUT/state.txt"
 
+echo "=== inspect devices/mounts"; python3 -c "import json,sys; d=json.load(open('$T/inspect-rd.json'))[0]; print(json.dumps(d['HostConfig'].get('Devices')), len(d['Mounts']), d['HostConfig'].get('NetworkMode')); print(json.dumps(d['NetworkSettings'])[:600])" 2>&1
 mem "after boot ($end)" | tee -a "$T/mem.txt"
 t "topology facts from inside rd"
 {
