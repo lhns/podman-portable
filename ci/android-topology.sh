@@ -29,6 +29,13 @@ t "engine view: a privileged alpine"
 "$PODMAN" run --rm --privileged mirror.gcr.io/library/alpine:3.20 sh -c 'uname -a; ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop* /dev/ashmem 2>&1; echo ---mount; mount; echo ---cgroup; cat /proc/self/cgroup; echo ---sys; ls /sys/fs/cgroup | head' > "$T/engine-view.txt" 2>&1
 "$PODMAN" pull -q "$IMG" > "$T/pull.txt" 2>&1 || cat "$T/pull.txt"
 
+mem() { # what the engine's processes hold (as ci/linux-test.sh)
+  echo "topology: MEMORY $1"
+  ps -u "$(id -u)" -o rss=,comm= --sort=-rss | head -6 | awk '{printf "topology: MEMORY   %-24s %6.0f MB\n", $2, $1/1024}'
+  ps -u "$(id -u)" -o rss= | awk '{s+=$1} END {printf "topology: MEMORY total %.0f MB over %d processes of this user\n", s/1024, NR}'
+}
+"$PODMAN" images --format '{{.Repository}}:{{.Tag}} {{.Size}}' > "$T/image-size.txt" 2>&1; "$PODMAN" system df >> "$T/image-size.txt" 2>&1; cat "$T/image-size.txt"
+mem "before podman run" | tee "$T/mem.txt"
 t "run redroid"
 t0=$(date +%s); end=""
 # 127.0.0.1:5555: the engine's bridge is inside the sandbox, so the host reaches adb only through a published port
@@ -45,6 +52,7 @@ done
 python3 "$P/split.py" "$OUT/stream.txt" "$OUT/inside" || true
 echo "end=${end:-timeout $MIN min} seconds=$(( $(date +%s) - t0 ))" | tee "$OUT/state.txt"
 
+mem "after boot ($end)" | tee -a "$T/mem.txt"
 t "topology facts from inside rd"
 {
   docker exec -e PATH=$APATH rd /system/bin/sh -c 'ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop-control /dev/ashmem 2>&1; echo ---mount; cat /proc/mounts; echo ---cgroup; cat /proc/self/cgroup; echo ---caps; grep Cap /proc/self/status; echo ---ns; ls -l /proc/self/ns; echo ---net; ip addr 2>&1 | head -20; ip route 2>&1' 

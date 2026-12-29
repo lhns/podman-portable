@@ -86,4 +86,4 @@ jobs:
           sudo chmod -R a+rX $O || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'topology-${{ inputs.tag || 'base' }}', path: /opt/ci/out, retention-days: 7}
+        with: {name: "topology-${{ inputs.tag || 'base' }}", path: /opt/ci/out, retention-days: 7}
