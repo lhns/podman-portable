@@ -44,7 +44,8 @@ fi
 t "run redroid"
 t0=$(date +%s); end=""
 # 127.0.0.1:5555: the engine's bridge is inside the sandbox, so the host reaches adb only through a published port
-"$PODMAN" run -d --name rd --privileged -p 127.0.0.1:5555:5555 ${NETNS:+--network $NETNS} ${EXTRA_RUN:-} "$IMG" $RDARGS 2>&1 | tee "$OUT/run.txt"
+if [ -n "${NETNS:-}" ]; then NETARGS="--network $NETNS"; else NETARGS="-p 127.0.0.1:5555:5555"; fi
+"$PODMAN" run -d --name rd --privileged $NETARGS ${EXTRA_RUN:-} "$IMG" $RDARGS 2>&1 | tee "$OUT/run.txt"
 "$PODMAN" inspect rd > "$T/inspect-rd.json" 2>&1
 bash "$P/stream.sh" rd "$OUT/stream.txt" & ST=$!
 while [ $(( $(date +%s) - t0 )) -lt $((MIN * 60)) ]; do
