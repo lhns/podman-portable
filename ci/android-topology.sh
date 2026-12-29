@@ -41,6 +41,8 @@ if [ -n "${MKDEV:-}" ]; then # diagnosis: put the nodes a docker --privileged sp
   t "mknod in the sandbox /dev"
   "$PODMAN" run --rm --privileged --pid host mirror.gcr.io/library/alpine:3.20 nsenter -t 1 -m -- sh -c 'mkdir -p /dev/mapper; mknod /dev/mapper/control c 10 236; n=0; while [ $n -lt 64 ]; do [ -e /dev/loop$n ] || mknod /dev/loop$n b 7 $n; n=$((n+1)); done; ls -l /dev/mapper /dev | head -90' 2>&1 | tee "$T/mknod.txt"
 fi
+t "egress of a plain bridge container (alpine) in the engine"
+"$PODMAN" run --rm mirror.gcr.io/library/alpine:3.20 sh -c 'cat /etc/resolv.conf; ip addr; ip route; echo ---ping-gw; ping -c1 -W2 10.88.0.1; echo ---ping-ip; ping -c1 -W3 8.8.8.8; echo ---dns-8888; nslookup connectivitycheck.gstatic.com 8.8.8.8; echo ---dns-default; nslookup connectivitycheck.gstatic.com; echo ---http; wget -T6 -qS -O- http://connectivitycheck.gstatic.com/generate_204 2>&1 | head -5' 2>&1 | tee "$T/alpine-net.txt"
 t "run redroid"
 t0=$(date +%s); end=""
 # 127.0.0.1:5555: the engine's bridge is inside the sandbox, so the host reaches adb only through a published port
