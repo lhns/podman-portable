@@ -75,8 +75,10 @@ function Host-Threads([string]$tag) {
   $odd = 0
   foreach ($l in ($r.Out -split "`r?`n" | Where-Object { $_ })) {
     Log $l
-    # A thread whose polled vDSO count is odd and the same in both reads: a parameter write held open.
-    if ($l -match '\[rcx\] 0x([0-9a-f]+) then 0x([0-9a-f]+)' -and $Matches[1] -eq $Matches[2] -and ([Convert]::ToInt64($Matches[1], 16) % 2) -eq 1) { $odd++ }
+    # A hot thread (at least 1 s of user CPU in the 10 s) whose polled vDSO count is odd and the same in both reads: a
+    # parameter write held open. A sequence count is small; a large odd value at [rcx] is some other word the thread
+    # last addressed (cleanstorm 52557790939: 0x4d7860f10663b49 in a thread with 16 ms of CPU).
+    if ($l -match 'user (\d+) ms .*\[rcx\] 0x([0-9a-f]+) then 0x([0-9a-f]+)' -and [int64]$Matches[1] -ge 1000 -and $Matches[2] -eq $Matches[3] -and $Matches[2].Length -le 10 -and ([Convert]::ToInt64($Matches[2], 16) % 2) -eq 1) { $odd++ }
   }
   if ($r.Rc -ne 0) { Log "threads ${tag}: hotthreads.ps1 exit $($r.Rc)" }
   Log "threads ${tag}: $odd hot threads polling an odd, unchanged vDSO count"
