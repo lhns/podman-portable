@@ -1,0 +1,87 @@
+# Probe, never merged: redroid 15 as a Podman container inside the engine's sandbox (the product topology) against the bare
+# runsc baseline of gvisor-windows' android-probe. Same scripts, same runsc flags where the engine allows.
+name: android-topology
+on:
+  workflow_dispatch:
+    inputs:
+      gvisor_ref: {description: 'gvisor-windows ref; empty: the pinned SHA below', default: ''}
+      baseline_run: {description: 'gvisor-windows android-probe run whose probe-native artifact is used by compare.py', default: '52602031475'}
+      minutes: {description: 'minutes to wait for sys.boot_completed', default: '8'}
+      extra_run: {description: 'extra podman run flags (diagnosis reruns)', default: ''}
+      network: {description: 'podman --network value; empty: default bridge', default: ''}
+      tag: {description: 'label for the artifact name', default: 'base'}
+env:
+  GW_SHA: 5ae8c517b8c692c0feab26ac0744def6a2fb4e8b
+  PODMAN_VERSION: "6.2.0"
+  DOCKER_VERSION: "27.3.1"
+jobs:
+  launcher:
+    uses: ./.github/workflows/build.yml
+    with:
+      gvisor_ref: ${{ inputs.gvisor_ref || '5ae8c517b8c692c0feab26ac0744def6a2fb4e8b' }}
+      windows: false
+  topology:
+    needs: launcher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ inputs.gvisor_ref || env.GW_SHA }}", path: gvisor-windows, sparse-checkout: test/android-probe}
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-linux-amd64", path: dl}
+      - name: Clients and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools /opt/ci/out
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-$DOCKER_VERSION.tgz" | tar xz -C /tmp docker/docker
+          sudo install -m755 /tmp/docker/docker /opt/ci/tools/docker
+          sudo cp -r gvisor-windows/test/android-probe /opt/ci/ap
+          sudo cp ci/android-topology.sh /opt/ci/
+          sudo chmod -R a+rX /opt/ci; sudo chmod 777 /opt/ci/out
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo install -d -o ci -g ci /home/ci/dbg
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {repository: lhns/gvisor-windows, run-id: "${{ inputs.baseline_run }}", github-token: "${{ github.token }}", name: probe-native, path: native}
+      - name: Boot redroid in the engine, as the user
+        continue-on-error: true
+        run: |
+          SC=execve,execveat,write,writev,openat,mkdirat,fchownat,mount,umount2,reboot,ioctl,socket,connect,bind,mknodat,fsetxattr,setxattr,lsetxattr,memfd_create,fcntl,bpf,perf_event_open,userfaultfd,unshare,setns,keyctl,symlinkat,pivot_root,exit_group,kill,tgkill,prctl,capset,setsockopt,sendmsg,sendto,recvmsg
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
+            "RUNSC_EXTRA_FLAGS=--binder --ebpf --kernel-release=6.6.0 --debug --debug-log=/home/ci/dbg/ --strace --strace-log-size=512 --strace-syscalls=$SC" \
+            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker P=/opt/ci/ap OUT=/opt/ci/out DBG=/home/ci/dbg \
+            MIN="${{ inputs.minutes }}" EXTRA_RUN="${{ inputs.extra_run }}" NETNS="${{ inputs.network }}" \
+            bash /opt/ci/android-topology.sh 2>&1 | tee /opt/ci/out/topology.log
+      - name: Summary
+        if: always()
+        run: |
+          O=/opt/ci/out; P=/opt/ci/ap
+          sudo chown -R "$USER" /home/ci/dbg "$O" || true
+          B=$(ls -S /home/ci/dbg/*boot* 2>/dev/null | head -1)
+          python3 $P/summary.py runsc "$B" $O/inside > $O/summary.txt 2>&1 || true
+          python3 $P/percomm.py "$B" $O/percomm || true
+          [ -d native ] && python3 $P/compare.py native $O > $O/compare.txt 2>&1 || true
+          {
+            echo "### topology (podman in the engine), kernel 6.6.0: $(cat $O/state.txt)"; echo '```'
+            head -3 $O/summary.txt; grep -m25 '^crash: ' $O/summary.txt; cat $O/inside/checks.txt; echo; head -5 $O/compare.txt; cat $O/media/gates.txt; echo "native: $(tr '\n' ' ' < native/media/gates.txt 2>/dev/null)"
+            echo "verify:"; cat $O/inside/verify.txt; echo "native verify:"; cat native/inside/verify.txt 2>/dev/null
+            cat $O/restart/gates.txt; echo "native $(head -1 native/restart/gates.txt 2>/dev/null)"
+            echo "native: $(cat native/state.txt 2>/dev/null)"; echo '--- podman info'; cat $O/topo/podman-info-key.txt; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          head -c 20000 $O/summary.txt
+          mkdir -p $O/runsc-logs; for f in /home/ci/dbg/*; do
+            if command -v zstd >/dev/null; then zstd -q -T0 -12 -c "$f" > "$O/runsc-logs/$(basename "$f").zst"
+            else gzip -6 -c "$f" > "$O/runsc-logs/$(basename "$f").gz"; fi
+          done || true
+          ls -la $O/runsc-logs
+          sudo cp -r /home/ci/.local/share/podman-portable/instances/default/logs $O/engine-logs || true
+          sudo chmod -R a+rX $O || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'topology-${{ inputs.tag }}', path: /opt/ci/out, retention-days: 7}

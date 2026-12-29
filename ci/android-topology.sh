@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Probe (never merged): redroid 15 as a Podman container INSIDE the engine's sandbox, with gvisor-windows' android-probe
+# scripts unchanged. Runs as the fresh user. Env: EXE PODMAN DOCKER P (gvisor-windows test/android-probe) OUT DBG
+# (runsc debug-log dir) MIN (minutes to boot) EXTRA_RUN (extra podman run flags) NETNS (empty or a podman --network value)
+set -u
+: "${EXE:?}" "${PODMAN:?}" "${DOCKER:?}" "${P:?}" "${OUT:?}" "${DBG:?}"
+MIN=${MIN:-8}
+IMG=docker.io/redroid/redroid:15.0.0_64only-250627
+RDARGS="androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true"
+APATH=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
+mkdir -p "$OUT/inside" "$DBG" "$OUT/topo"
+t() { echo "topology: $*"; }
+
+t "start the engine"
+"$EXE" start || { echo "end=engine start failed" > "$OUT/state.txt"; exit 0; }
+st=$("$EXE" status); echo "$st"
+line=$(echo "$st" | sed -n 's/^ *podman: *podman //p' | head -1)
+"$PODMAN" $line || t "connection add failed"
+export DOCKER_HOST=$(echo "$st" | sed -n 's/.*DOCKER_HOST=\(unix:[^ ]*\).*/\1/p' | head -1)
+t "DOCKER_HOST=$DOCKER_HOST"
+# a docker named docker for the scripts: the runner's own CLI over the engine socket
+mkdir -p /tmp/shim; ln -sf "$DOCKER" /tmp/shim/docker; export PATH=/tmp/shim:$PATH
+
+T="$OUT/topo"
+{ "$PODMAN" version; "$PODMAN" info; } > "$T/podman-info.txt" 2>&1
+grep -E "networkBackend|cgroupManager|cgroupVersion|ociRuntime|graphDriverName|rootless|name: (crun|runsc)|^ *path:" "$T/podman-info.txt" | head -30 > "$T/podman-info-key.txt"
+cat "$T/podman-info-key.txt"
+t "engine view: a privileged alpine"
+"$PODMAN" run --rm --privileged mirror.gcr.io/library/alpine:3.20 sh -c 'uname -a; ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop* /dev/ashmem 2>&1; echo ---mount; mount; echo ---cgroup; cat /proc/self/cgroup; echo ---sys; ls /sys/fs/cgroup | head' > "$T/engine-view.txt" 2>&1
+"$PODMAN" pull -q "$IMG" > "$T/pull.txt" 2>&1 || cat "$T/pull.txt"
+
+t "run redroid"
+t0=$(date +%s); end=""
+# 127.0.0.1:5555: the engine's bridge is inside the sandbox, so the host reaches adb only through a published port
+"$PODMAN" run -d --name rd --privileged -p 127.0.0.1:5555:5555 ${NETNS:+--network $NETNS} ${EXTRA_RUN:-} "$IMG" $RDARGS 2>&1 | tee "$OUT/run.txt"
+"$PODMAN" inspect rd > "$T/inspect-rd.json" 2>&1
+bash "$P/stream.sh" rd "$OUT/stream.txt" & ST=$!
+while [ $(( $(date +%s) - t0 )) -lt $((MIN * 60)) ]; do
+  docker inspect -f '{{.State.Running}}' rd 2>/dev/null | grep -q true || { end="container exited"; break; }
+  if grep -q -a -m1 -e ' X reboot(' -e "reboot(2) refused in the sandbox's root PID namespace" "$DBG"/*boot* 2>/dev/null; then end="init reboot"; break; fi
+  grep -q '^\[sys.boot_completed\]: \[1\]' "$OUT/stream.txt" 2>/dev/null && { end=BOOTED; break; }
+  [ -z "${mid:-}" ] && [ $(( $(date +%s) - t0 )) -ge 120 ] && { mid=1; bash "$P/inside.sh" rd "$OUT/inside-mid" tombs & }
+  sleep 2
+done
+python3 "$P/split.py" "$OUT/stream.txt" "$OUT/inside" || true
+echo "end=${end:-timeout $MIN min} seconds=$(( $(date +%s) - t0 ))" | tee "$OUT/state.txt"
+
+t "topology facts from inside rd"
+{
+  docker exec -e PATH=$APATH rd /system/bin/sh -c 'ls -l /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/loop-control /dev/ashmem 2>&1; echo ---mount; cat /proc/mounts; echo ---cgroup; cat /proc/self/cgroup; echo ---caps; grep Cap /proc/self/status; echo ---ns; ls -l /proc/self/ns; echo ---net; ip addr 2>&1 | head -20; ip route 2>&1' 
+} > "$T/rd-view.txt" 2>&1
+"$PODMAN" ps -a > "$T/ps.txt" 2>&1
+
+# media.sh reaches the container by ip; here only the published port works, so docker inspect's IP answer is shimmed for it
+mkdir -p /tmp/shim-media
+cat > /tmp/shim-media/docker <<SH
+#!/bin/bash
+case "\$*" in *IPAddress*) echo 127.0.0.1; exit 0;; esac
+exec "$DOCKER" "\$@"
+SH
+chmod +x /tmp/shim-media/docker
+# verify.sh runs a python listener on the bridge gateway of the host; that gateway is inside the sandbox, so its python3 - script
+# runs in a host-network container of the engine instead
+mkdir -p /tmp/shim-verify
+cat > /tmp/shim-verify/python3 <<SH
+#!/bin/bash
+if [ "\$1" = - ]; then shift; exec "$DOCKER" run --rm -i --name vsrv --network host mirror.gcr.io/library/python:3-alpine python3 - "\$@"; fi
+exec /usr/bin/python3 "\$@"
+SH
+chmod +x /tmp/shim-verify/python3
+
+bash "$P/inside.sh" rd "$OUT/inside"
+PATH=/tmp/shim-media:$PATH bash "$P/media.sh" rd "$OUT/media" "$OUT/inside"
+bash "$P/restart.sh" rd "$OUT/restart"
+PATH=/tmp/shim-verify:$PATH bash "$P/verify.sh" rd "$OUT/inside"
+docker rm -f vsrv >/dev/null 2>&1
+docker logs rd > "$OUT/docker-logs.txt" 2>&1 || true
+"$PODMAN" rm -f rd >/dev/null 2>&1 || true
+kill $ST 2>/dev/null || true
+t "stop the engine"
+"$EXE" stop || true
+exit 0
