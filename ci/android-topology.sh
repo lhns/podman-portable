@@ -37,6 +37,10 @@ mem() { # what the engine's processes hold (as ci/linux-test.sh)
 }
 "$PODMAN" images --format '{{.Repository}}:{{.Tag}} {{.Size}}' > "$T/image-size.txt" 2>&1; "$PODMAN" system df >> "$T/image-size.txt" 2>&1; cat "$T/image-size.txt"
 mem "before podman run" | tee "$T/mem.txt"
+if [ -n "${MKDEV:-}" ]; then # diagnosis: put the nodes a docker --privileged spec carries into the sandbox's own /dev
+  t "mknod in the sandbox /dev"
+  "$PODMAN" run --rm --privileged --pid host mirror.gcr.io/library/alpine:3.20 nsenter -t 1 -m -- sh -c 'mkdir -p /dev/mapper; mknod /dev/mapper/control c 10 236; n=0; while [ $n -lt 64 ]; do [ -e /dev/loop$n ] || mknod /dev/loop$n b 7 $n; n=$((n+1)); done; ls -l /dev/mapper /dev | head -90' 2>&1 | tee "$T/mknod.txt"
+fi
 t "run redroid"
 t0=$(date +%s); end=""
 # 127.0.0.1:5555: the engine's bridge is inside the sandbox, so the host reaches adb only through a published port

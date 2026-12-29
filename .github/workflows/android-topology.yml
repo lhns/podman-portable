@@ -58,7 +58,7 @@ jobs:
           sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
             "RUNSC_EXTRA_FLAGS=--binder --ebpf --kernel-release=6.6.0 --debug --debug-log=/home/ci/dbg/ --strace --strace-log-size=512 --strace-syscalls=$SC" \
             EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker P=/opt/ci/ap OUT=/opt/ci/out DBG=/home/ci/dbg \
-            MIN="${{ inputs.minutes || '8' }}" EXTRA_RUN="${{ inputs.extra_run }}" NETNS="${{ inputs.network }}" \
+            MIN="${{ inputs.minutes || '8' }}" EXTRA_RUN="${{ inputs.extra_run }}" NETNS="${{ inputs.network }}" MKDEV=1 \
             bash /opt/ci/android-topology.sh 2>&1 | tee /opt/ci/out/topology.log
       - name: Summary
         if: always()
