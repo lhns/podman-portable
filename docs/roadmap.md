@@ -89,9 +89,9 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-4 of 12 rated nodes are confirmed by the owner.
+5 of 12 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`, `release-v0111`.
+Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
