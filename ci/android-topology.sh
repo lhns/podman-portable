@@ -86,8 +86,16 @@ exec /usr/bin/python3 "\$@"
 SH
 chmod +x /tmp/shim-verify/python3
 
+t "net diagnostics inside rd"
+{
+  docker exec -e PATH=$APATH rd /system/bin/sh -c 'echo "## resolv.conf"; cat /etc/resolv.conf 2>&1; echo "## ip rule"; ip rule 2>&1; echo "## ip -6 rule"; ip -6 rule 2>&1; echo "## ip route table all"; ip route show table all 2>&1; echo "## ip -6 route table all"; ip -6 route show table all 2>&1; echo "## ip addr"; ip addr 2>&1; echo "## getprop dns/net"; getprop | grep -i -e dns -e "net\." ; echo "## dumpsys connectivity"; timeout 20 dumpsys connectivity 2>&1 | head -150; echo "## dumpsys netd"; timeout 15 dumpsys netd 2>&1 | head -80; echo "## cmd connectivity"; timeout 10 cmd connectivity help 2>&1 | head -5; echo "## logcat netd/connectivity"; logcat -d -b all 2>&1 | grep -i -e netd -e ConnectivityService -e DnsResolver -e NetworkMonitor | head -80' 
+} > "$T/rd-net.txt" 2>&1
+head -c 14000 "$T/rd-net.txt"
 bash "$P/inside.sh" rd "$OUT/inside"
 PATH=/tmp/shim-media:$PATH bash "$P/media.sh" rd "$OUT/media" "$OUT/inside"
+t "adb and published port"
+{ echo "## podman port rd"; "$PODMAN" port rd 2>&1; echo "## ss -ltn"; ss -ltn 2>&1; echo "## media display.txt"; cat "$OUT/media/display.txt" 2>&1 | head -60; echo "## adb connect"; timeout 20 /tmp/scrcpy/adb connect 127.0.0.1:5555 2>&1; timeout 10 /tmp/scrcpy/adb devices -l 2>&1; } > "$T/adb.txt" 2>&1
+cat "$T/adb.txt"
 bash "$P/restart.sh" rd "$OUT/restart"
 PATH=/tmp/shim-verify:$PATH bash "$P/verify.sh" rd "$OUT/inside"
 docker rm -f vsrv >/dev/null 2>&1
