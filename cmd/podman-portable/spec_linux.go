@@ -10,8 +10,9 @@ import (
 // folder mounted at the same path. root, storage and share are absolute paths; share may be empty.
 // reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
 // gets ENOSPC that much before the host volume is full, so the engine can still record exit codes and answer.
+// extraDevices are the instance's device nodes after the six standard ones (instanceTable).
 // env are extra process variables (proxyEnv); configDir and hostCADir are mounted read-only for engine/engine-config.sh (ADR 0022).
-func engineSpec(id, root, storage, share, driver string, reserve int64, env []string, configDir, hostCADir string) m {
+func engineSpec(id, root, storage, share, driver string, reserve int64, env []string, configDir, hostCADir string, extraDevices []m) m {
 	bind := func(dest, src string, extra ...string) m {
 		opts := append([]string{"rbind", "rw"}, extra...)
 		if reserve > 0 {
@@ -70,19 +71,19 @@ func engineSpec(id, root, storage, share, driver string, reserve int64, env []st
 		// No network namespace: with the user-space NAT the sandbox stays in the host's, as the spike proved.
 		"linux": m{
 			"namespaces": []m{{"type": "pid"}, {"type": "ipc"}, {"type": "uts"}, {"type": "mount"}},
-			"devices":    []m{dev("/dev/null", 1, 3), dev("/dev/zero", 1, 5), dev("/dev/full", 1, 7), dev("/dev/random", 1, 8), dev("/dev/urandom", 1, 9), dev("/dev/tty", 5, 0)},
+			"devices":    append([]m{dev("/dev/null", 1, 3), dev("/dev/zero", 1, 5), dev("/dev/full", 1, 7), dev("/dev/random", 1, 8), dev("/dev/urandom", 1, 9), dev("/dev/tty", 5, 0)}, extraDevices...),
 		},
 	}
 }
 
 // runscFlags are runsc's global flags for the engine on Linux (also for kill and delete): rootless, no cgroup setup, the
-// user-space NAT, the root overlay in memory. natDNS may be empty.
-func runscFlags(state string, natDNS string) []string {
+// user-space NAT, the root overlay in memory. natDNS may be empty. extra are the instance's flags (instanceTable), last.
+func runscFlags(state string, natDNS string, extra []string) []string {
 	f := []string{"--rootless", "--ignore-cgroups", "--platform=systrap", "--root", filepath.Clean(state),
 		"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}
 	f = append(f, linuxParityFlags...)
 	if natDNS != "" {
 		f = append(f, "--nat-dns="+natDNS)
 	}
-	return f
+	return append(f, extra...)
 }

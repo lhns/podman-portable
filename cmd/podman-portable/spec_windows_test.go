@@ -8,7 +8,7 @@ import (
 
 // The spec must match what podman-engine.ps1 of gvisor-windows produced: these are the properties the engine depends on.
 func TestEngineSpec(t *testing.T) {
-	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`)
+	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`, nil)
 	raw, err := json.Marshal(spec)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestEngineSpec(t *testing.T) {
 	if n := len(caps); n != 41 {
 		t.Errorf("%d capabilities, want 41", n)
 	}
-	vfs, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "vfs", 256<<20, nil, `C:\c`, `C:\h`))
+	vfs, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "vfs", 256<<20, nil, `C:\c`, `C:\h`, nil))
 	if strings.Contains(string(vfs), "fuse-overlayfs") || strings.Contains(string(vfs), "/mnt/") {
 		t.Error("vfs without share must not remove fuse-overlayfs or mount a share")
 	}
@@ -49,7 +49,7 @@ func TestEngineSpecShareHandles(t *testing.T) {
 		handles string
 		want    bool
 	}{{"", true}, {"parked", false}, {"short", true}} {
-		raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, c.handles, "overlay", 0, nil, `C:\c`, `C:\h`))
+		raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, c.handles, "overlay", 0, nil, `C:\c`, `C:\h`, nil))
 		share := `"options":["rbind","rw","case-sensitive","dir-mode=0777","file-mode=0777","park-handles=off"],"source":"D:\\work"`
 		if got := strings.Contains(string(raw), share); got != c.want || strings.Count(string(raw), "park-handles") > 1 {
 			t.Errorf("--share-handles %q: park-handles=off on the share %v, want %v: %s", c.handles, got, c.want, raw)
@@ -59,11 +59,11 @@ func TestEngineSpecShareHandles(t *testing.T) {
 
 // --disk-reserve: reserve=<bytes> on the store and the share binds, absent with 0.
 func TestEngineSpecReserve(t *testing.T) {
-	on, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 256<<20, nil, `C:\c`, `C:\h`))
+	on, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 256<<20, nil, `C:\c`, `C:\h`, nil))
 	if n := strings.Count(string(on), `"reserve=268435456"`); n != 2 {
 		t.Errorf("reserve on %d binds, want 2: %s", n, on)
 	}
-	off, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`))
+	off, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`, nil))
 	if strings.Contains(string(off), "reserve") {
 		t.Errorf("reserve 0 left the option in: %s", off)
 	}
@@ -71,7 +71,7 @@ func TestEngineSpecReserve(t *testing.T) {
 
 // host-atime (gvisor-windows ADR 0055) is on the store bind only, not on the share.
 func TestEngineSpecHostAtimeOnStoreOnly(t *testing.T) {
-	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`)
+	spec := engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, `D:\work`, "", "overlay", 0, nil, `C:\c`, `C:\h`, nil)
 	raw, _ := json.Marshal(spec)
 	var back struct {
 		Mounts []struct {
@@ -105,7 +105,7 @@ func TestOldEngineStateMeansShortHandles(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"pid":1,"id":"podman-x","sock":"s","driver":"overlay","share":"D:\\work","runsc":"r","version":"v0.4.0"}`), &st); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, st.Share, st.ShareHandles, st.Driver, 0, nil, `C:\c`, `C:\h`))
+	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, st.Share, st.ShareHandles, st.Driver, 0, nil, `C:\c`, `C:\h`, nil))
 	if !strings.Contains(string(raw), `"park-handles=off"],"source":"D:\\work"`) {
 		t.Errorf("old state %+v: the share is not mounted with short handles: %s", st, raw)
 	}
@@ -121,7 +121,7 @@ func TestGuestPath(t *testing.T) {
 // config script runs before the service starts (ADR 0022).
 func TestEngineSpecConfigAndProxy(t *testing.T) {
 	env := proxyEnv(func(k string) string { return map[string]string{"HTTPS_PROXY": "http://p:3128"}[k] })
-	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "overlay", 256<<20, env, `C:\d\config`, `C:\d\bundle\ca`))
+	raw, _ := json.Marshal(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "overlay", 256<<20, env, `C:\d\config`, `C:\d\bundle\ca`, nil))
 	s := string(raw)
 	for _, want := range []string{
 		`"HTTPS_PROXY=http://p:3128"`, `"https_proxy=http://p:3128"`,
@@ -153,5 +153,32 @@ func TestRunscEnvTextCache(t *testing.T) {
 	}
 	if got := runscEnv([]string{"A=1", "winstub_textcache_dir="}, "", `C:\h\patchcache`); strings.Join(got, ";") != "A=1;winstub_textcache_dir=" {
 		t.Errorf("user's own WINSTUB_TEXTCACHE_DIR: %v", got)
+	}
+}
+
+// The default engine keeps the six standard devices; android adds mapper/control and loop0..63 after them.
+func TestEngineSpecDevices(t *testing.T) {
+	home := t.TempDir()
+	def := devicesOf(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "overlay", 0, nil, `C:\c`, `C:\h`, newInstance(home, instDefault).extraDevices))
+	if len(def) != 6 || def[5]["path"] != "/dev/tty" {
+		t.Errorf("default devices: %v", def)
+	}
+	and := devicesOf(engineSpec("podman-x", `C:\p\podman.erofs`, `C:\d\storage`, "", "", "overlay", 0, nil, `C:\c`, `C:\h`, newInstance(home, instAndroid).extraDevices))
+	if len(and) != 6+65 || and[5]["path"] != "/dev/tty" || and[6]["path"] != "/dev/mapper/control" || and[7]["path"] != "/dev/loop0" || and[70]["path"] != "/dev/loop63" {
+		t.Errorf("android devices: %d, %v ... %v", len(and), and[6], and[len(and)-1])
+	}
+}
+
+// The instance's flags go before RUNSC_EXTRA_FLAGS and before `run`; the default adds none.
+func TestRunscArgsPerInstance(t *testing.T) {
+	home := t.TempDir()
+	def := runscArgs(`C:\b`, "id", "pipe", `C:\s`, newInstance(home, instDefault).extraFlags, []string{"--debug"})
+	and := runscArgs(`C:\b`, "id", "pipe", `C:\s`, newInstance(home, instAndroid).extraFlags, []string{"--debug"})
+	d, a := strings.Join(def, " "), strings.Join(and, " ")
+	if strings.Contains(d, "--binder") || !strings.Contains(d, " --debug run ") {
+		t.Errorf("default args: %s", d)
+	}
+	if !strings.Contains(a, " --binder --ebpf --kernel-release=6.6.0 --debug run ") || strings.Replace(a, " --binder --ebpf --kernel-release=6.6.0", "", 1) != d {
+		t.Errorf("android args: %s", a)
 	}
 }

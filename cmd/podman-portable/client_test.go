@@ -8,7 +8,7 @@ import (
 
 // A client call that starts the engine uses the driver and the share of the last start; a share that is gone is left out.
 func TestAutoStartOptionsFollowLastStart(t *testing.T) {
-	in := newInstance(t.TempDir())
+	in := newInstance(t.TempDir(), instDefault)
 	if o := autoStartOptions(in); o.driver != "overlay" || o.share != "" || o.shareHandles != "" {
 		t.Fatalf("no recorded start: driver %q share %q handles %q, want overlay, none and none (short)", o.driver, o.share, o.shareHandles)
 	}

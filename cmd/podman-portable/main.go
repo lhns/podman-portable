@@ -66,10 +66,6 @@ func reserveBytes(s string) int64 {
 	return n << 20
 }
 
-// The one engine of a user. The name derives the pipe, the data folder, the sandbox id and the connection name;
-// a --name flag could come back later without changing any of them.
-const instanceName = "default"
-
 type options struct {
 	share, driver string
 	// shareHandles is --share-handles: short (default, also "") or parked (ADR 0014, gvisor-windows ADR 0036).
@@ -106,47 +102,32 @@ func main() {
 	if cmd == "podman" || cmd == "docker" {
 		os.Exit(runClient(cmd, os.Args[2:]))
 	}
+	if cmd == "android" {
+		os.Exit(runAndroid(os.Args[2:]))
+	}
 	var o options
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	fs.StringVar(&o.share, "share", "", "shared folder")
-	fs.StringVar(&o.shareHandles, "share-handles", "", "short or parked (Windows)")
-	fs.StringVar(&o.diskReserve, "disk-reserve", "", "MiB kept free for the engine (default 256, 0 = off)")
-	fs.StringVar(&o.textCache, "text-cache-mb", "", "MB of patched-code cache, 64..8192 (default adaptive, Windows)")
-	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
-	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
-	fs.IntVar(&o.lines, "n", 50, "log lines")
-	fs.BoolVar(&o.follow, "f", false, "follow the logs")
-	fs.BoolVar(&o.force, "force", false, "install: replace podman and docker in the folder even if they are not ours")
-	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folder too")
+	fs := newFlagSet(cmd, &o)
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		os.Exit(2)
 	}
-	if o.driver != "overlay" && o.driver != "vfs" {
-		fatal(fmt.Errorf("--storage-driver must be overlay or vfs"))
-	}
-	if err := checkShareHandles(o.shareHandles); err != nil {
-		fatal(err)
-	}
-	if err := checkDiskReserve(o.diskReserve); err != nil {
-		fatal(err)
-	}
-	if err := checkTextCache(o.textCache); err != nil {
+	if err := checkOptions(&o); err != nil {
 		fatal(err)
 	}
 	home, err := homeDir()
 	if err != nil {
 		fatal(err)
 	}
+	def := newInstance(home, instDefault)
 	var rc int
 	switch cmd {
 	case "start":
-		rc, err = cmdStart(home, &o)
+		rc, err = cmdStart(home, def, &o)
 	case "stop":
-		rc, err = cmdStop(home)
+		rc, err = cmdStop(home, def)
 	case "status":
-		rc, err = cmdStatus(home)
+		rc, err = cmdStatusAll(home)
 	case "logs":
-		rc, err = cmdLogs(home, &o)
+		rc, err = cmdLogs(home, def, &o)
 	case "install":
 		rc, err = cmdInstall(home, &o)
 	case "uninstall":
@@ -164,20 +145,55 @@ func main() {
 	os.Exit(rc)
 }
 
+// newFlagSet is the flag set of every command that takes options; android shares it.
+func newFlagSet(cmd string, o *options) *flag.FlagSet {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.StringVar(&o.share, "share", "", "shared folder")
+	fs.StringVar(&o.shareHandles, "share-handles", "", "short or parked (Windows)")
+	fs.StringVar(&o.diskReserve, "disk-reserve", "", "MiB kept free for the engine (default 256, 0 = off)")
+	fs.StringVar(&o.textCache, "text-cache-mb", "", "MB of patched-code cache, 64..8192 (default adaptive, Windows)")
+	fs.StringVar(&o.driver, "storage-driver", "overlay", "overlay or vfs")
+	fs.IntVar(&o.timeout, "timeout", 300, "seconds")
+	fs.IntVar(&o.lines, "n", 50, "log lines")
+	fs.BoolVar(&o.follow, "f", false, "follow the logs")
+	fs.BoolVar(&o.force, "force", false, "install: replace podman and docker in the folder even if they are not ours")
+	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folder too")
+	return fs
+}
+
+// checkOptions validates the parsed options.
+func checkOptions(o *options) error {
+	if o.driver != "overlay" && o.driver != "vfs" {
+		return fmt.Errorf("--storage-driver must be overlay or vfs")
+	}
+	if err := checkShareHandles(o.shareHandles); err != nil {
+		return err
+	}
+	if err := checkDiskReserve(o.diskReserve); err != nil {
+		return err
+	}
+	return checkTextCache(o.textCache)
+}
+
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "podman-portable:", err)
 	os.Exit(1)
 }
 
-// instance is the engine: one sandbox with all the user's containers.
+// instance is an engine: one sandbox with all the containers of its name (default: the user's; android: Android's).
 type instance struct {
 	name, id, pipe, data, sock string
+	// extraFlags and extraDevices come from instanceTable.
+	extraFlags   []string
+	extraDevices []m
 }
 
-func newInstance(home string) *instance {
-	i := &instance{name: instanceName, id: "podman-portable-" + instanceName, pipe: pipeName(instanceName)}
-	i.data = filepath.Join(home, "instances", instanceName)
+func newInstance(home, name string) *instance {
+	i := &instance{name: name, id: "podman-portable-" + name, pipe: pipeName(name)}
+	i.data = filepath.Join(home, "instances", name)
 	i.sock = filepath.Join(i.data, "sock", "podman.sock")
+	x := instanceTable[name]
+	i.extraFlags, i.extraDevices = x.flags, x.devices
 	return i
 }
 

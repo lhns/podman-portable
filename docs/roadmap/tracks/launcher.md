@@ -20,7 +20,7 @@ flowchart TB
     launcher_host_loopback_option["⛔ Opt-in host<br/>localhost access"]
     launcher_multiple_shares["○ Several shared<br/>folders"]
     launcher_linux_install_fresh_home>"✔ Linux install before<br/>first start"]
-    launcher_android_instance["○ Android instance in<br/>the launcher"]
+    launcher_android_instance["▶ Android instance in<br/>the launcher"]
     launcher_android_adb_port>"⚠ adb over the<br/>published port"]
     launcher_two_nat_engines[/"○ Two engines of one<br/>user"/]
     launcher_single_exe ~~~ launcher_linux
@@ -60,8 +60,9 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class launcher_single_exe,launcher_linux,launcher_embedded_clients,launcher_first_run_unpack,launcher_easy_upgrades unrated
     class launcher_pipe_name_per_user,launcher_autostart_keeps_share,launcher_linux_install_fresh_home succ
-    class launcher_engine_memory_cap,launcher_multiple_shares,launcher_android_instance,launcher_two_nat_engines next
+    class launcher_engine_memory_cap,launcher_multiple_shares,launcher_two_nat_engines next
     class launcher_host_loopback_option blocked
+    class launcher_android_instance inprog
     class launcher_android_adb_port finding
 ```
 <!-- END GENERATED: track-launcher -->
@@ -82,8 +83,8 @@ flowchart TB
 | `launcher-host-loopback-option` | Opt-in host localhost access | feature | owner | blocked | unrated | 2026-12-08 |  |  |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `launcher-multiple-shares` | Several shared folders | feature | windows-ci | next | unrated | 2026-12-08 |  | ci-cli-surface-sweep |  |  |  | parity audit 2026-12-08 (podman-portable pin-post070 against Linux Podman) |
 | `launcher-linux-install-fresh-home` | Linux install before first start | defect | linux-ci | done | unrated | 2026-12-08 | 2026-12-09 |  |  |  |  | docs/workloads-hard-apps.md; https://github.com/lhns/podman-portable/actions/runs/47944546673; cmd/podman-portable/install.go; https://github.com/lhns/podman-portable/actions/runs/48325856160 |
-| `launcher-android-instance` | Android instance in the launcher | feature | linux-ci | next | unrated |  |  |  |  |  |  |  |
-| `launcher-android-adb-port` | adb over the published port | defect | linux-ci | next | unrated |  |  | launcher-android-instance |  |  |  |  |
+| `launcher-android-instance` | Android instance in the launcher | feature | linux-ci | in-progress | unrated | 2026-12-31 |  |  |  |  |  |  |
+| `launcher-android-adb-port` | adb over the published port | defect | linux-ci | in-progress | unrated | 2026-12-31 |  | launcher-android-instance |  |  |  |  |
 | `launcher-two-nat-engines` | Two engines of one user | experiment | windows-ci | next | unrated |  |  |  |  |  |  |  |
 
 ### Details per node
@@ -101,8 +102,8 @@ flowchart TB
 | `launcher-host-loopback-option` | Opt-in host localhost access |  |  | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 3. Blocked on the owner decision gw:net-host-loopback-decision (in gvisor-windows; cross-repo, so no edge here) which waits for gw:platform-appcontainer-stubs-default. Approach: opt-in `start --host-loopback` with a port allowlist, never open by default. Audit row 10. |  |  |  |  |
 | `launcher-multiple-shares` | Several shared folders |  |  | More than one folder can be shared with containers, or the share can change without ending every container. | Order decided by owner and advisor 2026-12-08: (1) probe first, (2) security quick wins, (3) common use, (4) larger work. Step 4, design first. Today one --share is the only bind root and changing it means stop/start (audit row 11; acceptance bind-outside-share, run 47810667627). Waits for the sweep because it may re-rank this item. 2026-12-14: Order (owner, 2026-12-10): design first in the post-v0.8.0 plan; unblocked, the CLI surface sweep is done. |  |  |  |  |
 | `launcher-linux-install-fresh-home` | Linux install before first start |  |  | On Linux, podman-portable install as a fresh user's first command fails, because it writes its record into a folder only start creates. | open ~/.local/share/podman-portable/installed.json: no such file or directory (round 1, every linux job). cmdInstall (cmd/podman-portable/install.go) never creates home; ci/linux-test.sh starts first, so CI missed it. Fix: MkdirAll(home) before the write. ci/workloads/run.ps1 creates the folder meanwhile. 2026-12-09: Fixed: cmdInstall creates home (MkdirAll) before writing installed.json; the run.ps1 workaround is removed so the Linux workload legs of the merged head prove it. 2026-12-09: Proof: workloads 48325856160 on 353cb9f, the Linux legs ran install as a fresh user's first command with no folder pre-create and got past it (installed in /home/ci/.local/bin). |  |  |  |  |
-| `launcher-android-instance` | Android instance in the launcher |  |  | podman-portable android start\|stop\|status runs Android (redroid) in its own engine instance with the Android runsc flags and device nodes, so the user's other containers are unaffected (ADR 0025). | Owner accepted ADR 0025 (2026-12-30): fixed instance android, flags (--binder --ebpf --kernel-release=6.6.0) and device nodes (/dev/mapper/control, /dev/loop0..63) in a code table, android start runs the pinned redroid, no --share, Windows and Linux ship together; build may start on Linux. Evidence: topology probe (branch probe-android-topology, never merges; gw node sentry-android-nested-gaps). |  |  |  |  |
-| `launcher-android-adb-port` | adb over the published port |  |  | With redroid nested in the engine, adb connect 127.0.0.1:5555 on the published port accepts the TCP connection but the adb session stays offline, so scrcpy gets no frames. Fix before the android release. | Topology probe rerun 5, pp 52740409361: podman port rd 5555/tcp -> 127.0.0.1:5555, ss shows LISTEN, adb connect 'failed to connect', devices '127.0.0.1:5555 offline'. Bare runsc baseline connects by container IP (22 frames). Which hop drops the session is unknown. |  |  |  |  |
+| `launcher-android-instance` | Android instance in the launcher |  |  | podman-portable android start\|stop\|status runs Android (redroid) in its own engine instance with the Android runsc flags and device nodes, so the user's other containers are unaffected (ADR 0025). | Owner accepted ADR 0025 (2026-12-30): fixed instance android, flags (--binder --ebpf --kernel-release=6.6.0) and device nodes (/dev/mapper/control, /dev/loop0..63) in a code table, android start runs the pinned redroid, no --share, Windows and Linux ship together; build may start on Linux. Evidence: topology probe (branch probe-android-topology, never merges; gw node sentry-android-nested-gaps). 2026-12-31: started on branch android-instance (Linux first): instance table (flags, spec devices), android start\|stop\|status\|logs, per-instance socket/uninstall/cleanup/upgrade/status; CI job android.yml (boot, Settings, verify, restart, default engine beside it). |  |  |  |  |
+| `launcher-android-adb-port` | adb over the published port |  |  | With redroid nested in the engine, adb connect 127.0.0.1:5555 on the published port accepts the TCP connection but the adb session stays offline, so scrcpy gets no frames. Fix before the android release. | Topology probe rerun 5, pp 52740409361: podman port rd 5555/tcp -> 127.0.0.1:5555, ss shows LISTEN, adb connect 'failed to connect', devices '127.0.0.1:5555 offline'. Bare runsc baseline connects by container IP (22 frames). Which hop drops the session is unknown. 2026-12-31: android.yml collects per-hop evidence (host, engine loopback, container IP, echo control on 127.0.0.1- and 0.0.0.0-bound publishes, adbd side); its scrcpy-frames gate fails until fixed. |  |  |  |  |
 | `launcher-two-nat-engines` | Two engines of one user |  |  | Check that the default engine and the android instance of one user run side by side on windows-nat without host-port or DNS forwarding clashes. | ADR 0025 owner answer (2026-12-30): examine before the android release. |  |  |  |  |
 
 ### Folded items per node

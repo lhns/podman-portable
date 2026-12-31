@@ -20,18 +20,21 @@ import (
 // `podman system dial-stdio`, so the API is on no TCP port and only this user can reach it), and cleans
 // up when runsc ends. start spawns it detached; stop signals it.
 
+// pidWord names the engine's pid in status lines: on Linux it is the supervisor's.
+const pidWord = "supervisor pid"
+
 func printConnect(i *instance, s *engineState) {
-	fmt.Printf("  podman:  podman system connection add --default %s unix://%s\n", i.id, s.Sock)
+	fmt.Printf("  podman:  podman system connection add %s%s unix://%s\n", defaultFlag(i), i.id, s.Sock)
 	fmt.Printf("  docker:  DOCKER_HOST=unix://%s\n", s.Sock)
 	fmt.Printf("  data:    %s\n", i.data)
 	fmt.Printf("  config:  %s\n", i.path("config"))
 }
 
-// socketPath is where the client socket goes: a folder only this user can enter, in $XDG_RUNTIME_DIR when there is one.
+// socketPath is where the client socket goes: a folder only this user can enter (one per instance), in $XDG_RUNTIME_DIR when there is one.
 func socketPath(in *instance) string {
 	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" && filepath.IsAbs(d) {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
-			return filepath.Join(d, "podman-portable", "podman.sock")
+			return filepath.Join(d, "podman-portable", in.name, "podman.sock")
 		}
 	}
 	return in.sock
@@ -172,7 +175,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	}
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "rootfs"), storage, share, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir, in.extraDevices), "", " "); err != nil {
 			return 1, err
 		}
 	}
@@ -187,7 +190,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	if dns == "" {
 		dns = natDNS()
 	}
-	flags := runscFlags(state, dns)
+	flags := runscFlags(state, dns, in.extraFlags)
 	if o.flags != nil {
 		flags = o.flags
 	} else if e := os.Getenv("RUNSC_EXTRA_FLAGS"); e != "" {
@@ -278,14 +281,17 @@ func hardKill(s *engineState) {
 // stopEngine ends the engine with the runsc and flags recorded in its state (whatever version this launcher is).
 func stopEngine(in *instance, s *engineState) { terminate(in, s) }
 
-func cmdStatus(home string) (int, error) {
-	in := newInstance(home)
+func cmdStatus(home string, in *instance) (int, error) {
 	s := in.running()
 	if s == nil {
-		fmt.Println("podman-portable: the engine is not running")
+		if in.name == instDefault {
+			fmt.Println("podman-portable: the engine is not running")
+		} else {
+			fmt.Printf("podman-portable: %s is not running\n", in.name)
+		}
 		return 1, nil
 	}
-	fmt.Printf("podman-portable: running (supervisor pid %d, version %s), socket %s\n", s.PID, s.Version, s.Sock)
+	fmt.Printf("%srunning (%s %d, version %s), socket %s\n", in.statusHead(), pidWord, s.PID, s.Version, s.Sock)
 	if s.Version != version {
 		fmt.Printf("  note: this launcher is version %s; to upgrade: podman-portable upgrade\n", version)
 	}

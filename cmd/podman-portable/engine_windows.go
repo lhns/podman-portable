@@ -10,8 +10,11 @@ import (
 	"time"
 )
 
+// pidWord names the engine's pid in status lines: on Windows it is runsc.exe's.
+const pidWord = "pid"
+
 func printConnect(i *instance, s *engineState) {
-	fmt.Printf("  podman:  podman system connection add --default %s %s\n", i.id, socketURL(s.Sock))
+	fmt.Printf("  podman:  podman system connection add %s%s %s\n", defaultFlag(i), i.id, socketURL(s.Sock))
 	fmt.Printf("  docker:  DOCKER_HOST=npipe:////./pipe/%s   (PowerShell: $env:DOCKER_HOST = 'npipe:////./pipe/%s')\n", s.Pipe, s.Pipe)
 	fmt.Printf("  data:    %s\n", i.data)
 	fmt.Printf("  config:  %s\n", i.path("config"))
@@ -73,7 +76,7 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 	}
 	spec := o.spec
 	if spec == nil {
-		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir), "", " "); err != nil {
+		if spec, err = json.MarshalIndent(engineSpec(in.id, filepath.Join(payload, "podman.erofs"), storage, share, o.shareHandles, o.driver, reserveBytes(o.diskReserve), env, configDir, hostCADir, in.extraDevices), "", " "); err != nil {
 			return 1, err
 		}
 	}
@@ -100,8 +103,8 @@ func startEngine(home string, in *instance, o *options) (int, error) {
 		return 1, err
 	}
 	defer errF.Close()
-	cmd := exec.Command(runsc, runscArgs(bundle, in.id, in.pipe, in.sock, extra)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, outF, errF // no handle of ours is inherited
+	cmd := exec.Command(runsc, runscArgs(bundle, in.id, in.pipe, in.sock, in.extraFlags, extra)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, outF, errF                              // no handle of ours is inherited
 	cmd.Env = runscEnv(os.Environ(), o.textCache, filepath.Join(home, "patchcache")) // WINSTUB_* and the like pass through
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
@@ -147,14 +150,17 @@ func stopEngine(in *instance, s *engineState) {
 	os.Remove(in.path("engine.json"))
 }
 
-func cmdStatus(home string) (int, error) {
-	in := newInstance(home)
+func cmdStatus(home string, in *instance) (int, error) {
 	s := in.running()
 	if s == nil {
-		fmt.Println("podman-portable: the engine is not running")
+		if in.name == instDefault {
+			fmt.Println("podman-portable: the engine is not running")
+		} else {
+			fmt.Printf("podman-portable: %s is not running\n", in.name)
+		}
 		return 1, nil
 	}
-	fmt.Printf("podman-portable: running (pid %d, version %s), pipe \\\\.\\pipe\\%s\n", s.PID, s.Version, s.Pipe)
+	fmt.Printf("%srunning (%s %d, version %s), pipe \\\\.\\pipe\\%s\n", in.statusHead(), pidWord, s.PID, s.Version, s.Pipe)
 	if s.Version != version {
 		fmt.Printf("  note: this exe is version %s; to upgrade: podman-portable upgrade\n", version)
 	}

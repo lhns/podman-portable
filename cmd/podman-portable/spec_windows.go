@@ -18,8 +18,9 @@ func guestPath(win string) string {
 // Windows programs can always replace or exclusively open its files. "" (no record) is short.
 // reserve (bytes, 0 = off) is the mount option reserve= of the store and the share (gvisor-windows ADR 0044): the guest
 // gets ENOSPC that much before the host folder's volume is full, so the engine can still record exit codes and answer.
+// extraDevices are the instance's device nodes after the six standard ones (instanceTable).
 // env are extra process variables (proxyEnv); configDir and hostCADir are mounted read-only for engine/engine-config.sh (ADR 0022).
-func engineSpec(id, root, storage, share, shareHandles, driver string, reserve int64, env []string, configDir, hostCADir string) m {
+func engineSpec(id, root, storage, share, shareHandles, driver string, reserve int64, env []string, configDir, hostCADir string, extraDevices []m) m {
 	reserveOpt := []string{}
 	if reserve > 0 {
 		reserveOpt = []string{fmt.Sprintf("reserve=%d", reserve)}
@@ -89,7 +90,7 @@ func engineSpec(id, root, storage, share, shareHandles, driver string, reserve i
 		"linux": m{
 			"namespaces": []m{{"type": "pid"}, {"type": "network"}, {"type": "ipc"}, {"type": "uts"}, {"type": "mount"}},
 			// The /dev tmpfs of the spec hides the Sentry's own; runc would create these nodes.
-			"devices": []m{dev("/dev/null", 3), dev("/dev/zero", 5), dev("/dev/full", 7), dev("/dev/random", 8), dev("/dev/urandom", 9), major5},
+			"devices": append([]m{dev("/dev/null", 3), dev("/dev/zero", 5), dev("/dev/full", 7), dev("/dev/random", 8), dev("/dev/urandom", 9), major5}, extraDevices...),
 		},
 		"annotations": m{"dev.gvisor.windows.rootfs-options": "file-mode=0755,dir-mode=0755"},
 	}
@@ -100,9 +101,11 @@ const apiSocket = "/run/podman/podman.sock"
 
 // runscArgs are the flags of `runsc run` for the engine; no debug logging. The pipe and the host socket are relayed to the API
 // socket in the sandbox, so no TCP port there carries the unauthenticated API (a container reached TCP 8888 at its gateway).
-func runscArgs(bundle, id, pipe, sock string, extra []string) []string {
+// instFlags are the instance's flags (instanceTable); extra are RUNSC_EXTRA_FLAGS, after them.
+func runscArgs(bundle, id, pipe, sock string, instFlags, extra []string) []string {
 	a := append([]string{"--network=windows-nat", "--overlay2=root:memory", "--in-sandbox-cgroup=v2"}, linuxParityFlags...)
 	a = append(a, fmt.Sprintf("--pipe-forward=%s:%s", apiSocket, pipe), fmt.Sprintf("--unix-forward=%s:%s", apiSocket, sock))
+	a = append(a, instFlags...)
 	a = append(a, extra...)
 	return append(a, "run", "-bundle", filepath.Clean(bundle), id)
 }

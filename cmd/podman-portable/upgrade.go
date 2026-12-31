@@ -128,7 +128,7 @@ func startOrAttach(home string, in *instance, s *engineState, o *options) (int, 
 	if len(list) > 0 {
 		return 1, fmt.Errorf("the engine runs version %s and this is the newer %s, but %d containers run:\n  %s\nan upgrade stops them. Stop them yourself, or run `podman-portable upgrade` to stop the engine and start the new version", s.Version, version, len(list), strings.Join(list, "\n  "))
 	}
-	fmt.Printf("podman-portable: upgrading the engine from %s to %s (no container runs)\n", s.Version, version)
+	fmt.Printf("podman-portable: upgrading the %s from %s to %s (no container runs)\n", in.engineNoun(), s.Version, version)
 	return upgradeEngine(home, in, s, o.timeout)
 }
 
@@ -154,19 +154,21 @@ func upgradeEngine(home string, in *instance, s *engineState, timeout int) (int,
 		return 1, err
 	}
 	oldSpec, _ := os.ReadFile(filepath.Join(in.path("bundle"), "config.json"))
-	fmt.Printf("podman-portable: stopping the engine of version %s\n", s.Version)
+	fmt.Printf("podman-portable: stopping the %s of version %s\n", in.engineNoun(), s.Version)
 	stopEngine(in, s)
 	if in.running() != nil {
-		return 1, fmt.Errorf("the old engine did not stop")
+		return 1, fmt.Errorf("the old %s did not stop", in.engineNoun())
 	}
 	next := &options{share: s.Share, shareHandles: s.ShareHandles, diskReserve: s.DiskReserve, textCache: s.TextCache, driver: s.Driver, timeout: timeout, natDNS: natDNSOf(s.Flags), payloadDir: payload}
 	rc, err := startEngine(home, in, next)
 	if err == nil && rc == 0 {
-		refreshShims(home)
-		fmt.Printf("podman-portable: upgraded from %s to %s\n", s.Version, version)
+		if in.name == instDefault {
+			refreshShims(home) // once per upgrade run: cmdUpgrade does it for the others
+		}
+		fmt.Printf("podman-portable: upgraded the %s from %s to %s\n", in.engineNoun(), s.Version, version)
 		return 0, nil
 	}
-	fmt.Printf("podman-portable: the new engine did not come up (%v); starting version %s again\n", err, s.Version)
+	fmt.Printf("podman-portable: the new %s did not come up (%v); starting version %s again\n", in.engineNoun(), err, s.Version)
 	back := &options{share: s.Share, shareHandles: s.ShareHandles, diskReserve: s.DiskReserve, textCache: s.TextCache, driver: s.Driver, timeout: timeout, payloadDir: filepath.Dir(s.Runsc), spec: oldSpec, flags: s.Flags, stateVersion: s.Version}
 	if oldSpec == nil {
 		return 1, fmt.Errorf("upgrade failed and the old engine's bundle is gone, so it was not restarted; run `podman-portable start`: %v", err)
@@ -177,13 +179,24 @@ func upgradeEngine(home string, in *instance, s *engineState, timeout int) (int,
 		}
 		return 1, fmt.Errorf("upgrade failed (%v) and version %s did not start again either (%v)", err, s.Version, err2)
 	}
-	return 1, fmt.Errorf("upgrade failed (%v); the engine of version %s runs again", err, s.Version)
+	return 1, fmt.Errorf("upgrade failed (%v); the %s of version %s runs again", err, in.engineNoun(), s.Version)
 }
 
-// cmdUpgrade is `podman-portable upgrade`: unpack this version, replace a running engine of another version by it, refresh the
-// installed shims and clean old version folders.
+// cmdUpgrade is `podman-portable upgrade`: unpack this version, replace each running engine of another version by it (default
+// first, each under its own user lock), refresh the installed shims and clean old version folders. A failure of one instance
+// does not stop the others; the first one is returned.
 func cmdUpgrade(home string, o *options) (int, error) {
-	in := newInstance(home)
+	rc, err := 0, error(nil)
+	for _, name := range instanceNames {
+		r, e := upgradeInstance(home, newInstance(home, name), o)
+		if rc == 0 && err == nil {
+			rc, err = r, e
+		}
+	}
+	return rc, err
+}
+
+func upgradeInstance(home string, in *instance, o *options) (int, error) {
 	release, err := userLockFor(in)
 	if err != nil {
 		return 1, err
@@ -193,6 +206,13 @@ func cmdUpgrade(home string, o *options) (int, error) {
 		return 1, err
 	}
 	s := in.running()
+	if in.name != instDefault {
+		// Only a running instance is touched; the default one also reports and refreshes below.
+		if s == nil || s.Version == version {
+			return 0, nil
+		}
+		return upgradeEngine(home, in, s, o.timeout)
+	}
 	switch {
 	case s == nil:
 		fmt.Printf("podman-portable: no engine runs; version %s is unpacked, the next start uses it\n", version)

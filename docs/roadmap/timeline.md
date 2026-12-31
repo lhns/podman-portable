@@ -23,6 +23,8 @@ gantt
     Opt-in host localhost access :launcher_host_loopback_option, 2026-12-08, 2026-12-31
     Several shared folders :launcher_multiple_shares, 2026-12-08, 2026-12-31
     Linux install before first start :launcher_linux_install_fresh_home, 2026-12-08, 2026-12-09
+    Android instance in the launcher :active, launcher_android_instance, 2026-12-31, 2026-12-31
+    adb over the published port :active, launcher_android_adb_port, 2026-12-31, 2026-12-31
     section engine - engine
     Short image names need a prompt :engine_short_names_need_tty, 2026-11-28, 2026-11-28
     runsc pinned from gvisor-windows :engine_runsc_pinned, 2026-11-28, 2026-11-28
@@ -122,5 +124,5 @@ gantt
     Weekly %fs census :ci_fs_census, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `launcher-android-instance`, `launcher-android-adb-port`, `launcher-two-nat-engines`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-teardown-cost-decision`, `engine-win-busy-container-starves-engine`, `ci-linux-clickhouse-noptrace-profile`
+Not shown (no `start`): `launcher-two-nat-engines`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-teardown-cost-decision`, `engine-win-busy-container-starves-engine`, `ci-linux-clickhouse-noptrace-profile`
 <!-- END GENERATED: timeline -->

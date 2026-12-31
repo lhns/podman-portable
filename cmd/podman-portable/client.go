@@ -32,6 +32,29 @@ func setenv(env []string, key, val string) []string {
 	return out
 }
 
+// clientPath is the embedded podman client; "docker" is Podman's docker-compatible name, as with the podman-docker package: the
+// same client with the same arguments.
+func clientPath(payload string) (string, error) {
+	path := filepath.Join(payload, "clients", "podman"+exeSuffix)
+	if _, err := os.Stat(path); err != nil {
+		return "", fmt.Errorf("this build carries no podman client (%s)", path)
+	}
+	return path, nil
+}
+
+// clientEnv is base with the connection to engine s and the compose provider set. They go in through the environment of one
+// call only; the user's own client configuration is not touched. DOCKER_HOST is what `podman compose` hands to the provider,
+// so it is the engine's Docker API endpoint.
+func clientEnv(base []string, payload string, s *engineState) []string {
+	provider := filepath.Join(payload, "clients", "docker-compose"+exeSuffix)
+	podmanHost, dockerHost := clientEndpoints(s)
+	env := setenv(base, "CONTAINER_HOST", podmanHost)
+	env = setenv(env, "CONTAINER_CONNECTION", "")
+	env = setenv(env, "DOCKER_HOST", dockerHost)
+	env = setenv(env, "PODMAN_COMPOSE_PROVIDER", provider)
+	return setenv(env, "PODMAN_COMPOSE_WARNING_LOGS", "false")
+}
+
 // runClient runs the embedded stock podman client (for "podman" and for "docker") against the user's engine, starting the engine first when it
 // is not running. The connection goes in through the environment of this one call only; the user's own client configuration
 // is not touched. Stdout carries only the client's output.
@@ -44,7 +67,7 @@ func runClient(tool string, args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	in := newInstance(home)
+	in := newInstance(home, instDefault)
 	s := in.running()
 	if s != nil {
 		clientNote(s)
@@ -57,7 +80,7 @@ func runClient(tool string, args []string) int {
 		if nerr == nil {
 			os.Stdout = null
 		}
-		rc, err := cmdStart(home, o)
+		rc, err := cmdStart(home, in, o)
 		os.Stdout = saved
 		if nerr == nil {
 			null.Close()
@@ -76,21 +99,11 @@ func runClient(tool string, args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	// "docker" is Podman's docker-compatible name, as with the podman-docker package: the same client with the same arguments.
-	path := filepath.Join(payload, "clients", "podman"+exeSuffix)
-	if _, err := os.Stat(path); err != nil {
-		return fail(fmt.Errorf("this build carries no podman client (%s)", path))
+	path, err := clientPath(payload)
+	if err != nil {
+		return fail(err)
 	}
-	provider := filepath.Join(payload, "clients", "docker-compose"+exeSuffix)
-	podmanHost, dockerHost := clientEndpoints(s)
-	// The connection and the compose provider go in through this call's environment only. DOCKER_HOST is what `podman compose`
-	// hands to the provider, so it is the engine's Docker API endpoint.
-	env := os.Environ()
-	env = setenv(env, "CONTAINER_HOST", podmanHost)
-	env = setenv(env, "CONTAINER_CONNECTION", "")
-	env = setenv(env, "DOCKER_HOST", dockerHost)
-	env = setenv(env, "PODMAN_COMPOSE_PROVIDER", provider)
-	env = setenv(env, "PODMAN_COMPOSE_WARNING_LOGS", "false")
+	env := clientEnv(os.Environ(), payload, s)
 	mark := engineLogMark(in)
 	rc := execClient(path, "podman", args, env) // returns only on Windows (Linux execs the client)
 	if rc != 0 && len(mark) > 0 {

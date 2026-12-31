@@ -14,7 +14,10 @@ One engine per user: all your containers run in one rootless gVisor sandbox that
   podman-portable podman    ARGS...     run the embedded podman client against your engine (starts it if needed)
   podman-portable docker    ARGS...     the same for the Docker CLI (docker compose included)
   podman-portable install   [--force]   put podman, docker and podman-portable on your PATH (opt-in); uninstall removes them
-  podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while the engine runs
+  podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while an engine runs
+  podman-portable android start [--timeout S] [--storage-driver D] [--disk-reserve MIB]   start Android (redroid)
+  podman-portable android stop | status | logs [-n N] [-f]   stop, show or read the logs of the android engine
+Android runs in its own engine instance (own sandbox, data and podman connection) and is reached with adb at 127.0.0.1:5555.
 
 start options:
   --share DIR            folder containers may bind-mount from (visible in the engine at the same path)

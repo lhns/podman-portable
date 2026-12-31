@@ -2425,7 +2425,7 @@
   title: Android instance in the launcher
   track: launcher
   kind: feature
-  state: next
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -2433,18 +2433,18 @@
   depends_on: []
   replaced_by: []
   lane: linux-ci
-  start: ''
+  start: 2026-12-31
   end: ''
   folded: []
   overview: false
   plain: podman-portable android start|stop|status runs Android (redroid) in its own engine instance with the Android runsc flags and device nodes, so the user's other containers are unaffected (ADR 0025).
-  notes: 'Owner accepted ADR 0025 (2026-12-30): fixed instance android, flags (--binder --ebpf --kernel-release=6.6.0) and device nodes (/dev/mapper/control, /dev/loop0..63) in a code table, android start runs the pinned redroid, no --share, Windows and Linux ship together; build may start on Linux. Evidence: topology probe (branch probe-android-topology, never merges; gw node sentry-android-nested-gaps).'
+  notes: 'Owner accepted ADR 0025 (2026-12-30): fixed instance android, flags (--binder --ebpf --kernel-release=6.6.0) and device nodes (/dev/mapper/control, /dev/loop0..63) in a code table, android start runs the pinned redroid, no --share, Windows and Linux ship together; build may start on Linux. Evidence: topology probe (branch probe-android-topology, never merges; gw node sentry-android-nested-gaps). 2026-12-31: started on branch android-instance (Linux first): instance table (flags, spec devices), android start|stop|status|logs, per-instance socket/uninstall/cleanup/upgrade/status; CI job android.yml (boot, Settings, verify, restart, default engine beside it).'
 
 - id: launcher-android-adb-port
   title: adb over the published port
   track: launcher
   kind: defect
-  state: next
+  state: in-progress
   outcome: unrated
   evidence: []
   verdict_quote: ''
@@ -2453,12 +2453,12 @@
   - launcher-android-instance
   replaced_by: []
   lane: linux-ci
-  start: ''
+  start: 2026-12-31
   end: ''
   folded: []
   overview: false
   plain: With redroid nested in the engine, adb connect 127.0.0.1:5555 on the published port accepts the TCP connection but the adb session stays offline, so scrcpy gets no frames. Fix before the android release.
-  notes: 'Topology probe rerun 5, pp 52740409361: podman port rd 5555/tcp -> 127.0.0.1:5555, ss shows LISTEN, adb connect ''failed to connect'', devices ''127.0.0.1:5555 offline''. Bare runsc baseline connects by container IP (22 frames). Which hop drops the session is unknown.'
+  notes: 'Topology probe rerun 5, pp 52740409361: podman port rd 5555/tcp -> 127.0.0.1:5555, ss shows LISTEN, adb connect ''failed to connect'', devices ''127.0.0.1:5555 offline''. Bare runsc baseline connects by container IP (22 frames). Which hop drops the session is unknown. 2026-12-31: android.yml collects per-hop evidence (host, engine loopback, container IP, echo control on 127.0.0.1- and 0.0.0.0-bound publishes, adbd side); its scrcpy-frames gate fails until fixed.'
 
 - id: launcher-two-nat-engines
   title: Two engines of one user

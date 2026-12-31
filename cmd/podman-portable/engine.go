@@ -74,8 +74,7 @@ func ping(sock string) bool {
 	return r.StatusCode == 200
 }
 
-func cmdLogs(home string, o *options) (int, error) {
-	in := newInstance(home)
+func cmdLogs(home string, in *instance, o *options) (int, error) {
 	logs := in.path("logs")
 	files, _ := filepath.Glob(filepath.Join(logs, "engine-*"))
 	if len(files) == 0 {
@@ -135,9 +134,8 @@ func tailLines(path string, n int) []string {
 	return ring
 }
 
-func cmdStart(home string, o *options) (int, error) {
-	in := newInstance(home)
-	// One engine per user (see userLockFor).
+func cmdStart(home string, in *instance, o *options) (int, error) {
+	// One engine per user and instance (see userLockFor).
 	release, err := userLockFor(in)
 	if err != nil {
 		return 1, err
@@ -149,8 +147,16 @@ func cmdStart(home string, o *options) (int, error) {
 	return startEngine(home, in, o)
 }
 
-func cmdStop(home string) (int, error) {
-	in := newInstance(home)
+// cmdStatusAll is `status`: the default engine as before, plus one line when the android engine runs.
+func cmdStatusAll(home string) (int, error) {
+	rc, err := cmdStatus(home, newInstance(home, instDefault))
+	if s := newInstance(home, instAndroid).running(); s != nil {
+		fmt.Printf("podman-portable: android: running (%s %d, version %s); details: podman-portable android status\n", pidWord, s.PID, s.Version)
+	}
+	return rc, err
+}
+
+func cmdStop(home string, in *instance) (int, error) {
 	s := in.running()
 	if s == nil {
 		fmt.Printf("podman-portable: %s not running\n", in.name)
@@ -163,8 +169,10 @@ func cmdStop(home string) (int, error) {
 }
 
 func cmdUninstall(home string, o *options) (int, error) {
-	if newInstance(home).running() != nil {
-		return 1, fmt.Errorf("the engine is running; stop it first (podman-portable stop)")
+	for _, name := range instanceNames {
+		if in := newInstance(home, name); in.running() != nil {
+			return 1, fmt.Errorf("the %s is running; stop it first (%s)", in.engineNoun(), in.stopCommand())
+		}
 	}
 	removeInstalled(home)
 	es, _ := os.ReadDir(home)

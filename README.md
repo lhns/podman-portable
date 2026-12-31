@@ -99,12 +99,12 @@ Use:
 
 `status` prints, for example:
 
-    podman system connection add --default podman-portable-default unix:///run/user/1000/podman-portable/podman.sock
-    DOCKER_HOST=unix:///run/user/1000/podman-portable/podman.sock
+    podman system connection add --default podman-portable-default unix:///run/user/1000/podman-portable/default/podman.sock
+    DOCKER_HOST=unix:///run/user/1000/podman-portable/default/podman.sock
 
 Options of `start`: `--share DIR` (a folder containers may bind-mount from; it is visible in the engine at the same path), `--storage-driver overlay|vfs`, `--disk-reserve MIB` (free space the engine keeps, default 256, 0 = off), `--timeout SECONDS`. As on Windows there is one engine per user, enforced by a lock file in the data folder; a second `start` attaches and says so.
 
-Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podman-portable`): `<version>/` is the unpacked runsc, its sidecars and the engine root (`rootfs/`); `instances/default/` holds `storage` (images, containers, volumes), `logs`, `engine.json` and the lock files. The socket is in `$XDG_RUNTIME_DIR/podman-portable/` (mode 0600 in a 0700 folder), or in `instances/default/sock/` without `XDG_RUNTIME_DIR`.
+Where things are: `$XDG_DATA_HOME/podman-portable` (default `~/.local/share/podman-portable`): `<version>/` is the unpacked runsc, its sidecars and the engine root (`rootfs/`); `instances/default/` holds `storage` (images, containers, volumes), `logs`, `engine.json` and the lock files. The socket is in `$XDG_RUNTIME_DIR/podman-portable/<name>/` (mode 0600 in a 0700 folder), or in `instances/<name>/sock/` without `XDG_RUNTIME_DIR`; `<name>` is `default`, or `android` for the Android instance (`podman-portable android start|stop|status|logs`: Android in its own engine with its own `instances/android/` data folder, adb on `127.0.0.1:5555`).
 
 Tested distributions (CI: start, a container, compose as an unprivileged user; the Ubuntu rows also run the 10-step acceptance):
 

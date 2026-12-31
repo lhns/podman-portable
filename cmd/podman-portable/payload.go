@@ -139,18 +139,21 @@ func removeOldVersions(home string) {
 	}
 }
 
-// runningVersionDirs names the folder below home that the running engine's runsc lives in (empty when none runs).
+// runningVersionDirs names the folders below home that the running engines' runsc live in (empty when none runs).
 func runningVersionDirs(home string) []string {
-	s := newInstance(home).running()
-	if s == nil {
-		return nil
-	}
 	var keep []string
-	if rel, err := filepath.Rel(home, s.Runsc); err == nil && !strings.HasPrefix(rel, "..") {
-		keep = append(keep, strings.Split(filepath.ToSlash(rel), "/")[0])
+	for _, name := range instanceNames {
+		s := newInstance(home, name).running()
+		if s == nil {
+			continue
+		}
+		if rel, err := filepath.Rel(home, s.Runsc); err == nil && !strings.HasPrefix(rel, "..") {
+			keep = append(keep, strings.Split(filepath.ToSlash(rel), "/")[0])
+		}
+		// The version name too: a state without a usable path must not let its folder go.
+		keep = append(keep, unsafeName.ReplaceAllString(s.Version, "_"))
 	}
-	// The version name too: a state without a usable path must not let its folder go.
-	return append(keep, unsafeName.ReplaceAllString(s.Version, "_"))
+	return keep
 }
 
 // cleanOldVersions removes, under the unpack lock, the sibling folders of the current version that hold a payload.json

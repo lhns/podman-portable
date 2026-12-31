@@ -1,0 +1,113 @@
+# The `android` instance (ADR 0025) on a Linux runner: `podman-portable android start` runs redroid 15 as the container
+# `android` in its own engine; the job checks boot, Settings, adb, scrcpy, a system_server restart, the BPF network checks
+# (gvisor-windows' android-probe scripts), the default engine beside it, and stop/uninstall/restart. ci/android-test.sh
+# writes one PASS/FAIL line per gate; the last step fails the job when a required gate is not PASS.
+# It runs on push to android-instance because a new workflow cannot be dispatched before it is on main.
+name: android
+on:
+  push:
+    branches: [android-instance]
+  workflow_dispatch:
+    inputs:
+      gvisor_ref: {description: 'gvisor-windows ref (runsc and the probe scripts)', default: '5ae8c517b8c692c0feab26ac0744def6a2fb4e8b'}
+      minutes: {description: 'minutes to wait for sys.boot_completed', default: '10'}
+      debug: {description: 'runsc --debug --debug-log for the run (logs go into the artifact)', type: boolean, default: false}
+      tag: {description: 'label for the artifact name', default: 'base'}
+env:
+  GW_SHA: 5ae8c517b8c692c0feab26ac0744def6a2fb4e8b
+  PODMAN_VERSION: "6.2.0"
+  DOCKER_VERSION: "27.3.1"
+  # gates that fail the job; a gate missing from gates.txt counts as failed
+  REQUIRED: >-
+    android-start android-devices boot android-kernel android-status settings adb-published scrcpy-frames restart verify
+    default-kernel default-no-android-devices side-by-side uninstall-refuses android-stop android-restart
+jobs:
+  launcher:
+    uses: ./.github/workflows/build.yml
+    with:
+      gvisor_ref: ${{ inputs.gvisor_ref || '5ae8c517b8c692c0feab26ac0744def6a2fb4e8b' }}
+      windows: false
+  android:
+    needs: launcher
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lhns/gvisor-windows, ref: "${{ inputs.gvisor_ref || env.GW_SHA }}", path: gvisor-windows, sparse-checkout: test/android-probe}
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-linux-amd64", path: dl}
+      - name: Clients and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools /opt/ci/out
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-$DOCKER_VERSION.tgz" | tar xz -C /tmp docker/docker
+          sudo install -m755 /tmp/docker/docker /opt/ci/tools/docker
+          sudo cp -r gvisor-windows/test/android-probe /opt/ci/ap
+          sudo cp ci/android-test.sh /opt/ci/
+          sudo chmod -R a+rX /opt/ci; sudo chmod 777 /opt/ci/out
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+          sudo install -d -o ci -g ci /home/ci/dbg
+      - name: Test the android instance, as the user
+        timeout-minutes: 65
+        continue-on-error: true
+        env:
+          MINUTES: ${{ inputs.minutes || '10' }}
+          DEBUG: ${{ inputs.debug || false }}
+        run: |
+          # the launcher adds the android runsc flags itself; only the debug log is a CI choice
+          extra=()
+          [ "$DEBUG" = true ] && extra=("RUNSC_EXTRA_FLAGS=--debug --debug-log=/home/ci/dbg/")
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
+            "${extra[@]}" \
+            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman DOCKER=/opt/ci/tools/docker P=/opt/ci/ap OUT=/opt/ci/out \
+            MIN="$MINUTES" \
+            bash /opt/ci/android-test.sh 2>&1 | tee /opt/ci/out/android-test.log
+      - name: Summary
+        if: always()
+        run: |
+          O=/opt/ci/out
+          sudo chown -R "$USER" "$O" /home/ci/dbg || true
+          {
+            echo "### android instance (kernel 6.6.0)"
+            echo '| gate | result | required | detail |'; echo '|---|---|---|---|'
+            while read -r res name detail; do
+              req=no; case " $REQUIRED " in *" $name "*) req=yes;; esac
+              echo "| $name | $res | $req | $(echo "$detail" | cut -c1-200 | tr '|' '/') |"
+            done < $O/gates.txt
+            echo; echo '```'
+            echo "timings (seconds):"; cat $O/timings.txt 2>/dev/null
+            echo; grep -h 'android-test: MEMORY' $O/android-test.log 2>/dev/null | sed 's/^android-test: //'
+            echo; echo "settings checks:"; cat $O/inside/checks.txt 2>/dev/null
+            echo; echo "media:"; cat $O/media/gates.txt 2>/dev/null
+            echo; echo "restart:"; cat $O/restart/gates.txt 2>/dev/null
+            echo; echo "verify:"; cat $O/inside/verify.txt 2>/dev/null
+            echo; echo "adb (host, published port):"; head -40 $O/adb-diag/a-host.txt 2>/dev/null
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for i in default android; do
+            sudo cp -r "/home/ci/.local/share/podman-portable/instances/$i/logs" "$O/engine-logs-$i" || true
+          done
+          if [ -n "$(ls -A /home/ci/dbg 2>/dev/null)" ]; then
+            mkdir -p $O/runsc-logs; for f in /home/ci/dbg/*; do
+              if command -v zstd >/dev/null; then zstd -q -T0 -12 -c "$f" > "$O/runsc-logs/$(basename "$f").zst"
+              else gzip -6 -c "$f" > "$O/runsc-logs/$(basename "$f").gz"; fi
+            done || true
+          fi
+          sudo chmod -R a+rX $O || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "android-${{ inputs.tag || 'base' }}", path: /opt/ci/out, retention-days: 7}
+      - name: Required gates
+        if: always()
+        run: |
+          fail=0
+          for g in $REQUIRED; do
+            grep -q "^PASS $g " /opt/ci/out/gates.txt 2>/dev/null || { echo "::error::gate $g is not PASS: $(grep -m1 "^[A-Z]* $g " /opt/ci/out/gates.txt 2>/dev/null || echo 'missing')"; fail=1; }
+          done
+          exit $fail
