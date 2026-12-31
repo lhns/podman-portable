@@ -96,7 +96,7 @@ func TestClientEnv(t *testing.T) {
 
 func TestAndroidRunArgs(t *testing.T) {
 	a := strings.Join(androidRunArgs(), " ")
-	want := "run -d --name android --privileged --restart unless-stopped -p 127.0.0.1:5555:5555 " + androidImage + " androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true"
+	want := "run -d --name android --privileged --restart unless-stopped -p 127.0.0.1:5555:5555 -v android-data:/data " + androidImage + " androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true"
 	if !strings.Contains(a, "@sha256:") || a != want {
 		t.Errorf("run args %q", a)
 	}
