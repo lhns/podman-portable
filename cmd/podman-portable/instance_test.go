@@ -106,8 +106,14 @@ func TestNeedsRecreate(t *testing.T) {
 	if needsRecreate("") || needsRecreate(androidImage) {
 		t.Error("recreate for the pinned image or an unknown one")
 	}
-	if !needsRecreate("docker.io/redroid/redroid:old") {
-		t.Error("no recreate for another image")
+	// podman's ImageName of a container run from the pin drops the tag (CI run 53011440987)
+	if needsRecreate("docker.io/redroid/redroid@sha256:b51bde9cef80f7bd7581148192f2b2f4d41f23c6344cfe88eceeb8ddd67490ee") {
+		t.Error("recreate for the pin reported without its tag")
+	}
+	for _, other := range []string{"docker.io/redroid/redroid:old", "docker.io/redroid/redroid:15.0.0_64only-250627", "docker.io/redroid/redroid@sha256:0000"} {
+		if !needsRecreate(other) {
+			t.Errorf("no recreate for %s", other)
+		}
 	}
 }
 

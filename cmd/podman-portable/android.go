@@ -141,9 +141,10 @@ func (c *androidClient) containerImage() string {
 	return img
 }
 
-// needsRecreate says whether the container was made from another image than this version pins ("" is unknown: no).
+// needsRecreate says whether the container was made from another image than this version pins ("" is unknown: no). The
+// digest decides: podman reports a name@digest reference without its tag (docker.io/redroid/redroid@sha256:...).
 func needsRecreate(have string) bool {
-	return have != "" && have != androidImage
+	return have != "" && !strings.HasSuffix(have, androidImage[strings.LastIndex(androidImage, "@"):])
 }
 
 // recreate replaces the container by one from the pinned image. Android's data is in the volume android-data, which is kept.
