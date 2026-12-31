@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 const (
 	androidImage     = "docker.io/redroid/redroid:15.0.0_64only-250627@sha256:b51bde9cef80f7bd7581148192f2b2f4d41f23c6344cfe88eceeb8ddd67490ee"
 	androidContainer = "android"
+	// androidDataVolume holds Android's /data, so it survives upgrades and image-pin changes; `android reset` deletes it.
+	androidDataVolume = "android-data"
 	// androidPublish is the one place that says where adb is published on the host.
 	androidPublish = "127.0.0.1:5555:5555"
 	adbAddr        = "127.0.0.1:5555"
@@ -24,7 +27,7 @@ var androidBootArgs = []string{"androidboot.redroid_gpu_mode=guest", "androidboo
 
 // androidRunArgs are the arguments of `podman run` for the container; androidExtraRunArgs is the per-OS hook.
 func androidRunArgs() []string {
-	a := []string{"run", "-d", "--name", androidContainer, "--privileged", "--restart", "unless-stopped", "-p", androidPublish}
+	a := []string{"run", "-d", "--name", androidContainer, "--privileged", "--restart", "unless-stopped", "-p", androidPublish, "-v", androidDataVolume + ":/data"}
 	a = append(a, androidExtraRunArgs()...)
 	a = append(a, androidImage)
 	return append(a, androidBootArgs...)
@@ -40,7 +43,7 @@ func parseAndroid(args []string) (string, *options, error) {
 	}
 	sub := args[0]
 	switch sub {
-	case "start", "stop", "status", "logs":
+	case "start", "stop", "status", "logs", "reset":
 	default:
 		return "", nil, errUsage
 	}
@@ -61,7 +64,7 @@ func parseAndroid(args []string) (string, *options, error) {
 func runAndroid(args []string) int {
 	sub, o, err := parseAndroid(args)
 	if errors.Is(err, errUsage) {
-		fmt.Fprintf(os.Stderr, "usage: podman-portable android start|stop|status|logs [options]\n\n")
+		fmt.Fprintf(os.Stderr, "usage: podman-portable android start|stop|status|logs|reset [options]\n\n")
 		fmt.Fprintf(os.Stderr, usage, version)
 		return 2
 	}
@@ -79,6 +82,8 @@ func runAndroid(args []string) int {
 				rc, err = cmdAndroidStatus(home, in)
 			case "logs":
 				rc, err = cmdLogs(home, in, o)
+			case "reset":
+				rc, err = cmdAndroidReset(home, in, o)
 			}
 		}
 	}
@@ -136,15 +141,30 @@ func (c *androidClient) containerImage() string {
 	return img
 }
 
-// pinNote says what to do when the container was made from another image than this version pins. The container is never
-// recreated by the launcher: Android's data lives in its writable layer and would be lost.
-func pinNote(have string) string {
-	if have == "" || have == androidImage {
-		return ""
+// needsRecreate says whether the container was made from another image than this version pins ("" is unknown: no).
+func needsRecreate(have string) bool {
+	return have != "" && have != androidImage
+}
+
+// recreate replaces the container by one from the pinned image. Android's data is in the volume android-data, which is kept.
+func (c *androidClient) recreate(have string) error {
+	fmt.Printf("podman-portable: the android container runs %s; recreating it from %s (Android's data in volume %s is kept)\n",
+		have, androidImage, androidDataVolume)
+	if err := c.run("rm", "-f", "--ignore", androidContainer); err != nil {
+		return fmt.Errorf("could not remove the android container: %v", err)
 	}
-	return fmt.Sprintf("podman-portable: note: the android container runs %s; this version pins %s.\n"+
-		"  It keeps running the old image so Android's data stays. To move to the new image (this deletes Android's data):\n"+
-		"  podman --url <socket of android status> rm -f %s, then podman-portable android start", have, androidImage, androidContainer)
+	return c.pullAndRun()
+}
+
+func (c *androidClient) pullAndRun() error {
+	fmt.Printf("podman-portable: pulling %s\n", androidImage)
+	if err := c.run("pull", androidImage); err != nil {
+		return fmt.Errorf("pull of the android image failed: %v", err)
+	}
+	if err := c.run(androidRunArgs()...); err != nil {
+		return fmt.Errorf("could not run the android container: %v", err)
+	}
+	return nil
 }
 
 // bootCompleted says whether Android reports sys.boot_completed=1; any failure is "no".
@@ -167,28 +187,69 @@ func cmdAndroidStart(home string, in *instance, o *options) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	switch c.containerState() {
-	case "running":
-		if n := pinNote(c.containerImage()); n != "" {
-			fmt.Println(n)
+	state := c.containerState()
+	if have := c.containerImage(); state != "absent" && needsRecreate(have) {
+		if err := c.recreate(have); err != nil {
+			return 1, err
 		}
-	case "absent":
-		fmt.Printf("podman-portable: pulling %s\n", androidImage)
-		if err := c.run("pull", androidImage); err != nil {
-			return 1, fmt.Errorf("pull of the android image failed: %v", err)
-		}
-		if err := c.run(androidRunArgs()...); err != nil {
-			return 1, fmt.Errorf("could not run the android container: %v", err)
-		}
-	default:
-		if n := pinNote(c.containerImage()); n != "" {
-			fmt.Println(n)
-		}
-		if err := c.run("start", androidContainer); err != nil {
-			return 1, fmt.Errorf("could not start the android container: %v", err)
+	} else {
+		switch state {
+		case "running":
+		case "absent":
+			if err := c.pullAndRun(); err != nil {
+				return 1, err
+			}
+		default:
+			if err := c.run("start", androidContainer); err != nil {
+				return 1, fmt.Errorf("could not start the android container: %v", err)
+			}
 		}
 	}
 	return cmdAndroidStatus(home, in)
+}
+
+// yes says whether a confirmation answer is y or yes (any case).
+func yes(answer string) bool {
+	a := strings.ToLower(strings.TrimSpace(answer))
+	return a == "y" || a == "yes"
+}
+
+// cmdAndroidReset deletes the container and the data volume; it asks first unless --yes, and refuses without a terminal.
+func cmdAndroidReset(home string, in *instance, o *options) (int, error) {
+	if !o.yes {
+		if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
+			return 1, errors.New("android reset needs --yes when not run in a terminal")
+		}
+		fmt.Printf("This deletes Android's data (container %s and volume %s). Continue? [y/N] ", androidContainer, androidDataVolume)
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if !yes(line) {
+			fmt.Println("podman-portable: android reset: cancelled")
+			return 1, nil
+		}
+	}
+	if in.running() == nil {
+		if rc, err := cmdStart(home, in, o); err != nil || rc != 0 {
+			return rc, err
+		}
+	}
+	s := in.running()
+	if s == nil {
+		return 1, fmt.Errorf("the android engine did not stay up; see %s", in.path("logs"))
+	}
+	c, err := newAndroidClient(s)
+	if err != nil {
+		return 1, err
+	}
+	if err := c.run("rm", "-f", "--ignore", androidContainer); err != nil {
+		return 1, fmt.Errorf("could not remove the android container: %v", err)
+	}
+	if err := c.run("volume", "exists", androidDataVolume); err == nil {
+		if err := c.run("volume", "rm", "-f", androidDataVolume); err != nil {
+			return 1, fmt.Errorf("could not remove the volume %s: %v", androidDataVolume, err)
+		}
+	}
+	fmt.Println("podman-portable: android reset: container and data removed; the next android start begins fresh")
+	return 0, nil
 }
 
 // cmdAndroidStatus is the status of the instance plus its container and adb lines.

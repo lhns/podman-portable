@@ -129,7 +129,8 @@ step_boot() {
   mem "android engine, container $( [ "$BOOTED" = 1 ] && echo booted || echo not booted )" | tee "$OUT/mem-android.txt"
   CID=$(pa inspect -f '{{.Id}}' "$CN" 2>/dev/null)   # kept to tell a restarted container from a recreated one
   k=$(dx /system/bin/uname -r 2>&1 | tr -d '\r')
-  if [ "$k" = 6.6.0 ]; then gate PASS android-kernel "uname -r: $k"; else gate FAIL android-kernel "uname -r: '$k' (want 6.6.0)"; fi
+  # runsc appends -gvisor to the release it reports
+  if [ "$k" = 6.6.0-gvisor ]; then gate PASS android-kernel "uname -r: $k"; else gate FAIL android-kernel "uname -r: '$k' (want 6.6.0-gvisor)"; fi
   st=$("$EXE" android status 2>&1); rc=$?
   echo "$st" | tee "$OUT/android-status-2.txt"
   # the android: line of the status block is indented; the first line (podman-portable: android: running) is not
@@ -316,6 +317,28 @@ adb_diag_control() { # d. no adb at all: does a published TCP port carry data fr
   cat "$o"
 }
 
+# The same echo control in the default engine of this build (no android flags), from the host and from the engine's own
+# loopback: tells a published-port fault of this gvisor-windows ref from one of the android instance's flags. Not required.
+published_control() {
+  local o=$D/f-default-echo.txt r
+  {
+    pd run -d --name diag-echo-3 -p 127.0.0.1:7003:7000 $PYIMG python3 -c "$ECHO_SRV" 7000 2>&1
+    pd run -d --name diag-echo-4 -p 7004:7000 $PYIMG python3 -c "$ECHO_SRV" 7000 2>&1
+    sleep 3
+    for p in 7003 7004; do timeout 40 python3 /tmp/echo-client.py $p 2>&1; done
+    # the engines see no host folder (no share), so the client script goes in on stdin
+    echo "## from the default engine's loopback (host-network container): 7004"
+    timeout 60 "$PODMAN" --url "$DSOCK" run --rm -i --network host $PYIMG python3 - 7004 < /tmp/echo-client.py 2>&1
+    echo "## from the android engine's loopback (host-network container): a fresh 0.0.0.0-bound echo on 7005"
+    pa run -d --name diag-echo-5 -p 7005:7000 $PYIMG python3 -c "$ECHO_SRV" 7000 2>&1; sleep 3
+    timeout 60 "$PODMAN" --url "$ASOCK" run --rm -i --network host $PYIMG python3 - 7005 < /tmp/echo-client.py 2>&1
+    pd rm -f diag-echo-3 diag-echo-4 >/dev/null 2>&1; pa rm -f diag-echo-5 >/dev/null 2>&1
+  } > "$o" 2>&1
+  cat "$o"
+  r=$(grep -E '^port 700[34]:' "$o" | tr '\n' ' ')
+  if grep -q '^port 7004: banner yes, echoed 65536' "$o"; then gate PASS default-published-port "$r"; else gate FAIL default-published-port "$r"; fi
+}
+
 adb_diag_forward() { # e. adb through a 0.0.0.0-bound published port (a forwarder container to the container IP)
   local o=$D/e-forward.txt
   TRACE=e
@@ -390,12 +413,13 @@ step_default() {
   [ "$rc" = 0 ] && [ -n "$DSOCK" ] || { gate FAIL default-kernel "no default engine"; gate FAIL default-no-android-devices "no default engine"; }
   if [ -n "$DSOCK" ]; then
     k=$(pd run --rm $ALPINE uname -r 2>&1 | tr -d '\r' | tail -1)
-    if [ "$k" = 4.19.0 ]; then gate PASS default-kernel "uname -r: $k"; else gate FAIL default-kernel "uname -r: '$k' (want 4.19.0)"; fi
+    if [ "$k" = 4.19.0-gvisor ]; then gate PASS default-kernel "uname -r: $k"; else gate FAIL default-kernel "uname -r: '$k' (want 4.19.0-gvisor)"; fi
     o=$(pd run --rm --privileged $ALPINE sh -c 'for p in /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/mapper/control /dev/loop0; do [ -e "$p" ] && echo "FOUND $p"; done; echo checked' 2>&1)
     echo "$o" > "$OUT/default-devices.txt"
     if echo "$o" | grep -qx checked && ! echo "$o" | grep -q FOUND; then gate PASS default-no-android-devices "none of binder*, mapper/control, loop0"
     else gate FAIL default-no-android-devices "$(echo "$o" | tr '\n' ' ' | cut -c1-200)"; fi
   fi
+  [ -n "$DSOCK" ] && published_control
   mem "both engines running" | tee "$OUT/mem-both.txt"
   # side by side: both engines answer and a container runs in default while Android keeps running
   local s_rc a_rc c w
@@ -438,6 +462,50 @@ step_lifecycle() {
   "$EXE" android stop 2>&1 | tee -a "$OUT/android-stop.txt"
 }
 
+# ---------------------------------------------------------------- 15-16. the data volume: pin change, reset
+OLDREF=docker.io/redroid/redroid:15.0.0_64only-250627   # the pin's tag without its digest: a different image name, same image
+step_data_volume() {
+  local t0 rc o marker after img
+  # 15. a container made from another image name is recreated by the next start; /data (volume android-data) survives
+  "$EXE" android start --timeout 600 2>&1 | tee "$OUT/android-data-start.txt"; rc=${PIPESTATUS[0]}
+  if [ "$rc" != 0 ] || ! wait_boot $((MIN * 60)); then gate FAIL pin-recreate-keeps-data "no boot before the marker (start rc=$rc)"; else
+    marker=$(dx /system/bin/sh -c 'echo pp-$RANDOM > /data/local/tmp/pp-marker; cat /data/local/tmp/pp-marker' | tr -d '\r')
+    log "marker written: $marker"
+    pa rm -f "$CN" >/dev/null 2>&1
+    pa run -d --name "$CN" --privileged --restart unless-stopped -p 127.0.0.1:5555:5555 -v android-data:/data "$OLDREF" \
+      androidboot.redroid_gpu_mode=guest androidboot.use_memfd=true 2>&1 | tail -3
+    t0=$(now)
+    o=$("$EXE" android start --timeout 600 2>&1); rc=$?; echo "$o" | tee "$OUT/android-recreate.txt"
+    img=$(pa inspect -f '{{.ImageName}}' "$CN" 2>/dev/null)
+    if wait_boot $((MIN * 60)); then after=$(dx /system/bin/sh -c 'cat /data/local/tmp/pp-marker' 2>/dev/null | tr -d '\r'); else after="(no boot)"; fi
+    timing pin-recreate "$(( $(now) - t0 ))"
+    if [ "$rc" = 0 ] && echo "$o" | grep -q recreating && echo "$img" | grep -q '@sha256:b51bde9c' && [ -n "$marker" ] && [ "$after" = "$marker" ]; then
+      gate PASS pin-recreate-keeps-data "recreated to the pin; marker $marker kept"
+    else
+      gate FAIL pin-recreate-keeps-data "rc=$rc recreating=$(echo "$o" | grep -c recreating) image=$img marker='$marker' after='$after'"
+    fi
+  fi
+
+  # 16. android reset: refuses without --yes and a terminal, then deletes container and volume
+  local rc1 rc2 vol1 vol2 cabs
+  "$EXE" android reset < /dev/null > "$OUT/android-reset-refused.txt" 2>&1; rc1=$?
+  pa volume exists android-data; vol1=$?
+  "$EXE" android reset --yes 2>&1 | tee "$OUT/android-reset.txt"; rc2=${PIPESTATUS[0]}
+  pa volume exists android-data; vol2=$?
+  pa container exists "$CN"; cabs=$?
+  rc=0
+  "$EXE" android start --timeout 600 2>&1 | tee "$OUT/android-after-reset.txt"; rc=${PIPESTATUS[0]}
+  if [ "$rc" = 0 ] && wait_boot $((MIN * 60)); then
+    dx /system/bin/sh -c 'test -e /data/local/tmp/pp-marker'; after=$?
+  else after="no boot (rc=$rc)"; fi
+  if [ "$rc1" != 0 ] && [ "$vol1" = 0 ] && [ "$rc2" = 0 ] && [ "$vol2" = 1 ] && [ "$cabs" = 1 ] && [ "$after" = 1 ]; then
+    gate PASS reset-empties "refused without --yes (rc=$rc1); reset rc=0 removed volume and container; marker gone after a fresh start"
+  else
+    gate FAIL reset-empties "refused rc=$rc1 volume-before=$vol1 reset rc=$rc2 volume-after=$vol2 container-exists=$cabs marker-test=$after (want !=0 0 0 1 1 1)"
+  fi
+  "$EXE" android stop 2>&1 | tee -a "$OUT/android-stop.txt"
+}
+
 # ---------------------------------------------------------------- main
 BOOTED=0 CID="" CIP=""
 if step_start; then
@@ -454,6 +522,7 @@ if step_start; then
   fi
   step_default
   step_lifecycle
+  step_data_volume
 fi
 # whatever is still running (a failed step may have left an engine up); the run is judged on gates.txt
 cleanup

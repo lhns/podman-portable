@@ -21,6 +21,7 @@ env:
   REQUIRED: >-
     android-start android-devices boot android-kernel android-status settings adb-published scrcpy-frames restart verify
     default-kernel default-no-android-devices side-by-side uninstall-refuses android-stop android-restart
+    pin-recreate-keeps-data reset-empties
 jobs:
   launcher:
     uses: ./.github/workflows/build.yml

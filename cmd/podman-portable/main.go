@@ -77,6 +77,8 @@ type options struct {
 	timeout, lines int
 	follow, purge  bool
 	force          bool
+	// yes is android reset --yes.
+	yes bool
 	// Set only by an upgrade that starts the engine from a recorded state (see upgrade.go).
 	payloadDir, stateVersion, natDNS string
 	spec                             []byte
@@ -158,6 +160,7 @@ func newFlagSet(cmd string, o *options) *flag.FlagSet {
 	fs.BoolVar(&o.follow, "f", false, "follow the logs")
 	fs.BoolVar(&o.force, "force", false, "install: replace podman and docker in the folder even if they are not ours")
 	fs.BoolVar(&o.purge, "purge-data", false, "uninstall: delete the data folder too")
+	fs.BoolVar(&o.yes, "yes", false, "android reset: no confirmation")
 	return fs
 }
 

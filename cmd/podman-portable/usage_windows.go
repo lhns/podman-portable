@@ -17,6 +17,7 @@ One engine per Windows user: all your containers run in one sandbox that behaves
   podman-portable uninstall [--purge-data]   remove the unpacked files; refuses while an engine runs
   podman-portable android start [--timeout S] [--storage-driver D] [--disk-reserve MIB]   start Android (redroid)
   podman-portable android stop | status | logs [-n N] [-f]   stop, show or read the logs of the android engine
+  podman-portable android reset [--yes]   delete Android's data (container and volume android-data)
 Android runs in its own engine instance (own sandbox, data and podman connection) and is reached with adb at 127.0.0.1:5555.
 
 start options:

@@ -102,11 +102,34 @@ func TestAndroidRunArgs(t *testing.T) {
 	}
 }
 
-func TestPinNote(t *testing.T) {
-	if pinNote("") != "" || pinNote(androidImage) != "" {
-		t.Error("a note for the pinned image or an unknown one")
+func TestNeedsRecreate(t *testing.T) {
+	if needsRecreate("") || needsRecreate(androidImage) {
+		t.Error("recreate for the pinned image or an unknown one")
 	}
-	if n := pinNote("docker.io/redroid/redroid:old"); !strings.Contains(n, "docker.io/redroid/redroid:old") || !strings.Contains(n, androidImage) {
-		t.Errorf("note: %q", n)
+	if !needsRecreate("docker.io/redroid/redroid:old") {
+		t.Error("no recreate for another image")
+	}
+}
+
+func TestAndroidReset(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		yes  bool
+	}{{[]string{"reset"}, false}, {[]string{"reset", "--yes"}, true}} {
+		sub, o, err := parseAndroid(c.args)
+		if err != nil || sub != "reset" || o.yes != c.yes {
+			t.Errorf("%v: %q %v %v", c.args, sub, o, err)
+		}
+	}
+	for a, want := range map[string]bool{"y\n": true, "YES\n": true, "Y": true, "": false, "\n": false, "n\n": false, "maybe": false} {
+		if yes(a) != want {
+			t.Errorf("yes(%q) = %v", a, !want)
+		}
+	}
+}
+
+func TestAndroidRunArgsData(t *testing.T) {
+	if !strings.Contains(strings.Join(androidRunArgs(), " "), "-v android-data:/data") {
+		t.Error("no data volume")
 	}
 }
