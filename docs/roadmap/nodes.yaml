@@ -2168,7 +2168,7 @@
   folded: []
   overview: false
   plain: Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights.
-  notes: 'Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid''s init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART''s JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative. 2026-12-28: Started 2026-12-26 (owner, in parallel with v0.11.0; the edit on branch android-census brought to main). State 2026-12-28, all on the Linux engine (gvisor-windows sentry-binder: binder in the Sentry, ADR 0077, loop devices and read-only ext4 for the APEXes, ADR 0078, eBPF hooks): redroid''s Android 15 boots to sys.boot_completed=1, Settings starts (am start -W, top-resumed), the network is connected and the screen is reachable through scrcpy. Next: the same on the Windows engine.'
+  notes: 'Owner idea 2026-12-15, not needed now. Needs gw:sentry-binder (binder in the Sentry). Then: redroid''s init, SurfaceFlinger with software rendering, display through scrcpy/VNC over a published port; ART''s JIT works since ADR 0059 (shared executable memory). arm64-only apps need ARM translation (ndk_translation or libhoudini), which ties to foreign-architecture support. Waydroid needs binder too and LXC; Android Translation Layer (no binder, partial Android APIs, needs a Wayland or X display on Windows) is the lighter alternative. 2026-12-28: Started 2026-12-26 (owner, in parallel with v0.11.0; the edit on branch android-census brought to main). State 2026-12-28, all on the Linux engine (gvisor-windows sentry-binder: binder in the Sentry, ADR 0077, loop devices and read-only ext4 for the APEXes, ADR 0078, eBPF hooks): redroid''s Android 15 boots to sys.boot_completed=1, Settings starts (am start -W, top-resumed), the network is connected and the screen is reachable through scrcpy. Next: the same on the Windows engine. 2026-12-31: 2026-12-31: ADR 0025 accepted (owner 2026-12-30): Android runs in its own instance (launcher-android-instance); nested boot proven by the topology probe (gw sentry-android-nested-gaps); before release: launcher-android-adb-port, launcher-two-nat-engines; Windows and Linux ship together.'
 
 - id: engine-zombie-conmon
   title: Zombie conmon in the engine
@@ -2420,3 +2420,61 @@
   overview: false
   plain: 'A container whose processes keep every CPU busy and that has no CPU limit leaves the Windows engine almost no CPU: starting another container takes about 20 s native and about 80 s in the rewrite modes (v0.11.0: no answer within an hour in the rewrite modes). Workaround: --cpus below the CPU count. Top priority after v0.11.1 (owner, 2026-12-30).'
   notes: 'A/B on one runner, windows-profile 52601217278 (gvisor-windows branch diag-busystart, appstart kind busystart; results 3zm): container A with 8 busy loops and no CPU flags; start of container B native v0.11.0 14.4 to 17.0 s, v0.11.1 18.9 to 23.3 s; rewrite and rewrite-fxsave v0.11.0 no answer within 3,600 s (runsc 0.00 to 0.01 cores, stubs 3.95), v0.11.1 72 to 91 s; idle about 1 s on both. Containers in a CPU job keep 100 ms debugger polls (a09466bac9) and start in 0.4 to 2.8 s under 8 busy processes (oom cpu-shares-*-start). Engine side: gw:platform-busy-guest-engine-share. Rerun with a 240 s limit per call: 52634601713. 2026-12-30: Rerun with a 240 s limit per podman call, windows-profile 52634601713 (diag-busystart 85620e2cbb, 12 sessions, one runner, 6 busy rounds per engine and mode): start of container B under A''s 8 busy loops, no CPU flags: native v0.11.0 12.8 to 20.1 s, v0.11.1 18.9 to 27.2 s (run --rm 22.6 to 27.0 against 32.3 to 47.9 s, exec 7.0 to 10.0 against 9.3 to 10.9 s); rewrite and rewrite-fxsave v0.11.0: the first busy start timed out at 240 s in all 4 sessions and podman info then timed out at 60 s too (the engine starved, not answering); v0.11.1 rewrite 55.9 to 82.0 s, rewrite-fxsave 54.9 to 94.8 s (run --rm 86 to 143 s, exec 18 to 30 s). Idle: 0.48 to 1.15 s on both engines. Confirms 52601217278. Measurement tooling: branch diag-busystart (appstart kind busystart), kept until this is fixed or moved into windows.'
+
+- id: launcher-android-instance
+  title: Android instance in the launcher
+  track: launcher
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: linux-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: podman-portable android start|stop|status runs Android (redroid) in its own engine instance with the Android runsc flags and device nodes, so the user's other containers are unaffected (ADR 0025).
+  notes: 'Owner accepted ADR 0025 (2026-12-30): fixed instance android, flags (--binder --ebpf --kernel-release=6.6.0) and device nodes (/dev/mapper/control, /dev/loop0..63) in a code table, android start runs the pinned redroid, no --share, Windows and Linux ship together; build may start on Linux. Evidence: topology probe (branch probe-android-topology, never merges; gw node sentry-android-nested-gaps).'
+
+- id: launcher-android-adb-port
+  title: adb over the published port
+  track: launcher
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - launcher-android-instance
+  replaced_by: []
+  lane: linux-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: With redroid nested in the engine, adb connect 127.0.0.1:5555 on the published port accepts the TCP connection but the adb session stays offline, so scrcpy gets no frames. Fix before the android release.
+  notes: 'Topology probe rerun 5, pp 52740409361: podman port rd 5555/tcp -> 127.0.0.1:5555, ss shows LISTEN, adb connect ''failed to connect'', devices ''127.0.0.1:5555 offline''. Bare runsc baseline connects by container IP (22 frames). Which hop drops the session is unknown.'
+
+- id: launcher-two-nat-engines
+  title: Two engines of one user
+  track: launcher
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on: []
+  replaced_by: []
+  lane: windows-ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: Check that the default engine and the android instance of one user run side by side on windows-nat without host-port or DNS forwarding clashes.
+  notes: 'ADR 0025 owner answer (2026-12-30): examine before the android release.'
