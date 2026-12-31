@@ -114,7 +114,8 @@ func TestRunscFlagsPerInstance(t *testing.T) {
 func TestSocketPathPerInstance(t *testing.T) {
 	home, run := t.TempDir(), t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", run)
-	if got := socketPath(newInstance(home, instDefault)); got != filepath.Join(run, "podman-portable", "default", "podman.sock") {
+	// The default engine keeps the path of releases before the android instance: users' DOCKER_HOST and connections name it.
+	if got := socketPath(newInstance(home, instDefault)); got != filepath.Join(run, "podman-portable", "podman.sock") {
 		t.Errorf("default: %s", got)
 	}
 	if got := socketPath(newInstance(home, instAndroid)); got != filepath.Join(run, "podman-portable", "android", "podman.sock") {

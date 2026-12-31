@@ -30,10 +30,14 @@ func printConnect(i *instance, s *engineState) {
 	fmt.Printf("  config:  %s\n", i.path("config"))
 }
 
-// socketPath is where the client socket goes: a folder only this user can enter (one per instance), in $XDG_RUNTIME_DIR when there is one.
+// socketPath is where the client socket goes: a folder only this user can enter, in $XDG_RUNTIME_DIR when there is one. The
+// default engine keeps the path it always had (users' DOCKER_HOST and connections name it); other instances get a subfolder.
 func socketPath(in *instance) string {
 	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" && filepath.IsAbs(d) {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
+			if in.name == instDefault {
+				return filepath.Join(d, "podman-portable", "podman.sock")
+			}
 			return filepath.Join(d, "podman-portable", in.name, "podman.sock")
 		}
 	}

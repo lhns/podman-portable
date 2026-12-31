@@ -130,6 +130,23 @@ func (c *androidClient) containerState() string {
 	return st
 }
 
+// containerImage is the image name the android container was created from ("" when unknown).
+func (c *androidClient) containerImage() string {
+	img, _ := c.out(30*time.Second, "container", "inspect", "--format", "{{.ImageName}}", androidContainer)
+	return img
+}
+
+// pinNote says what to do when the container was made from another image than this version pins. The container is never
+// recreated by the launcher: Android's data lives in its writable layer and would be lost.
+func pinNote(have string) string {
+	if have == "" || have == androidImage {
+		return ""
+	}
+	return fmt.Sprintf("podman-portable: note: the android container runs %s; this version pins %s.\n"+
+		"  It keeps running the old image so Android's data stays. To move to the new image (this deletes Android's data):\n"+
+		"  podman --url <socket of android status> rm -f %s, then podman-portable android start", have, androidImage, androidContainer)
+}
+
 // bootCompleted says whether Android reports sys.boot_completed=1; any failure is "no".
 func (c *androidClient) bootCompleted() bool {
 	v, err := c.out(10*time.Second, "exec", androidContainer, "/system/bin/getprop", "sys.boot_completed")
@@ -152,6 +169,9 @@ func cmdAndroidStart(home string, in *instance, o *options) (int, error) {
 	}
 	switch c.containerState() {
 	case "running":
+		if n := pinNote(c.containerImage()); n != "" {
+			fmt.Println(n)
+		}
 	case "absent":
 		fmt.Printf("podman-portable: pulling %s\n", androidImage)
 		if err := c.run("pull", androidImage); err != nil {
@@ -161,6 +181,9 @@ func cmdAndroidStart(home string, in *instance, o *options) (int, error) {
 			return 1, fmt.Errorf("could not run the android container: %v", err)
 		}
 	default:
+		if n := pinNote(c.containerImage()); n != "" {
+			fmt.Println(n)
+		}
 		if err := c.run("start", androidContainer); err != nil {
 			return 1, fmt.Errorf("could not start the android container: %v", err)
 		}

@@ -101,3 +101,12 @@ func TestAndroidRunArgs(t *testing.T) {
 		t.Errorf("run args %q", a)
 	}
 }
+
+func TestPinNote(t *testing.T) {
+	if pinNote("") != "" || pinNote(androidImage) != "" {
+		t.Error("a note for the pinned image or an unknown one")
+	}
+	if n := pinNote("docker.io/redroid/redroid:old"); !strings.Contains(n, "docker.io/redroid/redroid:old") || !strings.Contains(n, androidImage) {
+		t.Errorf("note: %q", n)
+	}
+}
