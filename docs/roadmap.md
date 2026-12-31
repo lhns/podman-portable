@@ -190,6 +190,9 @@ flowchart TB
 | Cap the engine memory | ○ next | An option (maybe a default later) that limits how much memory all containers together can take, so one container cannot starve the whole desktop. |
 | Opt-in host localhost access | ⛔ blocked | An opt-in launcher flag lets containers reach services on the host's localhost, only for a list of allowed ports. |
 | Several shared folders | ○ next | More than one folder can be shared with containers, or the share can change without ending every container. |
+| Android instance in the launcher | ○ next | podman-portable android start\|stop\|status runs Android (redroid) in its own engine instance with the Android runsc flags and device nodes, so the user's other containers are unaffected (ADR 0025). |
+| adb over the published port | ⚠ open | With redroid nested in the engine, adb connect 127.0.0.1:5555 on the published port accepts the TCP connection but the adb session stays offline, so scrcpy gets no frames. Fix before the android release. |
+| Two engines of one user | ○ next | Check that the default engine and the android instance of one user run side by side on windows-nat without host-port or DNS forwarding clashes. |
 | runsc pinned from gvisor-windows | ✔ done · unrated | The runsc inside the bundle is built from one gvisor-windows commit named in GVISOR_WINDOWS_REF; the dependency is one way, and that repo never refers back. |
 | Proxy, CA and registry settings | ✔ done · successful | Pulls work behind a corporate proxy or a TLS-inspecting gateway, and registry mirrors, insecure registries and extra CA certificates survive an engine restart. |
 | Linux engine reports wrong mode | ⚠ open | On the Linux engine podman info says Rootless: false although the engine runs rootless, so tools that check it pick the wrong user mapping. |
@@ -236,6 +239,7 @@ flowchart TB
 - `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
 - `engine-win-api-hang-after-cp`: Engine API hung after podman cp
 - `engine-win-busy-container-starves-engine`: Busy containers starve the engine
+- `launcher-two-nat-engines`: Two engines of one user
 
 **linux-ci**
 
@@ -243,6 +247,8 @@ flowchart TB
 - `engine-userns-auto`: Make --userns=auto work
 - `engine-linux-idle-sentry-cpu`: Engine busy between containers
 - `ci-linux-clickhouse-noptrace-profile`: Stage ClickHouse seccomp profile on Linux
+- `launcher-android-instance`: Android instance in the launcher
+- `launcher-android-adb-port`: adb over the published port
 
 **owner**
 
@@ -278,7 +284,7 @@ _None._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-30.
+Generated on 2026-12-31.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
@@ -410,7 +416,7 @@ Generated on 2026-12-30.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [launcher - launcher](roadmap/tracks/launcher.md): 11 nodes (8 done, 2 next, 1 blocked)
+- [launcher - launcher](roadmap/tracks/launcher.md): 14 nodes (8 done, 5 next, 1 blocked)
 - [engine - engine](roadmap/tracks/engine.md): 64 nodes (50 done, 1 in progress, 13 next)
 - [release - release](roadmap/tracks/release.md): 9 nodes (9 done)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
