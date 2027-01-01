@@ -56,10 +56,12 @@ PY
 }
 
 log "1. baseline"
-base=$(engine_vals); log "engine ip_forward route_localnet: $base"
-read -r fwd0 rln0 <<< "$base"
+# netavark sets the engine's ip_forward=1 when it sets up the first bridge container, so the baseline comes after that
 p run -d --name echo1 -p 7010:7000 $PYIMG python3 -c "$ECHO_SRV" >/dev/null 2>&1; sleep 3
 if o=$(echo_ok 7010); then gate PASS baseline-published "7010: $o"; else gate FAIL baseline-published "7010: $o"; fi
+base=$(engine_vals); log "engine ip_forward route_localnet: $base"
+read -r fwd0 rln0 <<< "$base"
+[ "$fwd0" = 1 ] || log "note: the engine's ip_forward is '$fwd0' with a bridge container up (netavark sets 1)"
 
 log "2. a privileged bridge container writes its own sysctls (ip_forward=0, route_localnet inverted)"
 rlnw=$([ "$rln0" = 1 ] && echo 0 || echo 1)
