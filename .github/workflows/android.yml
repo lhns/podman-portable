@@ -9,12 +9,12 @@ on:
     branches: [android-instance]
   workflow_dispatch:
     inputs:
-      gvisor_ref: {description: 'gvisor-windows ref (runsc and the probe scripts)', default: 'd843bae97e9e2f58528be2db5d0ba4d40e7d2610'}
+      gvisor_ref: {description: 'gvisor-windows ref (runsc and the probe scripts)', default: '1ebf264e6e923911d5aeefc70840e3a2f4fa46d4'}
       minutes: {description: 'minutes to wait for sys.boot_completed', default: '10'}
       debug: {description: 'runsc --debug --debug-log for the run (logs go into the artifact)', type: boolean, default: false}
       tag: {description: 'label for the artifact name', default: 'base'}
 env:
-  GW_SHA: d843bae97e9e2f58528be2db5d0ba4d40e7d2610
+  GW_SHA: 1ebf264e6e923911d5aeefc70840e3a2f4fa46d4
   PODMAN_VERSION: "6.2.0"
   DOCKER_VERSION: "27.3.1"
   # gates that fail the job; a gate missing from gates.txt counts as failed
@@ -26,7 +26,7 @@ jobs:
   launcher:
     uses: ./.github/workflows/build.yml
     with:
-      gvisor_ref: ${{ inputs.gvisor_ref || 'd843bae97e9e2f58528be2db5d0ba4d40e7d2610' }}
+      gvisor_ref: ${{ inputs.gvisor_ref || '1ebf264e6e923911d5aeefc70840e3a2f4fa46d4' }}
       windows: false
   android:
     needs: launcher
