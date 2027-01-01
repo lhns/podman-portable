@@ -12,6 +12,7 @@ This is not a security sandbox on Windows. Treat it as a compatibility layer.
 - The gateway's forwarder API (`10.0.2.2:80`, expose and unexpose of host ports) answers only the engine's own network namespace (gvisor-windows ADR 0057; isolation probes `fwd.*`, run 48353291396). A `--network host` container shares that namespace and can still open `127.0.0.1` listeners or close published ports, as a host-network container binds host ports on Linux (accepted by the owner, 2026-12-09). Windows and Linux engines. `gw:net-forwarder-api-auth`.
 - There is no NT-level isolation between containers: they share one engine and stubs are recycled across them. Linux-level isolation matches Podman (probes). `gw:platform-stub-recycle-per-container`.
 - The pages shared between a stub and the engine are not audited as hostile input (read from code, unverified). `gw:sentry-shared-pages-hostile-audit`.
+- Known issue in v0.11.2 and earlier: a `--privileged` container can change some of the engine's own network settings (`/proc/sys/net`, for example `ip_forward`). Writing `ip_forward=0`, as Android's netd does, breaks the published ports of all containers until the engine is restarted. Workaround: restart the engine (`podman-portable stop`, then start); avoid privileged containers that change network sysctls. Fixed in the next release.
 
 ## 2. Podman parity gaps
 
