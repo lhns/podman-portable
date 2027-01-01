@@ -1,0 +1,64 @@
+# Isolation probe (ci/sysctl-isolation.sh): a privileged bridge container writing ip_forward=0 and route_localnet must not
+# change the engine's network stack; published ports keep carrying data. gVisor tied these /proc/sys/net files to the
+# engine's stack, so redroid's netd turned off the engine's forwarding (gvisor-windows node net-published-port-dnat).
+# Runs on push to sysctl-isolation/<name> (a workflow only on a side branch cannot be dispatched); the gvisor-windows ref
+# is the first line of ci/sysctl-isolation.ref on that branch, else GVISOR_WINDOWS_REF. Dispatch takes gvisor_ref once on main.
+name: sysctl-isolation
+on:
+  push:
+    branches: ['sysctl-isolation/**']
+  workflow_dispatch:
+    inputs:
+      gvisor_ref: {description: 'gvisor-windows ref (empty: ci/sysctl-isolation.ref, else GVISOR_WINDOWS_REF)', default: ''}
+env:
+  PODMAN_VERSION: "6.2.0"
+jobs:
+  ref:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.r.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        env: {IN: "${{ inputs.gvisor_ref }}"}
+        run: |
+          r=$IN; [ -n "$r" ] || r=$(head -1 ci/sysctl-isolation.ref 2>/dev/null | tr -d '[:space:]'); [ -n "$r" ] || r=$(tr -d '[:space:]' < GVISOR_WINDOWS_REF)
+          echo "ref=$r" | tee -a "$GITHUB_OUTPUT"
+  launcher:
+    needs: ref
+    uses: ./.github/workflows/build.yml
+    with:
+      gvisor_ref: ${{ needs.ref.outputs.ref }}
+      windows: false
+  probe:
+    needs: [ref, launcher]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "podman-portable-${{ needs.launcher.outputs.version }}-linux-amd64", path: dl}
+      - name: Client and a fresh user
+        run: |
+          set -euxo pipefail
+          sudo install -d -m755 /opt/ci/bin /opt/ci/tools
+          sudo install -d -m777 /opt/ci/out
+          sudo install -m755 dl/podman-portable-* /opt/ci/bin/podman-portable
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /opt/ci/tools/podman
+          sudo cp ci/sysctl-isolation.sh /opt/ci/ && sudo chmod -R a+rX /opt/ci
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo useradd -m -s /bin/bash ci
+          sudo install -d -o ci -g ci -m700 "/run/user/$(id -u ci)"
+      - name: Probe as the user
+        run: |
+          sudo -u ci -H env -i HOME=/home/ci USER=ci LOGNAME=ci "XDG_RUNTIME_DIR=/run/user/$(id -u ci)" PATH=/opt/ci/tools:/usr/local/bin:/usr/bin:/bin \
+            EXE=/opt/ci/bin/podman-portable PODMAN=/opt/ci/tools/podman OUT=/opt/ci/out bash /opt/ci/sysctl-isolation.sh 2>&1 | tee /opt/ci/out/probe.log
+      - name: Gates
+        if: always()
+        run: |
+          { echo "### sysctl isolation, gvisor-windows ${{ needs.ref.outputs.ref }}"; echo '```'; cat /opt/ci/out/gates.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          for g in baseline-published own-view engine-unchanged published-after-write new-published-after-write; do
+            grep -q "^PASS $g " /opt/ci/out/gates.txt || { echo "::error::$g missing or failed"; fail=1; }
+          done
+          exit ${fail:-0}
