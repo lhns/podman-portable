@@ -82,6 +82,7 @@ gantt
     Android apps via redroid :active, engine_android_redroid, 2026-12-26, 2027-01-01
     Zombie conmon in the engine :engine_zombie_conmon, 2026-12-16, 2026-12-18
     Slower healthchecks on the owner's PC :engine_win_healthcheck_slower_fxsave, 2026-12-27, 2026-12-27
+    Busy containers starve the engine :engine_win_busy_container_starves_engine, 2027-01-01, 2027-01-01
     section release - release
     Release files without versions :release_asset_names, 2026-11-28, 2026-11-28
     Release v0.6.0 :release_next, 2026-12-02, 2026-12-03
@@ -92,7 +93,7 @@ gantt
     Release v0.10.0 :release_v0100, 2026-12-23, 2026-12-24
     Release v0.11.0 :release_v0110, 2026-12-26, 2026-12-26
     Release v0.11.1 :release_v0111, 2026-12-29, 2026-12-30
-    Release v0.11.2 :active, release_v0112, 2027-01-01, 2027-01-01
+    Release v0.11.2 :release_v0112, 2027-01-01, 2027-01-01
     section ci - ci
     Linux distributions tested :ci_linux_distro_matrix, 2026-11-28, 2026-11-28
     This repo keeps its own tree :ci_own_tech_tree, 2026-11-29, 2026-11-29
@@ -123,5 +124,5 @@ gantt
     Weekly %fs census :ci_fs_census, 2026-12-24, 2026-12-24
 ```
 
-Not shown (no `start`): `launcher-android-instance`, `launcher-android-adb-port`, `launcher-two-nat-engines`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-teardown-cost-decision`, `engine-win-busy-container-starves-engine`, `engine-win-firefox-rewrite-segv-rare`, `ci-linux-clickhouse-noptrace-profile`
+Not shown (no `start`): `launcher-android-instance`, `launcher-android-adb-port`, `launcher-two-nat-engines`, `engine-win-dotnet-slow-start`, `engine-win-healthcheck-probe-cost`, `engine-win-api-hang-after-cp`, `engine-linux-idle-sentry-cpu`, `engine-teardown-cost-decision`, `engine-win-firefox-rewrite-segv-rare`, `ci-linux-clickhouse-noptrace-profile`
 <!-- END GENERATED: timeline -->

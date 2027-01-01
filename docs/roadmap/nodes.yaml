@@ -2406,20 +2406,22 @@
   title: Busy containers starve the engine
   track: engine
   kind: defect
-  state: next
+  state: done
   outcome: unrated
-  evidence: []
+  evidence:
+  - https://github.com/lhns/podman-portable/releases/tag/v0.11.2
+  - https://github.com/lhns/gvisor-windows/actions/runs/53079099326
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: windows-ci
-  start: ''
-  end: ''
+  start: 2027-01-01
+  end: 2027-01-01
   folded: []
   overview: false
   plain: 'A container whose processes keep every CPU busy and that has no CPU limit leaves the Windows engine almost no CPU: starting another container takes about 20 s native and about 80 s in the rewrite modes (v0.11.0: no answer within an hour in the rewrite modes). Workaround: --cpus below the CPU count. Top priority after v0.11.1 (owner, 2026-12-30).'
-  notes: 'A/B on one runner, windows-profile 52601217278 (gvisor-windows branch diag-busystart, appstart kind busystart; results 3zm): container A with 8 busy loops and no CPU flags; start of container B native v0.11.0 14.4 to 17.0 s, v0.11.1 18.9 to 23.3 s; rewrite and rewrite-fxsave v0.11.0 no answer within 3,600 s (runsc 0.00 to 0.01 cores, stubs 3.95), v0.11.1 72 to 91 s; idle about 1 s on both. Containers in a CPU job keep 100 ms debugger polls (a09466bac9) and start in 0.4 to 2.8 s under 8 busy processes (oom cpu-shares-*-start). Engine side: gw:platform-busy-guest-engine-share. Rerun with a 240 s limit per call: 52634601713. 2026-12-30: Rerun with a 240 s limit per podman call, windows-profile 52634601713 (diag-busystart 85620e2cbb, 12 sessions, one runner, 6 busy rounds per engine and mode): start of container B under A''s 8 busy loops, no CPU flags: native v0.11.0 12.8 to 20.1 s, v0.11.1 18.9 to 27.2 s (run --rm 22.6 to 27.0 against 32.3 to 47.9 s, exec 7.0 to 10.0 against 9.3 to 10.9 s); rewrite and rewrite-fxsave v0.11.0: the first busy start timed out at 240 s in all 4 sessions and podman info then timed out at 60 s too (the engine starved, not answering); v0.11.1 rewrite 55.9 to 82.0 s, rewrite-fxsave 54.9 to 94.8 s (run --rm 86 to 143 s, exec 18 to 30 s). Idle: 0.48 to 1.15 s on both engines. Confirms 52601217278. Measurement tooling: branch diag-busystart (appstart kind busystart), kept until this is fixed or moved into windows. 2027-01-01: Fix in v0.11.2''s candidate (gvisor-windows ADR 0088, hotfix-v0112 6d4646cdaf; results 3zn, 3zo): busystart release set 53079099326 busy start of B 0.597 / 0.406 / 0.492 s (native / rewrite / rewrite-fxsave) against idle 0.345 / 0.386 / 0.329 s; v0.11.1 19 to 95 s. Close with the v0.11.2 tag.'
+  notes: 'A/B on one runner, windows-profile 52601217278 (gvisor-windows branch diag-busystart, appstart kind busystart; results 3zm): container A with 8 busy loops and no CPU flags; start of container B native v0.11.0 14.4 to 17.0 s, v0.11.1 18.9 to 23.3 s; rewrite and rewrite-fxsave v0.11.0 no answer within 3,600 s (runsc 0.00 to 0.01 cores, stubs 3.95), v0.11.1 72 to 91 s; idle about 1 s on both. Containers in a CPU job keep 100 ms debugger polls (a09466bac9) and start in 0.4 to 2.8 s under 8 busy processes (oom cpu-shares-*-start). Engine side: gw:platform-busy-guest-engine-share. Rerun with a 240 s limit per call: 52634601713. 2026-12-30: Rerun with a 240 s limit per podman call, windows-profile 52634601713 (diag-busystart 85620e2cbb, 12 sessions, one runner, 6 busy rounds per engine and mode): start of container B under A''s 8 busy loops, no CPU flags: native v0.11.0 12.8 to 20.1 s, v0.11.1 18.9 to 27.2 s (run --rm 22.6 to 27.0 against 32.3 to 47.9 s, exec 7.0 to 10.0 against 9.3 to 10.9 s); rewrite and rewrite-fxsave v0.11.0: the first busy start timed out at 240 s in all 4 sessions and podman info then timed out at 60 s too (the engine starved, not answering); v0.11.1 rewrite 55.9 to 82.0 s, rewrite-fxsave 54.9 to 94.8 s (run --rm 86 to 143 s, exec 18 to 30 s). Idle: 0.48 to 1.15 s on both engines. Confirms 52601217278. Measurement tooling: branch diag-busystart (appstart kind busystart), kept until this is fixed or moved into windows. 2027-01-01: Fix in v0.11.2''s candidate (gvisor-windows ADR 0088, hotfix-v0112 6d4646cdaf; results 3zn, 3zo): busystart release set 53079099326 busy start of B 0.597 / 0.406 / 0.492 s (native / rewrite / rewrite-fxsave) against idle 0.345 / 0.386 / 0.329 s; v0.11.1 19 to 95 s. Close with the v0.11.2 tag. 2027-01-01: Fixed in v0.11.2 (gvisor-windows ADR 0088: compute-bound guest threads run two priority levels below the engine). busystart release set 53079099326: a container next to one with 8 busy loops and no CPU flags starts in 0.41 to 0.60 s (median), against 19 to 95 s on v0.11.1.'
 
 - id: launcher-android-instance
   title: Android instance in the launcher
@@ -2502,18 +2504,21 @@
   title: Release v0.11.2
   track: release
   kind: feature
-  state: in-progress
-  outcome: unrated
-  evidence: []
-  verdict_quote: ''
+  state: done
+  outcome: mixed
+  evidence:
+  - https://github.com/lhns/podman-portable/releases/tag/v0.11.2
+  - https://github.com/lhns/gvisor-windows/blob/windows/docs/results/3zo-v0112-release-verdict.md
+  verdict_quote: every gate green except one rare Firefox crash in rewrite (12 of 12 repeats pass on v0.11.2 and v0.11.1); a busy container no longer starves the engine (start next to one 0.41 to 0.60 s, was 19 to 95 s); speed 0 FAIL, 60-min stress no hang.
   headline: ''
   depends_on:
   - release-v0111
   replaced_by: []
   lane: owner
   start: 2027-01-01
-  end: ''
+  end: 2027-01-01
   folded: []
   overview: false
   plain: 'v0.11.2 is a hotfix of v0.11.1: a container that keeps every CPU busy no longer starves the engine (compute-bound guest threads run two priority levels below the engine, gvisor-windows ADR 0088).'
-  notes: 'Candidate release-v0112 6194450 (pin gvisor-windows hotfix-v0112 6d4646cdaf), docs-only c1d938d on top (limits: privileged network sysctls). Gates (gvisor-windows results 3zo): ci 53079187395, workloads all 53079192798, hard 53079195472 (red: firefox rewrite segfault once, engine-win-firefox-rewrite-segv-rare; A/B 53086209116, 53086223891, 53086216411, 53086231392 pass 12 of 12), hard Linux 53085586422, agent-workspace 53079201346, isolation-probes 53079190079, busystart 53079099326 (busy start 0.41 to 0.60 s), speed and 60-min stress 53079160646 (0 FAIL, 0 hangs). Row by row against v0.11.1: no gated change except the Firefox rows. App check on the owner''s PC (fxsave, exe of ci 53079187395) PASS; java 234 s against 171 s, this PC''s java step varies 171 to 319 s across releases, no cause claimed. Waiting on the owner: tag approval and rating (proposed mixed).'
+  notes: 'Candidate release-v0112 6194450 (pin gvisor-windows hotfix-v0112 6d4646cdaf), docs-only c1d938d on top (limits: privileged network sysctls). Gates (gvisor-windows results 3zo): ci 53079187395, workloads all 53079192798, hard 53079195472 (red: firefox rewrite segfault once, engine-win-firefox-rewrite-segv-rare; A/B 53086209116, 53086223891, 53086216411, 53086231392 pass 12 of 12), hard Linux 53085586422, agent-workspace 53079201346, isolation-probes 53079190079, busystart 53079099326 (busy start 0.41 to 0.60 s), speed and 60-min stress 53079160646 (0 FAIL, 0 hangs). Row by row against v0.11.1: no gated change except the Firefox rows. App check on the owner''s PC (fxsave, exe of ci 53079187395) PASS; java 234 s against 171 s, this PC''s java step varies 171 to 319 s across releases, no cause claimed. Waiting on the owner: tag approval and rating (proposed mixed). 2027-01-01: Tag v0.11.2 at c1d938d393 on release-v0112 (the gated 6194450 plus a docs-only limits.md commit; pin gvisor-windows hotfix-v0112 6d4646cdaf), pre-release; release.yml 53168818313 green, 7 assets, SHA256SUMS match. Owner approved publishing and confirmed the rating mixed (2027-01-01).'
+  confirmed: 2027-01-01

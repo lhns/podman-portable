@@ -89,7 +89,7 @@ Owner calls are the purple shape. A decided owner call is drawn; an open one is 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-5 of 12 rated nodes are confirmed by the owner.
+6 of 13 rated nodes are confirmed by the owner.
 
 Not yet confirmed: `ci-workload-agent-workspace`, `release-next`, `release-v070`, `engine-limits-linux-measured`, `ci-soak-with-limits`, `ci-proxy-repro`, `engine-proxy-ca-registry-config`.
 <!-- END GENERATED: ratings -->
@@ -210,13 +210,11 @@ flowchart TB
 | Engine busy between containers | ⚠ open | After a container exits, the Linux engine keeps using up to a third of a core for some seconds although nothing runs. |
 | Android apps via redroid | ▶ in progress | Run Android (redroid, Android as a container) inside the engine, so Android apps run on Windows and Linux without a VM or admin rights. |
 | Cheaper container teardown: which option | ○ next | The owner picks how to cut the engine's cost of ending containers and execs: a shorter Podman exit_command_delay than the default 300 s, so exec cleanups do not come back as a burst five minutes later, and cheaper network setup and teardown per container. |
-| Busy containers starve the engine | ⚠ open | A container whose processes keep every CPU busy and that has no CPU limit leaves the Windows engine almost no CPU: starting another container takes about 20 s native and about 80 s in the rewrite modes (v0.11.0: no answer within an hour in the rewrite modes). Workaround: --cpus below the CPU count. Top priority after v0.11.1 (owner, 2026-12-30). |
 | Firefox crashed once in rewrite mode | ⚠ open | Once, in the v0.11.2 release gates, Firefox run as root in the hard workload crashed with a segfault (exit 139) in rewrite mode; it passed in the other modes of that run and in every repeat on both v0.11.2 and v0.11.1. |
 | Release files without versions | ✔ done · n/a | A release has one file per platform with no version in its name, plus SHA256SUMS, NOTICE, LICENSE and the README; it stays a pre-release. |
 | Release v0.9.0 | ✔ done · mixed | v0.9.0 ships proxy and CA configuration, restart policies after an engine restart, per-container keyrings, catatonit as pid 1, .NET, RabbitMQ, gdb and strace on Windows, the native %fs fix, CPU charging by host time and faster large-program starts; known issues: a freeze under heavy exec load (also in v0.8.0), a rare exec that never returns, ClickHouse's ptrace workaround. |
 | Release v0.10.0 | ✔ done · mixed | v0.10.0 fixes v0.9.0's freeze under heavy exec load, costs less host memory per engine process, fails only the guest when host commit runs out and patches large programs faster; known issues: the engine can stay stuck at the host-commit edge, commit exhaustion, unrewritten %fs sites, compose output cut, a rare exec that never returns, ClickHouse's ptrace workaround. |
 | Release v0.11.0 | ✔ done · mixed | v0.11.0 keeps the engine alive when its own containers use up the host's commit, proves which %fs accesses are safe after a lost base, fixes network create failing after about 70 network cycles and keeps the API forwarder accepting; known issues: the engine can still stay stuck at about 700 busy execs, slower healthchecks on the owner's fxsave PC, a rare exec that never returns, ClickHouse's self-check. |
-| Release v0.11.2 | ▶ in progress | v0.11.2 is a hotfix of v0.11.1: a container that keeps every CPU busy no longer starves the engine (compute-bound guest threads run two priority levels below the engine, gvisor-windows ADR 0088). |
 | Linux distributions tested | ✔ done · unrated | CI runs the Linux launcher on Ubuntu 22.04, 24.04 and 26.04 and on Fedora with SELinux enforcing in a VM, and measures API latency. |
 | App check in CI | ✔ done · unrated | CI fails when Java, postgres (restart, published port from the host) or nginx break, in every Windows mode and on Linux. |
 | agent-workspace on the docker shim | ✔ done · mixed | lhns/agent-workspace (coding agents in containers) runs its Windows launcher, its compose file and its own tests against the launcher's docker, as a standard user, in a dispatch-only workflow; pi works, the other harnesses hit gvisor-windows gaps. |
@@ -240,7 +238,6 @@ flowchart TB
 - `engine-win-dotnet-slow-start`: .NET starts slowly on Windows
 - `engine-win-healthcheck-probe-cost`: Slow healthcheck probes in rewrite modes
 - `engine-win-api-hang-after-cp`: Engine API hung after podman cp
-- `engine-win-busy-container-starves-engine`: Busy containers starve the engine
 - `launcher-two-nat-engines`: Two engines of one user
 - `engine-win-firefox-rewrite-segv-rare`: Firefox crashed once in rewrite mode
 
@@ -265,10 +262,6 @@ flowchart TB
 **windows-ci**
 
 - `engine-android-redroid`: Android apps via redroid
-
-**owner**
-
-- `release-v0112`: Release v0.11.2
 <!-- END GENERATED: running -->
 
 ## Built, waiting
@@ -297,6 +290,13 @@ Generated on 2027-01-01.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
+<details><summary><b>Jan 2027</b>: 2 done</summary>
+
+- `engine-win-busy-container-starves-engine`: Busy containers starve the engine (✔ fixed). A container whose processes keep every CPU busy and that has no CPU limit leaves the Windows engine almost no CPU: starting another container takes about 20 s native and about 80 s in the rewrite modes (v0.11.0: no answer within an hour in the rewrite modes). Workaround: --cpus below the CPU count. Top priority after v0.11.1 (owner, 2026-12-30).
+- `release-v0112`: Release v0.11.2 (✔ done · mixed). v0.11.2 is a hotfix of v0.11.1: a container that keeps every CPU busy no longer starves the engine (compute-bound guest threads run two priority levels below the engine, gvisor-windows ADR 0088).
+
+</details>
+
 <details><summary><b>Dec 2026</b>: 79 done</summary>
 
 - `ci-clean-machine-hang-evidence`: Keep evidence of CI hangs (✔ done · unrated). When the clean-machine, isolation, upgrade or acceptance job fails, it uploads the standard user's engine folder (logs, bundle), also after a timeout kill, and clean-machine's engines write a goroutine dump after 300 s.
@@ -424,7 +424,7 @@ Generated on 2027-01-01.
 Each track has its own page with its tree, node table and per-node details.
 
 - [launcher - launcher](roadmap/tracks/launcher.md): 14 nodes (8 done, 5 next, 1 blocked)
-- [engine - engine](roadmap/tracks/engine.md): 65 nodes (50 done, 1 in progress, 14 next)
-- [release - release](roadmap/tracks/release.md): 10 nodes (9 done, 1 in progress)
+- [engine - engine](roadmap/tracks/engine.md): 65 nodes (51 done, 1 in progress, 13 next)
+- [release - release](roadmap/tracks/release.md): 10 nodes (10 done)
 - [ci - ci](roadmap/tracks/ci.md): 28 nodes (25 done, 3 next)
 <!-- END GENERATED: tracks -->
