@@ -2,7 +2,7 @@
 # Isolation probe: a privileged container on the bridge network writes network sysctls in its own network namespace
 # (as redroid's netd writes ip_forward=0 at start). On Linux that changes only the container's namespace. The engine must
 # keep its own values, keep forwarding, and a published port must still carry data from the host.
-# Runs as a fresh user with the default engine. Env: EXE (launcher) PODMAN (stock podman client) OUT (output dir).
+# Runs as a fresh user with the default engine (ci.yml, job isolation-linux). Env: EXE (launcher) PODMAN (stock podman client) OUT (output dir).
 # Writes $OUT/gates.txt (PASS|FAIL <gate> <detail>); always exits 0, the workflow judges the gates.
 set -u
 : "${EXE:?}" "${PODMAN:?}" "${OUT:?}"

@@ -159,6 +159,23 @@ jobs:
         run: |
           sudo install -m755 dl/podman-portable-* /usr/local/bin/podman-portable
           sudo EXE=/usr/local/bin/podman-portable bash ci/linux-isolation.sh
+      # A privileged bridge container's network sysctl writes (ip_forward=0, route_localnet) stay in its namespace; the
+      # engine's stack and published ports are unchanged (gvisor-windows net-published-port-dnat; ci/sysctl-isolation.sh).
+      - name: Network sysctls of a privileged container
+        if: always()
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m755 /tmp/bin/podman-remote-static-linux_amd64 /usr/local/bin/podman-remote-ci
+          sudo install -d -m777 /tmp/sx && cp ci/sysctl-isolation.sh /tmp/sx/ && chmod a+r /tmp/sx/sysctl-isolation.sh
+          sudo useradd -m -s /bin/bash sx
+          sudo install -d -o sx -g sx -m700 "/run/user/$(id -u sx)"
+          sudo -u sx -H env -i HOME=/home/sx USER=sx LOGNAME=sx "XDG_RUNTIME_DIR=/run/user/$(id -u sx)" PATH=/usr/local/bin:/usr/bin:/bin \
+            EXE=/usr/local/bin/podman-portable PODMAN=/usr/local/bin/podman-remote-ci OUT=/tmp/sx bash /tmp/sx/sysctl-isolation.sh
+          cat /tmp/sx/gates.txt
+          for g in baseline-published own-view engine-unchanged published-after-write new-published-after-write; do
+            grep -q "^PASS $g " /tmp/sx/gates.txt || { echo "::error::sysctl isolation: $g missing or failed"; exit 1; }
+          done
   # Upgrades (ADR 0009): the previous release (v0.4.0) with data and a share, then this build's `upgrade`. Needs release
   # access to lhns/podman-portable; the refusal case only runs when this build's version is a release above v0.4.0 (dispatch ci with
   # version, for example v0.4.1-ci).
