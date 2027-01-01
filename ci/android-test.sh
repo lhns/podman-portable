@@ -373,11 +373,25 @@ step_media() {
   if [ "${n:-0}" -gt 0 ]; then gate PASS scrcpy-frames "$n frames"; else gate FAIL scrcpy-frames "$(grep -m1 '^scrcpy mp4' "$OUT/media/gates.txt" 2>/dev/null)"; fi
 }
 
+# restart.sh's own verdict also requires a new boot_progress_ams_ready line, counted in the logcat events buffer; that ring
+# buffer wraps over a long run, so the count can read 0 before and after a good restart (pp 53011509287, 53093362392).
+# The gate judges from its evidence lines instead: system_server came back under a new pid that stayed up 30 s,
+# start_count went up, Settings starts (am start Status ok) and no new fatal exception in the system process.
 step_restart() {
-  local first
+  local G=$OUT/restart/gates.txt first ss killed now sc0 sc1 am fat why=""
   bash "$P/restart.sh" "$CN" "$OUT/restart"
-  first=$(head -1 "$OUT/restart/gates.txt" 2>/dev/null)
-  case $first in "restart: PASS"*) gate PASS restart "$first" ;; *) gate FAIL restart "${first:-no gates.txt}" ;; esac
+  first=$(head -1 "$G" 2>/dev/null)
+  [ -n "$first" ] || { gate FAIL restart "no gates.txt"; return; }
+  ss=$(grep -m1 '^system_server:' "$G"); am=$(grep -m1 '^am start:' "$G"); fat=$(grep -m1 '^new fatal' "$G")
+  killed=$(echo "$ss" | sed -n 's/.*killed \([0-9]*\).*/\1/p'); now=$(echo "$ss" | sed -n 's/.*now \([0-9]*\).*/\1/p')
+  read -r sc0 sc1 <<< "$(grep -m1 '^start_count:' "$G" | sed -n 's/^start_count: \([0-9]*\) -> \([0-9]*\).*/\1 \2/p')"
+  echo "$ss" | grep -q 'stable 30 s: yes' || why="$why no stable pid;"
+  { [ -n "$now" ] && [ "$now" != "$killed" ]; } || why="$why no new pid (killed '$killed', now '$now');"
+  [ "${sc1:-0}" -gt "${sc0:-0}" ] 2>/dev/null || why="$why start_count '$sc0' -> '$sc1';"
+  echo "$am" | grep -q 'Status: ok' || why="$why ${am:-no am start line};"
+  echo "$fat" | grep -q '^new fatal in system process: 0;' || why="$why ${fat:-no fatal line};"
+  if [ -z "$why" ]; then gate PASS restart "new pid $now stable, start_count $sc0 -> $sc1, am start ok, no new fatal (restart.sh: $first)"
+  else gate FAIL restart "$why (restart.sh: $first)"; fi
 }
 
 # has Android a default network? dumpsys names the active default network; a default route on eth0 is the fallback after 90 s
